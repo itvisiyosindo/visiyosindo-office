@@ -54,7 +54,7 @@
 document.addEventListener('DOMContentLoaded', function() {
     var baseUrl = '<?= base_url() ?>', cache = [];
     function esc(s) { return s === null || s === undefined ? '' : String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
-    function fmtNum(v) { return Number(v || 0).toLocaleString('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 2 }); }
+    function fmtNum(v) { return Math.round(Number(v || 0)).toLocaleString('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 0 }); }
     function loadList() {
         $.getJSON(baseUrl + 'acc_pelanggan/ajax_list', { keyword: $('#fltCustKw').val() }, function(res) {
             cache = (res && res.data) ? res.data : [];

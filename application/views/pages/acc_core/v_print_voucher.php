@@ -99,8 +99,8 @@ $terbilangText = ucwords(trim((string) terbilang(1, (int) round($totalIdr)))) . 
                     <td style="text-align:center;"><?= $no++ ?></td>
                     <td style="font-family:monospace;"><?= htmlspecialchars((string) ($ln['ref'] ?? '-')) ?></td>
                     <td><?= htmlspecialchars((string) ($ln['keterangan'] ?? '-')) ?></td>
-                    <td class="num"><?= number_format((float) ($ln['nominal_orig'] ?? 0), 2, ',', '.') ?></td>
-                    <td class="num">Rp <?= number_format((float) ($ln['nominal_idr'] ?? 0), 2, ',', '.') ?></td>
+                    <td class="num"><?= number_format(round((float) ($ln['nominal_orig'] ?? 0)), 0, ',', '.') ?></td>
+                    <td class="num">Rp <?= number_format(round((float) ($ln['nominal_idr'] ?? 0)), 0, ',', '.') ?></td>
                 </tr>
                 <?php endforeach; else: ?>
                 <tr>
@@ -111,8 +111,8 @@ $terbilangText = ucwords(trim((string) terbilang(1, (int) round($totalIdr)))) . 
             <tfoot>
                 <tr style="background:#f8fafc;font-weight:bold;">
                     <td colspan="3" style="text-align:right;">TOTAL</td>
-                    <td class="num"><?= htmlspecialchars((string) ($v['currency_code'] ?? 'IDR')) ?> <?= number_format((float) ($v['total_orig'] ?? 0), 2, ',', '.') ?></td>
-                    <td class="num">Rp <?= number_format($totalIdr, 2, ',', '.') ?></td>
+                    <td class="num"><?= htmlspecialchars((string) ($v['currency_code'] ?? 'IDR')) ?> <?= number_format(round((float) ($v['total_orig'] ?? 0)), 0, ',', '.') ?></td>
+                    <td class="num">Rp <?= number_format(round($totalIdr), 0, ',', '.') ?></td>
                 </tr>
             </tfoot>
         </table>

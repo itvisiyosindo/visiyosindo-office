@@ -279,13 +279,23 @@ class Acc_penjualan extends CI_Controller
             show_404();
             return;
         }
-        $mode = strtolower(trim((string) $this->input->get('mode', true))) ?: 'ttd_cap';
-        $data['inv']        = $inv;
-        $data['pengaturan'] = $this->md_acc_core->getPengaturan();
-        $data['mode']       = $mode;
-        $data['show_ttd']   = ($mode !== 'polos');
-        $data['show_cap']   = ($mode === 'ttd_cap');
-        $data['show_kop']   = $this->input->get('kop', true) !== '0';
+        $curr    = strtoupper((string) ($inv->currency_code ?? 'IDR'));
+        $nom     = ((float) ($inv->dp_potong_dec ?? 0) > 0 || (int) ($inv->ppn_dipungut_pemungut ?? 0) === 1) ? (float) $inv->piutang_tagih_dec : (float) $inv->grand_total_dec;
+        $defMode = ($curr === 'IDR' && $nom >= 5000000) ? 'ttd_cap_materai' : 'ttd_cap';
+        $mode    = strtolower(trim((string) $this->input->get('mode', true))) ?: $defMode;
+        if (!in_array($mode, ['ttd_cap_materai', 'ttd_cap', 'ttd', 'polos'], true)) {
+            $mode = $defMode;
+        }
+        $defRek = strtoupper((string) ($inv->mode_pajak ?? '')) === 'NON_PPN' ? 'non_ppn' : 'ppn';
+        $rekReq = strtolower(trim((string) $this->input->get('rek', true))) ?: $defRek;
+        $data['inv']          = $inv;
+        $data['pengaturan']   = $this->md_acc_core->getPengaturan();
+        $data['mode']         = $mode;
+        $data['show_ttd']     = ($mode !== 'polos');
+        $data['show_cap']     = in_array($mode, ['ttd_cap', 'ttd_cap_materai'], true);
+        $data['show_materai'] = ($mode === 'ttd_cap_materai');
+        $data['show_kop']     = $this->input->get('kop', true) !== '0';
+        $data['is_non_ppn']   = ($rekReq === 'non_ppn');
         $this->load->view('pages/acc_core/v_print_kwitansi_acc', $data);
     }
 }

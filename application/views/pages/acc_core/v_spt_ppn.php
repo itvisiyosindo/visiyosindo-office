@@ -65,7 +65,7 @@
 <script>
 document.addEventListener('DOMContentLoaded', function() {
     var baseUrl = '<?= base_url() ?>';
-    function fmtNum(v) { return Number(v || 0).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+    function fmtNum(v) { return Math.round(Number(v || 0)).toLocaleString('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 0 }); }
 
     function loadSpt() {
         var m = $('#sptMasa').val(), y = $('#sptTahun').val();

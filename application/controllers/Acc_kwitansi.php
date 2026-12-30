@@ -81,6 +81,7 @@ class Acc_kwitansi extends CI_Controller
             'no_kwitansi'      => trim((string) $this->input->post('no_kwitansi', true)),
             'tgl_kwitansi'     => trim((string) $this->input->post('tgl_kwitansi', true)),
             'kategori'         => trim((string) $this->input->post('kategori', true)),
+            'jenis_rekening'   => trim((string) $this->input->post('jenis_rekening', true)),
             'terima_dari'      => trim((string) $this->input->post('terima_dari', true)),
             'no_referensi'     => trim((string) $this->input->post('no_referensi', true)),
             'currency_code'    => trim((string) $this->input->post('currency_code', true)),
@@ -119,24 +120,31 @@ class Acc_kwitansi extends CI_Controller
             show_404();
             return;
         }
-        $mode = strtolower(trim((string) $this->input->get('mode', true))) ?: 'ttd_cap';
-        if (!in_array($mode, ['ttd_cap', 'ttd', 'polos'], true)) {
-            $mode = 'ttd_cap';
+        $curr    = strtoupper((string) ($row->currency_code ?: 'IDR'));
+        $nom     = (float) $row->nominal;
+        $defMode = ($curr === 'IDR' && $nom >= 5000000) ? 'ttd_cap_materai' : 'ttd_cap';
+        $mode    = strtolower(trim((string) $this->input->get('mode', true))) ?: $defMode;
+        if (!in_array($mode, ['ttd_cap_materai', 'ttd_cap', 'ttd', 'polos'], true)) {
+            $mode = $defMode;
         }
-        $refNote = !empty($row->no_referensi) ? (' (Ref: ' . $row->no_referensi . ')') : '';
+        $defRek = strtoupper((string) ($row->jenis_rekening ?? 'PPN')) === 'NON_PPN' ? 'non_ppn' : 'ppn';
+        $rekReq = strtolower(trim((string) $this->input->get('rek', true))) ?: $defRek;
+        $isNonPpn = ($rekReq === 'non_ppn');
         $this->load->view('pages/acc_core/v_print_kwitansi_acc', [
-            'pengaturan' => $this->md_acc_core->getPengaturan(),
-            'mode'       => $mode,
-            'show_ttd'   => ($mode !== 'polos'),
-            'show_cap'   => ($mode === 'ttd_cap'),
-            'show_kop'   => ($this->input->get('kop', true) !== '0'),
-            'kwt'        => [
+            'pengaturan'   => $this->md_acc_core->getPengaturan(),
+            'mode'         => $mode,
+            'show_ttd'     => ($mode !== 'polos'),
+            'show_cap'     => in_array($mode, ['ttd_cap', 'ttd_cap_materai'], true),
+            'show_materai' => ($mode === 'ttd_cap_materai'),
+            'show_kop'     => ($this->input->get('kop', true) !== '0'),
+            'is_non_ppn'   => $isNonPpn,
+            'kwt'          => [
                 'no_kwitansi'      => $row->no_kwitansi,
                 'tgl_kwitansi'     => $row->tgl_kwitansi,
                 'terima_dari'      => $row->terima_dari,
-                'currency_code'    => $row->currency_code ?: 'IDR',
-                'nominal'          => (float) $row->nominal,
-                'untuk_pembayaran' => $row->untuk_pembayaran . $refNote,
+                'currency_code'    => $curr,
+                'nominal'          => $nom,
+                'untuk_pembayaran' => $row->untuk_pembayaran,
                 'catatan'          => (string) ($row->catatan ?? ''),
                 'base_print_url'   => base_url('acc_kwitansi/print_kwitansi/' . (int) $row->id),
                 'back_url'         => '',

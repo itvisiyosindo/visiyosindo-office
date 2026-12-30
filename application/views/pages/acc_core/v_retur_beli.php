@@ -54,7 +54,7 @@
                             <option value="">-- Pilih Faktur Pembelian --</option>
                             <?php foreach ($posted_bills as $b): ?>
                                 <?php if ((float) $b->sisa_hutang_orig > 0.01): ?>
-                                    <option value="<?= (int) $b->id ?>"><?= htmlspecialchars($b->no_bill . ' | ' . $b->nama_pemasok . ' (Sisa: ' . $b->currency_code . ' ' . number_format((float) $b->sisa_hutang_orig, 2, ',', '.') . ')') ?></option>
+                                    <option value="<?= (int) $b->id ?>"><?= htmlspecialchars($b->no_bill . ' | ' . $b->nama_pemasok . ' (Sisa: ' . $b->currency_code . ' ' . number_format(round((float) $b->sisa_hutang_orig), 0, ',', '.') . ')') ?></option>
                                 <?php endif; ?>
                             <?php endforeach; ?>
                         </select>
@@ -100,7 +100,7 @@
 document.addEventListener('DOMContentLoaded', function() {
     var baseUrl = '<?= base_url() ?>';
     function esc(s) { return s === null || s === undefined ? '' : String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
-    function fmtNum(v) { return Number(v || 0).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+    function fmtNum(v) { return Math.round(Number(v || 0)).toLocaleString('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 0 }); }
 
     function recalcRb() {
         var tot = 0;

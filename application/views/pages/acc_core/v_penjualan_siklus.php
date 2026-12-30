@@ -90,7 +90,7 @@ document.addEventListener('DOMContentLoaded', function() {
     var barangs = <?= json_encode(array_map(function($b){ return ['id'=>(int)$b->id_barang,'nama'=>$b->nama_barang,'kode'=>$b->kode_barang,'sat'=>$b->nama_satuan?:'Unit']; }, $barang_list)) ?>;
     var coas = <?= json_encode(array_map(function($c){ return ['id'=>(int)$c->id,'text'=>$c->kode_akun.' - '.$c->nama_akun]; }, $coa_options)) ?>;
     function esc(s) { return s === null || s === undefined ? '' : String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
-    function fmtNum(v) { return Number(v || 0).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+    function fmtNum(v) { return Math.round(Number(v || 0)).toLocaleString('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 0 }); }
 
     function addSqLine(it) {
         it = it || {};

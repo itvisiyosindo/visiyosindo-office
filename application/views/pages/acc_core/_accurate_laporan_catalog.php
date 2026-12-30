@@ -306,8 +306,10 @@ document.addEventListener('DOMContentLoaded', function() {
 
     function esc(s) { return s === null || s === undefined ? '' : String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
     function fmtNum(v, dec) {
-        var d = (dec === undefined) ? 2 : dec;
-        return Number(v || 0).toLocaleString('id-ID', { minimumFractionDigits: d, maximumFractionDigits: d });
+        var d = (dec === undefined) ? 0 : dec;
+        var n = Number(v || 0);
+        if (d === 0) n = Math.round(n);
+        return n.toLocaleString('id-ID', { minimumFractionDigits: d, maximumFractionDigits: d });
     }
     function fmtQty(v) {
         var n = Number(v || 0);

@@ -62,7 +62,7 @@ document.addEventListener('DOMContentLoaded', function() {
     var boms = <?= json_encode($bom_list ?? [], JSON_UNESCAPED_UNICODE) ?>;
     var wos  = <?= json_encode($wo_list ?? [], JSON_UNESCAPED_UNICODE) ?>;
     function esc(s) { return s === null || s === undefined ? '' : String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
-    function fmtNum(v) { return Number(v || 0).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+    function fmtNum(v) { return Math.round(Number(v || 0)).toLocaleString('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 0 }); }
 
     function addBomLine() {
         var o = '<option value="">-- Pilih Bahan --</option>'; brgs.forEach(function(b){ o += '<option value="'+b.id+'" data-cost="'+b.cost+'">'+esc(b.txt)+'</option>'; });

@@ -65,7 +65,7 @@ document.addEventListener('DOMContentLoaded', function() {
     var brgs = <?= json_encode(array_map(function($b){ return ['id'=>(int)$b->id_barang,'txt'=>$b->kode_barang.' - '.$b->nama_barang,'cost'=>(float)($b->avg_cost_idr?:$b->harga_beli_terakhir?:0)]; }, $barang_list)) ?>;
     var coas = <?= json_encode(array_map(function($c){ return ['id'=>(int)$c->id,'txt'=>$c->kode_akun.' - '.$c->nama_akun]; }, $coa_options)) ?>;
     function esc(s) { return s === null || s === undefined ? '' : String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
-    function fmtNum(v) { return Number(v || 0).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+    function fmtNum(v) { return Math.round(Number(v || 0)).toLocaleString('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 0 }); }
 
     function addMat() {
         var o = '<option value="">-- Pilih Bahan --</option>'; brgs.forEach(function(b){ o += '<option value="'+b.id+'" data-cost="'+b.cost+'">'+esc(b.txt)+'</option>'; });

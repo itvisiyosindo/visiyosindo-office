@@ -124,9 +124,18 @@
                             <input type="text" class="form-control" name="no_referensi" id="kwt_ref" placeholder="Contoh: VYM.2026.0300 / PO-01">
                         </div>
                     </div>
-                    <div class="form-group">
-                        <label class="acc-form-label">Catatan Tambahan <small class="text-muted">(opsional)</small></label>
-                        <input type="text" class="form-control" name="catatan" id="kwt_cat" placeholder="Contoh: Transfer BCA / Termin ke-1">
+                    <div class="form-row">
+                        <div class="form-group col-md-4">
+                            <label class="acc-form-label">Rekening Perusahaan</label>
+                            <select class="form-control" name="jenis_rekening" id="kwt_rek">
+                                <option value="PPN">Rekening PPN (PT. Visi Yosindo Medikal)</option>
+                                <option value="NON_PPN">Rekening Non-PPN</option>
+                            </select>
+                        </div>
+                        <div class="form-group col-md-8">
+                            <label class="acc-form-label">Catatan Tambahan <small class="text-muted">(opsional)</small></label>
+                            <input type="text" class="form-control" name="catatan" id="kwt_cat" placeholder="Contoh: Transfer BCA / Termin ke-1">
+                        </div>
                     </div>
                     <div class="form-group mb-0">
                         <label class="acc-form-label">Untuk Pembayaran <span class="text-danger">*</span></label>
@@ -154,16 +163,15 @@ document.addEventListener('DOMContentLoaded', function() {
             'po'    => (string) ($iv->no_po ?? ''),
             'cust'  => (string) ($iv->nama_customer ?? ''),
             'curr'  => (string) ($iv->currency_code ?: 'IDR'),
-            'total' => $tot,
-            'sisa'  => $sisa,
+            'pajak' => strtoupper((string) ($iv->mode_pajak ?? 'PPN_EXCLUDE')),
+            'total' => round($tot),
+            'sisa'  => round($sisa),
         ];
     }, $invoices ?? []), JSON_UNESCAPED_UNICODE) ?>;
     function esc(s) { return s === null || s === undefined ? '' : String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
     function normCust(s) { return String(s || '').trim().toLowerCase().replace(/\s+/g, ' '); }
     function fmtNum(v) {
-        var n = Number(v || 0);
-        var dec = Math.abs(n - Math.round(n)) < 0.005 ? 0 : 2;
-        return n.toLocaleString('id-ID', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+        return Math.round(Number(v || 0)).toLocaleString('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
     }
     var isLoadingEditKwt = false;
     function rebuildInvOptions(custFilter, keepInvId) {
@@ -181,7 +189,7 @@ document.addEventListener('DOMContentLoaded', function() {
             var idStr = String(iv.id);
             if (keepIdStr && idStr === keepIdStr) hasKeep = true;
             var lbl = iv.no + (key ? '' : (' — ' + (iv.cust || 'Customer'))) + ' (' + iv.curr + ' ' + fmtNum(iv.total) + ' | Sisa: ' + fmtNum(iv.sisa) + ')';
-            opts += '<option value="' + idStr + '" data-no="' + esc(iv.no) + '" data-po="' + esc(iv.po) + '" data-cust="' + esc(iv.cust) + '" data-curr="' + esc(iv.curr) + '" data-total="' + iv.total + '" data-sisa="' + iv.sisa + '">' + esc(lbl) + '</option>';
+            opts += '<option value="' + idStr + '" data-no="' + esc(iv.no) + '" data-po="' + esc(iv.po) + '" data-cust="' + esc(iv.cust) + '" data-curr="' + esc(iv.curr) + '" data-pajak="' + esc(iv.pajak || 'PPN_EXCLUDE') + '" data-total="' + iv.total + '" data-sisa="' + iv.sisa + '">' + esc(lbl) + '</option>';
         });
         if (keepIdStr && !hasKeep) {
             var found = allInvoices.find(function(iv) { return String(iv.id) === keepIdStr; });
@@ -230,8 +238,9 @@ document.addEventListener('DOMContentLoaded', function() {
             isLoadingEditKwt = false;
         }
         $('#kwt_curr').val(curr);
+        $('#kwt_rek').val(($op.attr('data-pajak') || '') === 'NON_PPN' ? 'NON_PPN' : 'PPN');
         $('#kwt_ref').val(noInv + (noPo ? (' / PO ' + noPo) : ''));
-        $('#kwt_nom').val(sisa > 0 ? sisa : tot);
+        $('#kwt_nom').val(Math.round(sisa > 0 ? sisa : tot));
         $('#kwt_untuk').val(buildKwtDesc($('#kwt_kat').val(), noInv, noPo));
     });
     $('#kwt_kat').on('change', function() {
@@ -293,6 +302,7 @@ document.addEventListener('DOMContentLoaded', function() {
         $('#kwt_id').val('0');
         $('#kwt_tgl').val('<?= date('Y-m-d') ?>');
         $('#kwt_kat').val('DP');
+        $('#kwt_rek').val('PPN');
         $('#kwt_curr').val('IDR');
         isLoadingEditKwt = true;
         setCustomerVal('');
@@ -311,6 +321,7 @@ document.addEventListener('DOMContentLoaded', function() {
             $('#kwt_no').val(r.no_kwitansi || '');
             $('#kwt_tgl').val(r.tgl_kwitansi || '');
             $('#kwt_kat').val(r.kategori || 'LAINNYA');
+            $('#kwt_rek').val(r.jenis_rekening === 'NON_PPN' ? 'NON_PPN' : 'PPN');
             setCustomerVal(r.terima_dari || '');
             rebuildInvOptions(r.terima_dari || '', r.id_invoice || '');
             $('#kwt_curr').val(r.currency_code || 'IDR');

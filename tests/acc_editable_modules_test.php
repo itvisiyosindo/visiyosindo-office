@@ -148,7 +148,8 @@ $viewChecks = [
     'v_penjualan_siklus.php'   => ['btn-edit-sq', 'btn-edit-tf', 'btn-edit-klp'],
     'v_pembelian_siklus.php'   => ['btn-edit-pr', 'btn-edit-po', 'btn-edit-hp', 'btn-edit-klv', 'initSelect2InModal', 'po_nama_pemasok', 'acc_pembelian_siklus/print_po/'],
     'v_perusahaan.php'         => ['Edit Jatah NSFP', 'btn-edit-prs'],
-    'v_kwitansi.php'           => ['id="kwt_id"', 'btn-edit-kwt', 'acc_kwitansi/print_kwitansi/'],
+    'v_kwitansi.php'           => ['id="kwt_id"', 'btn-edit-kwt', 'acc_kwitansi/print_kwitansi/', 'id="kwt_rek"'],
+    'v_print_kwitansi_acc.php' => ['ttd_cap_materai', 'rek=non_ppn', 'sig-materai-box'],
 ];
 
 $endpointCount = 0;

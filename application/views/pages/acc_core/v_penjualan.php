@@ -500,11 +500,7 @@ document.addEventListener('DOMContentLoaded', function() {
         return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     }
     function fmtNum(v) {
-        var n = Number(v || 0);
-        if (Math.abs(n - Math.round(n)) < 0.005) {
-            return Math.round(n).toLocaleString('id-ID');
-        }
-        return n.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        return Math.round(Number(v || 0)).toLocaleString('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
     }
     function roundCur(v, isIdr) {
         var n = Number((Number(v || 0)).toFixed(6));

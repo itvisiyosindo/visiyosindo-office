@@ -221,23 +221,30 @@ class Acc_uang_muka extends CI_Controller
             show_404();
             return;
         }
-        $mode = strtolower(trim((string) $this->input->get('mode', true))) ?: 'ttd_cap';
-        if (!in_array($mode, ['ttd_cap', 'ttd', 'polos'], true)) {
-            $mode = 'ttd_cap';
+        $curr    = strtoupper((string) ($dp->currency_code ?: 'IDR'));
+        $nom     = (float) $dp->nominal_orig;
+        $defMode = ($curr === 'IDR' && $nom >= 5000000) ? 'ttd_cap_materai' : 'ttd_cap';
+        $mode    = strtolower(trim((string) $this->input->get('mode', true))) ?: $defMode;
+        if (!in_array($mode, ['ttd_cap_materai', 'ttd_cap', 'ttd', 'polos'], true)) {
+            $mode = $defMode;
         }
+        $defRek = !empty($dp->is_kena_ppn) ? 'ppn' : 'ppn';
+        $rekReq = strtolower(trim((string) $this->input->get('rek', true))) ?: $defRek;
         $untuk = 'Pembayaran Uang Muka (DP) Penjualan — ' . $dp->no_dokumen . (!empty($dp->no_referensi) ? (' (Ref: ' . $dp->no_referensi . ')') : '');
         $this->load->view('pages/acc_core/v_print_kwitansi_acc', [
-            'pengaturan' => $this->md_acc_core->getPengaturan(),
-            'mode'       => $mode,
-            'show_ttd'   => ($mode !== 'polos'),
-            'show_cap'   => ($mode === 'ttd_cap'),
-            'show_kop'   => ($this->input->get('kop', true) !== '0'),
-            'kwt'        => [
+            'pengaturan'   => $this->md_acc_core->getPengaturan(),
+            'mode'         => $mode,
+            'show_ttd'     => ($mode !== 'polos'),
+            'show_cap'     => in_array($mode, ['ttd_cap', 'ttd_cap_materai'], true),
+            'show_materai' => ($mode === 'ttd_cap_materai'),
+            'show_kop'     => ($this->input->get('kop', true) !== '0'),
+            'is_non_ppn'   => ($rekReq === 'non_ppn'),
+            'kwt'          => [
                 'no_kwitansi'      => 'KWT/' . $dp->no_dokumen,
                 'tgl_kwitansi'     => $dp->tgl_transaksi,
                 'terima_dari'      => $dp->nama_kontak ?: 'Customer',
-                'currency_code'    => $dp->currency_code ?: 'IDR',
-                'nominal'          => (float) $dp->nominal_orig,
+                'currency_code'    => $curr,
+                'nominal'          => $nom,
                 'untuk_pembayaran' => $untuk,
                 'catatan'          => (string) ($dp->catatan ?? ''),
                 'base_print_url'   => base_url('acc_uang_muka/print_kwitansi/' . (int) $dp->id),

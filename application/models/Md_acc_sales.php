@@ -242,6 +242,7 @@ class Md_acc_sales extends CI_Model
                 `no_kwitansi` VARCHAR(60) NOT NULL,
                 `tgl_kwitansi` DATE NOT NULL,
                 `kategori` ENUM('DP','CICILAN','PELUNASAN','LAINNYA') NOT NULL DEFAULT 'DP',
+                `jenis_rekening` ENUM('PPN','NON_PPN') NOT NULL DEFAULT 'PPN',
                 `id_invoice` INT(11) NULL DEFAULT NULL,
                 `id_customer` INT(11) NULL DEFAULT NULL,
                 `terima_dari` VARCHAR(220) NOT NULL,
@@ -260,7 +261,8 @@ class Md_acc_sales extends CI_Model
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;");
         }
         $this->_addColumnsIfMissing('acc_kwitansi_manual', [
-            'id_invoice' => "INT(11) NULL DEFAULT NULL AFTER `kategori`",
+            'id_invoice'     => "INT(11) NULL DEFAULT NULL AFTER `kategori`",
+            'jenis_rekening' => "ENUM('PPN','NON_PPN') NOT NULL DEFAULT 'PPN' AFTER `kategori`",
         ]);
 
         $db->db_debug        = $origDebug;
@@ -2646,7 +2648,7 @@ class Md_acc_sales extends CI_Model
         if (!$this->_tableExistsDirect('invoice')) {
             return [];
         }
-        return $this->db->select('i.id_invoice, i.no_invoice, i.tgl_invoice, i.no_po, i.id_customer, c.nama_customer, i.currency_code, i.grand_total_dec, i.piutang_tagih_dec, i.sisa_piutang_dec, i.status_posting, i.status_bayar')
+        return $this->db->select('i.id_invoice, i.no_invoice, i.tgl_invoice, i.no_po, i.id_customer, c.nama_customer, i.currency_code, i.mode_pajak, i.grand_total_dec, i.piutang_tagih_dec, i.sisa_piutang_dec, i.status_posting, i.status_bayar')
             ->from('invoice i')
             ->join('customer c', 'c.id_customer = i.id_customer', 'left')
             ->where('i.status', 1)
@@ -2736,10 +2738,12 @@ class Md_acc_sales extends CI_Model
         }
 
         $now = date('Y-m-d H:i:s');
+        $jRek = strtoupper(trim((string) ($d['jenis_rekening'] ?? 'PPN'))) === 'NON_PPN' ? 'NON_PPN' : 'PPN';
         $payload = [
             'no_kwitansi'      => $noKwt,
             'tgl_kwitansi'     => $tgl,
             'kategori'         => $kat,
+            'jenis_rekening'   => $jRek,
             'id_invoice'       => !empty($d['id_invoice']) ? (int) $d['id_invoice'] : null,
             'id_customer'      => !empty($d['id_customer']) ? (int) $d['id_customer'] : null,
             'terima_dari'      => $terima,

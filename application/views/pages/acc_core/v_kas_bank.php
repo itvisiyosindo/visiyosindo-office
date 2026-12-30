@@ -42,7 +42,7 @@
                                     <td><?= htmlspecialchars(($r->nama_bank ?: '-') . ' (' . $r->jenis . ')') ?></td>
                                     <td class="acc-code"><?= htmlspecialchars($r->no_rekening ?: '-') ?></td>
                                     <td><?= htmlspecialchars($r->currency_code) ?></td>
-                                    <td class="acc-num font-weight-bold text-primary">Rp <?= number_format((float) $r->saldo_idr, 2, ',', '.') ?></td>
+                                    <td class="acc-num font-weight-bold text-primary">Rp <?= number_format(round((float) $r->saldo_idr), 0, ',', '.') ?></td>
                                     <td class="text-center"><span class="acc-badge <?= $r->is_active ? 'acc-badge-open' : 'acc-badge-locked' ?>"><?= $r->is_active ? 'AKTIF' : 'NONAKTIF' ?></span></td>
                                     <td class="text-center"><button type="button" class="btn btn-sm btn-outline-secondary btn-edit-rek" data-rek='<?= htmlspecialchars(json_encode($r), ENT_QUOTES, 'UTF-8') ?>'><i class="fas fa-edit"></i></button></td>
                                 </tr>
@@ -294,7 +294,7 @@
                             <td><?= htmlspecialchars($ub->tgl_beban) ?></td>
                             <td><small><?= htmlspecialchars(($ub->kode_hutang ?: '') . ' ' . ($ub->nama_hutang ?: '')) ?></small></td>
                             <td><?= htmlspecialchars($ub->keterangan ?: '-') ?></td>
-                            <td class="acc-num font-weight-bold text-danger">Rp <?= number_format((float) $ub->sisa_idr, 2, ',', '.') ?></td>
+                            <td class="acc-num font-weight-bold text-danger">Rp <?= number_format(round((float) $ub->sisa_idr), 0, ',', '.') ?></td>
                             <td>
                                 <button type="button" class="btn btn-sm btn-primary btn-pick-beban"
                                     data-id="<?= (int) $ub->id ?>"
@@ -363,7 +363,7 @@ document.addEventListener('DOMContentLoaded', function() {
     var selectedMutasiId = null;
 
     function esc(s) { return s === null || s === undefined ? '' : String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
-    function fmtNum(v) { return Number(v || 0).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+    function fmtNum(v) { return Math.round(Number(v || 0)).toLocaleString('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 0 }); }
 
     function addKbLine() {
         var opt = '<option value="">-- Pilih Akun Lawan --</option>';

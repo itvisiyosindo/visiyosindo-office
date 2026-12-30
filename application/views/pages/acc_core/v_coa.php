@@ -314,9 +314,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 btns += '</div>';
 
                 var saldoVal = Number(r.saldo_idr || 0);
-                var saldoStr = Math.abs(saldoVal - Math.round(saldoVal)) < 0.005
-                    ? Math.round(saldoVal).toLocaleString('id-ID')
-                    : saldoVal.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                var saldoStr = Math.round(saldoVal).toLocaleString('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
                 var saldoCls = saldoVal < -0.005 ? 'text-danger' : (saldoVal > 0.005 ? 'text-primary' : 'text-muted');
 
                 html += '<tr class="' + trClass + '">' +

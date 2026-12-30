@@ -84,7 +84,7 @@ document.addEventListener('DOMContentLoaded', function() {
         return ['nama' => $nm, 'label' => (string) ($sp->label ?? $nm), 'curr' => (string) ($sp->default_currency ?? 'IDR'), 'impor' => (int) ($sp->is_impor ?? 0)];
     }, $suppliers)))) ?>;
     function esc(s) { return s === null || s === undefined ? '' : String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
-    function fmtNum(v) { return Number(v || 0).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+    function fmtNum(v) { return Math.round(Number(v || 0)).toLocaleString('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 0 }); }
 
     function initSelect2InModal($el, $modal, allowTags, placeholder) {
         if (!$.fn.select2 || !$el.length) return;

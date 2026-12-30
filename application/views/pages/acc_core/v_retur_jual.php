@@ -84,7 +84,7 @@ document.addEventListener('DOMContentLoaded', function() {
     var baseUrl = '<?= base_url() ?>';
     if ($.fn.select2) $('#ret_invoice').select2({ width: '100%' });
     function esc(s) { return s === null || s === undefined ? '' : String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
-    function fmtNum(v) { return Number(v || 0).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+    function fmtNum(v) { return Math.round(Number(v || 0)).toLocaleString('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 0 }); }
 
     function loadList() {
         $.getJSON(baseUrl + 'acc_retur_jual/ajax_list', {}, function(res) {

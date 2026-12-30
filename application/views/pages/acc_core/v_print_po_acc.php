@@ -35,9 +35,8 @@
         return date('d', $ts) . ' ' . $bln[(int) date('n', $ts)] . ' ' . date('Y', $ts);
     };
     $fmtAngka = function ($v) use ($isEn) {
-        $n = (float) $v;
-        $dec = abs($n - round($n)) < 0.005 ? 0 : 2;
-        return $isEn ? number_format($n, $dec, '.', ',') : number_format($n, $dec, ',', '.');
+        $n = round((float) $v);
+        return $isEn ? number_format($n, 0, '.', ',') : number_format($n, 0, ',', '.');
     };
     $terbilangText = $isEn
         ? (function_exists('terbilang_en') ? (string) terbilang_en($grandOrig, $curr) : $fmtAngka($grandOrig))

@@ -39,9 +39,23 @@
         $isVoidKwt       = (($inv->status_posting ?? '') === 'VOID');
     }
     $qKop = !empty($show_kop) ? '1' : '0';
+    $isNonPpn = !empty($is_non_ppn);
+    $qRek = $isNonPpn ? 'non_ppn' : 'ppn';
+    $showMaterai = !empty($show_materai);
+    $bankText = $isNonPpn
+        ? trim((string) ($pengaturan->bank_info_non_ppn ?? ''))
+        : trim((string) ($pengaturan->bank_info_idr ?? ''));
+    $materaiUrl = '';
+    foreach (['assets/img/materai_10000.png', 'assets/img/materai.png', 'assets/img/emeterai.png', 'assets/img/materai.jpg'] as $mp) {
+        if (file_exists(FCPATH . $mp)) {
+            $materaiUrl = base_url($mp);
+            break;
+        }
+    }
     $blnId = [1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April', 5 => 'Mei', 6 => 'Juni', 7 => 'Juli', 8 => 'Agustus', 9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember'];
     $tsKwt = strtotime($tglKwitansi ?: date('Y-m-d')) ?: time();
     $tglIndoLong = date('d', $tsKwt) . ' ' . $blnId[(int) date('n', $tsKwt)] . ' ' . date('Y', $tsKwt);
+    $nominalBulat = round((float) $nominal);
     ?>
     <title>Kwitansi <?= htmlspecialchars($noKwitansi) ?> | <?= htmlspecialchars($companyName) ?></title>
     <style>
@@ -59,12 +73,19 @@
         .kwt-table td { padding: 7px 6px; vertical-align: top; }
         .kwt-label { width: 175px; font-weight: 700; color: #334155; }
         .kwt-terbilang { background: #f1f5f9; border-left: 4px solid #1e3a8a; padding: 8px 12px; font-style: italic; font-weight: 600; }
-        .kwt-footer { display: flex; justify-content: space-between; align-items: flex-end; margin-top: 18px; }
-        .kwt-amount-box { border: 2px solid #1e3a8a; background: #eff6ff; padding: 10px 22px; font-size: 18px; font-weight: 800; color: #1e3a8a; border-radius: 4px; }
-        .sig-box { width: 235px; text-align: center; }
-        .sig-stage { position: relative; height: 80px; display: flex; align-items: center; justify-content: center; margin: 4px 0; }
+        .kwt-footer { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; margin-top: 14px; }
+        .kwt-left-col { flex: 1; }
+        .kwt-amount-box { display: inline-block; border: 2px solid #1e3a8a; background: #eff6ff; padding: 10px 22px; font-size: 18px; font-weight: 800; color: #1e3a8a; border-radius: 4px; margin-bottom: 12px; }
+        .kwt-bank-box { border: 1px solid #1e3a8a; padding: 7px 10px; font-size: 10.5px; line-height: 1.5; border-radius: 3px; background: #f8fafc; }
+        .kwt-bank-title { font-weight: 700; color: #1e3a8a; margin-bottom: 2px; }
+        .kwt-bank-tbl { width: 100%; border-collapse: collapse; font-size: 10.5px; }
+        .kwt-bank-tbl td { padding: 1px 0; font-weight: 700; }
+        .sig-box { width: 245px; text-align: center; }
+        .sig-stage { position: relative; height: 84px; display: flex; align-items: center; justify-content: center; margin: 4px 0; }
+        .sig-materai-img { position: absolute; left: 26%; top: 50%; transform: translate(-50%, -50%); height: 64px; width: auto; z-index: 1; opacity: 0.95; }
+        .sig-materai-box { position: absolute; left: 26%; top: 50%; transform: translate(-50%, -50%); width: 62px; height: 62px; border: 1.5px dashed #475569; border-radius: 3px; background: #f8fafc; z-index: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 8.5px; font-weight: 800; color: #475569; line-height: 1.25; text-align: center; }
         .sig-ttd { max-height: 74px; max-width: 170px; object-fit: contain; position: relative; z-index: 2; }
-        .sig-cap { height: 145px; width: auto; max-height: none; max-width: none; object-fit: contain; position: absolute; left: 44%; top: 50%; transform: translate(-50%, -50%); z-index: 3; opacity: 0.88; mix-blend-mode: multiply; pointer-events: none; }
+        .sig-cap { height: 145px; width: auto; max-height: none; max-width: none; object-fit: contain; position: absolute; left: 48%; top: 50%; transform: translate(-50%, -50%); z-index: 3; opacity: 0.88; mix-blend-mode: multiply; pointer-events: none; }
         .sig-line { border-top: 1px solid #334155; padding-top: 4px; }
         @media print {
             body { background: #fff; margin: 0; }
@@ -75,11 +96,15 @@
 </head>
 <body>
     <div class="no-print">
-        <div style="display:flex; gap:6px; flex-wrap:wrap;">
-            <a class="btn <?= $mode === 'ttd_cap' ? 'active' : '' ?>" href="<?= $baseKwt . '?mode=ttd_cap&kop=' . $qKop ?>">TTD + Cap</a>
-            <a class="btn <?= $mode === 'ttd' ? 'active' : '' ?>" href="<?= $baseKwt . '?mode=ttd&kop=' . $qKop ?>">TTD Saja</a>
-            <a class="btn <?= $mode === 'polos' ? 'active' : '' ?>" href="<?= $baseKwt . '?mode=polos&kop=' . $qKop ?>">Polos</a>
-            <a class="btn" href="<?= $baseKwt . '?mode=' . urlencode($mode) . '&kop=' . ($show_kop ? '0' : '1') ?>"><?= $show_kop ? 'Kop: ON' : 'Kop: OFF' ?></a>
+        <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+            <a class="btn <?= $mode === 'ttd_cap_materai' ? 'active' : '' ?>" href="<?= $baseKwt . '?mode=ttd_cap_materai&rek=' . $qRek . '&kop=' . $qKop ?>">TTD + Cap + Materai</a>
+            <a class="btn <?= $mode === 'ttd_cap' ? 'active' : '' ?>" href="<?= $baseKwt . '?mode=ttd_cap&rek=' . $qRek . '&kop=' . $qKop ?>">TTD + Cap</a>
+            <a class="btn <?= $mode === 'ttd' ? 'active' : '' ?>" href="<?= $baseKwt . '?mode=ttd&rek=' . $qRek . '&kop=' . $qKop ?>">TTD Saja</a>
+            <a class="btn <?= $mode === 'polos' ? 'active' : '' ?>" href="<?= $baseKwt . '?mode=polos&rek=' . $qRek . '&kop=' . $qKop ?>">Polos</a>
+            <span style="color:#cbd5e1;">|</span>
+            <a class="btn <?= !$isNonPpn ? 'active' : '' ?>" href="<?= $baseKwt . '?mode=' . urlencode($mode) . '&rek=ppn&kop=' . $qKop ?>">Rek: PPN</a>
+            <a class="btn <?= $isNonPpn ? 'active' : '' ?>" href="<?= $baseKwt . '?mode=' . urlencode($mode) . '&rek=non_ppn&kop=' . $qKop ?>">Rek: Non-PPN</a>
+            <a class="btn" href="<?= $baseKwt . '?mode=' . urlencode($mode) . '&rek=' . $qRek . '&kop=' . ($show_kop ? '0' : '1') ?>"><?= $show_kop ? 'Kop: ON' : 'Kop: OFF' ?></a>
         </div>
         <div style="display:flex; gap:6px;">
             <?php if ($backUrl !== ''): ?>
@@ -120,7 +145,7 @@
                 <td>:</td>
                 <td>
                     <div class="kwt-terbilang">
-                        # <?= function_exists('terbilang') ? htmlspecialchars((string) terbilang($currCode === 'USD' ? 2 : 1, (int) round($nominal))) : number_format($nominal, 0, ',', '.') ?> #
+                        # <?= function_exists('terbilang') ? htmlspecialchars((string) terbilang($currCode === 'USD' ? 2 : 1, (int) $nominalBulat)) : number_format($nominalBulat, 0, ',', '.') ?> #
                     </div>
                 </td>
             </tr>
@@ -135,14 +160,41 @@
         </table>
 
         <div class="kwt-footer">
-            <div>
+            <div class="kwt-left-col">
                 <div style="font-size:11px; color:#64748b; margin-bottom:4px;">Jumlah Pembayaran:</div>
-                <div class="kwt-amount-box"><?= htmlspecialchars($currCode) ?> <?= abs($nominal - round($nominal)) < 0.005 ? number_format(round($nominal), 0, ',', '.') : number_format($nominal, 2, ',', '.') ?></div>
+                <div class="kwt-amount-box"><?= htmlspecialchars($currCode) ?> <?= number_format($nominalBulat, 0, ',', '.') ?></div>
+                <div class="kwt-bank-box">
+                    <?php if ($bankText !== ''): ?>
+                        <div class="kwt-bank-title"><?= $isNonPpn ? 'Rekening Pembayaran (Non-PPN):' : ('Mohon Transfer ke Rekening ' . htmlspecialchars($companyName) . ':') ?></div>
+                        <div style="font-weight:700;"><?= nl2br(htmlspecialchars($bankText)) ?></div>
+                    <?php elseif ($isNonPpn): ?>
+                        <div class="kwt-bank-title">Pembayaran Mohon Transfer ke Rekening :</div>
+                        <table class="kwt-bank-tbl">
+                            <tr><td>- BCA KCU Cibubur an. Bob Ariyos : 7402011907</td></tr>
+                            <tr><td>- BRI KCU Pekanbaru Lancang Kuning : 107901002478568</td></tr>
+                        </table>
+                    <?php else: ?>
+                        <div class="kwt-bank-title">Mohon Transfer ke Rekening <?= htmlspecialchars($companyName) ?> :</div>
+                        <table class="kwt-bank-tbl">
+                            <tr><td style="width:205px;">BCA : 0342580881</td><td>(KCU Pekanbaru)</td></tr>
+                            <tr><td>Bank Riau Kepri : 1200808182</td><td>(KCP Senapelan)</td></tr>
+                            <tr><td>BRI : 107901000820303</td><td>(KC Lancang Kuning)</td></tr>
+                            <tr><td>BNI : 2222288059</td><td>(KC Pekanbaru)</td></tr>
+                        </table>
+                    <?php endif; ?>
+                </div>
             </div>
             <div class="sig-box">
                 <div><?= htmlspecialchars($tglIndoLong) ?></div>
                 <div style="font-size:11px; font-weight:600;"><?= htmlspecialchars($companyName) ?></div>
                 <div class="sig-stage">
+                    <?php if ($showMaterai): ?>
+                        <?php if ($materaiUrl): ?>
+                            <img src="<?= htmlspecialchars($materaiUrl) ?>" class="sig-materai-img" alt="Materai 10000">
+                        <?php else: ?>
+                            <div class="sig-materai-box"><span>METERAI</span><span>TEMPEL</span><span style="font-size:10px;color:#1e3a8a;">Rp 10.000</span></div>
+                        <?php endif; ?>
+                    <?php endif; ?>
                     <?php if ($show_cap && $capUrl): ?>
                         <img src="<?= htmlspecialchars($capUrl) ?>" class="sig-cap" alt="Cap Perusahaan">
                     <?php endif; ?>

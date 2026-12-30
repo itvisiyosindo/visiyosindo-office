@@ -59,8 +59,8 @@
                             <td class="font-weight-bold"><?= htmlspecialchars($p->nama_periode) ?></td>
                             <td><?= date('d/m/Y', strtotime($p->tgl_mulai)) ?> &ndash; <?= date('d/m/Y', strtotime($p->tgl_selesai)) ?></td>
                             <td class="text-center font-weight-semibold"><?= (int) $p->cnt_jurnal ?></td>
-                            <td class="acc-num">Rp <?= number_format((float) $p->sum_debit, 2, ',', '.') ?></td>
-                            <td class="acc-num">Rp <?= number_format((float) $p->sum_kredit, 2, ',', '.') ?></td>
+                            <td class="acc-num">Rp <?= number_format(round((float) $p->sum_debit), 0, ',', '.') ?></td>
+                            <td class="acc-num">Rp <?= number_format(round((float) $p->sum_kredit), 0, ',', '.') ?></td>
                             <td class="text-center"><span class="acc-badge <?= $badgeClass ?>"><?= htmlspecialchars($p->status) ?></span></td>
                             <td style="font-size:11.5px;">
                                 <?php if ($p->closed_at): ?>

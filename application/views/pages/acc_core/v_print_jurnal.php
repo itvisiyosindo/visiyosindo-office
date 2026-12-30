@@ -80,16 +80,16 @@
                         <td><?= htmlspecialchars((string) ($l->kode_akun ?? '-')) ?></td>
                         <td><?= htmlspecialchars((string) ($l->nama_akun ?? '-')) ?></td>
                         <td><?= htmlspecialchars((string) (($l->keterangan ?? '') ?: '-')) ?></td>
-                        <td class="num"><?= (float) $l->debit_idr > 0 ? number_format((float) $l->debit_idr, 2, ',', '.') : '-' ?></td>
-                        <td class="num"><?= (float) $l->kredit_idr > 0 ? number_format((float) $l->kredit_idr, 2, ',', '.') : '-' ?></td>
+                        <td class="num"><?= (float) $l->debit_idr > 0 ? number_format(round((float) $l->debit_idr), 0, ',', '.') : '-' ?></td>
+                        <td class="num"><?= (float) $l->kredit_idr > 0 ? number_format(round((float) $l->kredit_idr), 0, ',', '.') : '-' ?></td>
                     </tr>
                 <?php endforeach; ?>
             </tbody>
             <tfoot>
                 <tr style="background:#f1f5f9;font-weight:bold;">
                     <td colspan="4" class="num">TOTAL (IDR)</td>
-                    <td class="num">Rp <?= number_format((float) $journal->total_debit_idr, 2, ',', '.') ?></td>
-                    <td class="num">Rp <?= number_format((float) $journal->total_kredit_idr, 2, ',', '.') ?></td>
+                    <td class="num">Rp <?= number_format(round((float) $journal->total_debit_idr), 0, ',', '.') ?></td>
+                    <td class="num">Rp <?= number_format(round((float) $journal->total_kredit_idr), 0, ',', '.') ?></td>
                 </tr>
             </tfoot>
         </table>

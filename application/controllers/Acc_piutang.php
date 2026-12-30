@@ -258,23 +258,29 @@ class Acc_piutang extends CI_Controller
                 $invNos[] = $d->no_invoice;
             }
         }
-        $mode = strtolower(trim((string) $this->input->get('mode', true))) ?: 'ttd_cap';
-        if (!in_array($mode, ['ttd_cap', 'ttd', 'polos'], true)) {
-            $mode = 'ttd_cap';
+        $curr    = strtoupper((string) ($pay->currency_code ?: 'IDR'));
+        $nom     = (float) ($pay->total_diterima_orig > 0 ? $pay->total_diterima_orig : $pay->total_diterima_idr);
+        $defMode = ($curr === 'IDR' && $nom >= 5000000) ? 'ttd_cap_materai' : 'ttd_cap';
+        $mode    = strtolower(trim((string) $this->input->get('mode', true))) ?: $defMode;
+        if (!in_array($mode, ['ttd_cap_materai', 'ttd_cap', 'ttd', 'polos'], true)) {
+            $mode = $defMode;
         }
+        $rekReq = strtolower(trim((string) $this->input->get('rek', true))) ?: 'ppn';
         $untuk = 'Penerimaan Pembayaran' . (!empty($invNos) ? (' atas Faktur Penjualan No. ' . implode(', ', $invNos)) : '') . ' (Bukti ' . $pay->no_pembayaran . ')';
         $this->load->view('pages/acc_core/v_print_kwitansi_acc', [
-            'pengaturan' => $this->md_acc_core->getPengaturan(),
-            'mode'       => $mode,
-            'show_ttd'   => ($mode !== 'polos'),
-            'show_cap'   => ($mode === 'ttd_cap'),
-            'show_kop'   => ($this->input->get('kop', true) !== '0'),
-            'kwt'        => [
+            'pengaturan'   => $this->md_acc_core->getPengaturan(),
+            'mode'         => $mode,
+            'show_ttd'     => ($mode !== 'polos'),
+            'show_cap'     => in_array($mode, ['ttd_cap', 'ttd_cap_materai'], true),
+            'show_materai' => ($mode === 'ttd_cap_materai'),
+            'show_kop'     => ($this->input->get('kop', true) !== '0'),
+            'is_non_ppn'   => ($rekReq === 'non_ppn'),
+            'kwt'          => [
                 'no_kwitansi'      => 'KWT/' . $pay->no_pembayaran,
                 'tgl_kwitansi'     => $pay->tgl_pembayaran,
                 'terima_dari'      => $pay->nama_customer ?: 'Customer',
-                'currency_code'    => $pay->currency_code ?: 'IDR',
-                'nominal'          => (float) ($pay->total_diterima_orig > 0 ? $pay->total_diterima_orig : $pay->total_diterima_idr),
+                'currency_code'    => $curr,
+                'nominal'          => $nom,
                 'untuk_pembayaran' => $untuk,
                 'catatan'          => (string) ($pay->keterangan ?? ''),
                 'base_print_url'   => base_url('acc_piutang/print_kwitansi/' . (int) $pay->id),

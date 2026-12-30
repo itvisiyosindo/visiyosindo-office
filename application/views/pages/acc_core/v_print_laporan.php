@@ -179,15 +179,15 @@ $reportTitle = ($typeKey === 'generic_catalog' && !empty($report['title']))
                 $h = '<tr class="fin-grp"><td colspan="2" style="padding-left:' . $indent . 'px;">' . htmlspecialchars($grpTitle) . '</td></tr>';
                 if (!$onlyTotal) {
                     if ($showParent && $parentTitle !== '') {
-                        $h .= '<tr class="fin-grp"><td style="padding-left:' . ($indent + 10) . 'px;padding-top:2px;">' . htmlspecialchars($parentTitle) . '</td><td class="num" style="padding-top:2px;">' . ($showParentBal ? number_format((float) $totVal, 2, ',', '.') : '') . '</td></tr>';
+                        $h .= '<tr class="fin-grp"><td style="padding-left:' . ($indent + 10) . 'px;padding-top:2px;">' . htmlspecialchars($parentTitle) . '</td><td class="num" style="padding-top:2px;">' . ($showParentBal ? number_format(round((float) $totVal), 0, ',', '.') : '') . '</td></tr>';
                     }
                     if ($showChild) {
                         foreach (($rows ?? []) as $it) {
-                            $h .= '<tr><td style="padding-left:' . ($indent + 20) . 'px;">' . htmlspecialchars((string) ($it['nama_akun'] ?? '-')) . '</td><td class="num">' . number_format((float) $it['nilai'], 2, ',', '.') . '</td></tr>';
+                            $h .= '<tr><td style="padding-left:' . ($indent + 20) . 'px;">' . htmlspecialchars((string) ($it['nama_akun'] ?? '-')) . '</td><td class="num">' . number_format(round((float) $it['nilai']), 0, ',', '.') . '</td></tr>';
                         }
                     }
                 }
-                $h .= '<tr class="fin-sub"><td style="padding-left:' . $indent . 'px;">' . htmlspecialchars($totLbl) . '</td><td class="num">' . number_format((float) $totVal, 2, ',', '.') . '</td></tr>';
+                $h .= '<tr class="fin-sub"><td style="padding-left:' . $indent . 'px;">' . htmlspecialchars($totLbl) . '</td><td class="num">' . number_format(round((float) $totVal), 0, ',', '.') . '</td></tr>';
                 return $h;
             };
         ?>
@@ -203,15 +203,15 @@ $reportTitle = ($typeKey === 'generic_catalog' && !empty($report['title']))
                         <?= $renderSkGrp('Piutang Usaha', 'Piutang Usaha', $g['piutang'] ?? [], 'Jumlah Piutang Usaha', $t['piutang'] ?? 0, 12) ?>
                         <?= $renderSkGrp('Persediaan', 'Persediaan', $g['persediaan'] ?? [], 'Jumlah Persediaan', $t['persediaan'] ?? 0, 12) ?>
                         <?= $renderSkGrp('Aset Lancar Lainnya', 'Aset Lancar Lainnya', $g['aset_lancar_lain'] ?? [], 'Jumlah Aset Lancar Lainnya', $t['aset_lancar_lain'] ?? 0, 12) ?>
-                        <tr class="fin-sub"><td style="padding-left:6px;">Jumlah Aset Lancar</td><td class="num"><?= number_format((float) ($report['total_aset_lancar'] ?? 0), 2, ',', '.') ?></td></tr>
+                        <tr class="fin-sub"><td style="padding-left:6px;">Jumlah Aset Lancar</td><td class="num"><?= number_format(round((float) ($report['total_aset_lancar'] ?? 0)), 0, ',', '.') ?></td></tr>
 
                         <tr class="fin-cat"><td colspan="2" style="padding-left:6px;">ASET TIDAK LANCAR</td></tr>
                         <?= $renderSkGrp('Nilai Histori', 'Aset Tetap', $g['aset_tetap'] ?? [], 'Jumlah Nilai Histori', $t['aset_tetap'] ?? 0, 12) ?>
                         <?= $renderSkGrp('Akumulasi Penyusutan', 'Akumulasi Depresiasi Aset Tetap', $g['akum_penyusutan'] ?? [], 'Jumlah Akumulasi Penyusutan', $t['akum_penyusutan'] ?? 0, 12) ?>
-                        <tr class="fin-sub"><td style="padding-left:6px;">Jumlah Aset Tidak Lancar</td><td class="num"><?= number_format((float) ($report['total_aset_tidak_lancar'] ?? 0), 2, ',', '.') ?></td></tr>
+                        <tr class="fin-sub"><td style="padding-left:6px;">Jumlah Aset Tidak Lancar</td><td class="num"><?= number_format(round((float) ($report['total_aset_tidak_lancar'] ?? 0)), 0, ',', '.') ?></td></tr>
 
                         <?= $renderSkGrp('Aset Lainnya', '', $g['aset_lainnya'] ?? [], 'Jumlah Aset Lainnya', $report['total_aset_lainnya'] ?? 0, 12) ?>
-                        <tr class="fin-grand"><td>JUMLAH ASET</td><td class="num"><?= number_format((float) ($report['total_aset'] ?? 0), 2, ',', '.') ?></td></tr>
+                        <tr class="fin-grand"><td>JUMLAH ASET</td><td class="num"><?= number_format(round((float) ($report['total_aset'] ?? 0)), 0, ',', '.') ?></td></tr>
                     </tbody>
                 </table>
             </div>
@@ -224,19 +224,19 @@ $reportTitle = ($typeKey === 'generic_catalog' && !empty($report['title']))
                         <tr class="fin-cat"><td colspan="2" style="padding-left:10px;padding-top:3px;">LIABILITAS JANGKA PENDEK</td></tr>
                         <?= $renderSkGrp('Utang Usaha', 'Hutang Usaha', $g['utang_usaha'] ?? [], 'Jumlah Utang', $t['utang_usaha'] ?? 0, 16) ?>
                         <?= $renderSkGrp('Kewajiban Jangka Pendek Lainnya', 'Kewajiban Jangka Pendek Lainnya', $g['liabilitas_pendek_lain'] ?? [], 'Jumlah Kewajiban Jangka Pendek Lainnya', $t['liabilitas_pendek_lain'] ?? 0, 16) ?>
-                        <tr class="fin-sub"><td style="padding-left:10px;">Jumlah Kewajiban Jangka Pendek</td><td class="num"><?= number_format((float) ($report['total_liabilitas_pendek'] ?? 0), 2, ',', '.') ?></td></tr>
+                        <tr class="fin-sub"><td style="padding-left:10px;">Jumlah Kewajiban Jangka Pendek</td><td class="num"><?= number_format(round((float) ($report['total_liabilitas_pendek'] ?? 0)), 0, ',', '.') ?></td></tr>
 
                         <tr class="fin-cat"><td colspan="2" style="padding-left:10px;">LIABILITAS JANGKA PANJANG</td></tr>
                         <?php if (!empty($g['liabilitas_panjang'])): ?>
                             <?= $renderSkGrp('Kewajiban Jangka Panjang', '', $g['liabilitas_panjang'], 'Jumlah Kewajiban Jangka Panjang', $report['total_liabilitas_panjang'] ?? 0, 16) ?>
                         <?php else: ?>
-                            <tr class="fin-sub"><td style="padding-left:10px;">Jumlah Kewajiban Jangka Panjang</td><td class="num"><?= number_format((float) ($report['total_liabilitas_panjang'] ?? 0), 2, ',', '.') ?></td></tr>
+                            <tr class="fin-sub"><td style="padding-left:10px;">Jumlah Kewajiban Jangka Panjang</td><td class="num"><?= number_format(round((float) ($report['total_liabilitas_panjang'] ?? 0)), 0, ',', '.') ?></td></tr>
                         <?php endif; ?>
-                        <tr class="fin-sub"><td style="padding-left:6px;">Jumlah Kewajiban</td><td class="num"><?= number_format((float) ($report['total_liabilitas'] ?? 0), 2, ',', '.') ?></td></tr>
+                        <tr class="fin-sub"><td style="padding-left:6px;">Jumlah Kewajiban</td><td class="num"><?= number_format(round((float) ($report['total_liabilitas'] ?? 0)), 0, ',', '.') ?></td></tr>
 
                         <tr class="fin-cat"><td colspan="2" style="padding-left:6px;">EKUITAS</td></tr>
                         <?= $renderSkGrp('Modal', 'Modal', $g['ekuitas'] ?? [], 'Jumlah Ekuitas', $report['total_ekuitas'] ?? 0, 12) ?>
-                        <tr class="fin-grand"><td>JUMLAH LIABILITAS DAN EKUITAS</td><td class="num"><?= number_format((float) ($report['total_liabilitas_ekuitas'] ?? 0), 2, ',', '.') ?></td></tr>
+                        <tr class="fin-grand"><td>JUMLAH LIABILITAS DAN EKUITAS</td><td class="num"><?= number_format(round((float) ($report['total_liabilitas_ekuitas'] ?? 0)), 0, ',', '.') ?></td></tr>
                     </tbody>
                 </table>
             </div>
@@ -250,11 +250,11 @@ $reportTitle = ($typeKey === 'generic_catalog' && !empty($report['title']))
                 <?php foreach (['aset_lancar' => 'ASET LANCAR', 'aset_tidak_lancar' => 'ASET TIDAK LANCAR', 'liabilitas_pendek' => 'LIABILITAS JANGKA PENDEK', 'liabilitas_panjang' => 'LIABILITAS JANGKA PANJANG', 'ekuitas' => 'EKUITAS'] as $k => $lbl): ?>
                     <tr class="sec"><td colspan="3"><?= $lbl ?></td></tr>
                     <?php foreach (($report['sections'][$k] ?? []) as $it): ?>
-                        <tr><td><?= htmlspecialchars((string) ($it['kode_akun'] ?? '-')) ?></td><td><?= htmlspecialchars((string) ($it['nama_akun'] ?? '-')) ?></td><td class="num"><?= number_format((float) $it['nilai'], 2, ',', '.') ?></td></tr>
+                        <tr><td><?= htmlspecialchars((string) ($it['kode_akun'] ?? '-')) ?></td><td><?= htmlspecialchars((string) ($it['nama_akun'] ?? '-')) ?></td><td class="num"><?= number_format(round((float) $it['nilai']), 0, ',', '.') ?></td></tr>
                     <?php endforeach; ?>
                 <?php endforeach; ?>
-                <tr class="tot"><td colspan="2">TOTAL ASET</td><td class="num">Rp <?= number_format((float) ($report['total_aset'] ?? 0), 2, ',', '.') ?></td></tr>
-                <tr class="tot"><td colspan="2">TOTAL LIABILITAS + EKUITAS</td><td class="num">Rp <?= number_format((float) ($report['total_liabilitas_ekuitas'] ?? 0), 2, ',', '.') ?></td></tr>
+                <tr class="tot"><td colspan="2">TOTAL ASET</td><td class="num">Rp <?= number_format(round((float) ($report['total_aset'] ?? 0)), 0, ',', '.') ?></td></tr>
+                <tr class="tot"><td colspan="2">TOTAL LIABILITAS + EKUITAS</td><td class="num">Rp <?= number_format(round((float) ($report['total_liabilitas_ekuitas'] ?? 0)), 0, ',', '.') ?></td></tr>
             </tbody>
         </table>
 
@@ -266,12 +266,12 @@ $reportTitle = ($typeKey === 'generic_catalog' && !empty($report['title']))
                 <?php foreach (['operasi' => 'Aktivitas Operasional', 'investasi' => 'Aktivitas Investasi', 'pendanaan' => 'Aktivitas Pendanaan'] as $k => $lbl): ?>
                     <tr class="sec"><td colspan="2"><?= $lbl ?></td></tr>
                     <?php foreach (($report['sections'][$k] ?? []) as $it): ?>
-                        <tr><td><?= htmlspecialchars((string) ($it['label'] ?? '-')) ?></td><td class="num"><?= number_format((float) $it['nilai'], 2, ',', '.') ?></td></tr>
+                        <tr><td><?= htmlspecialchars((string) ($it['label'] ?? '-')) ?></td><td class="num"><?= number_format(round((float) $it['nilai']), 0, ',', '.') ?></td></tr>
                     <?php endforeach; ?>
                 <?php endforeach; ?>
-                <tr class="tot"><td>Kenaikan / (Penurunan) Kas Bersih</td><td class="num">Rp <?= number_format((float) ($report['net_change'] ?? 0), 2, ',', '.') ?></td></tr>
-                <tr><td>Saldo Kas Awal</td><td class="num">Rp <?= number_format((float) ($report['opening_cash'] ?? 0), 2, ',', '.') ?></td></tr>
-                <tr class="tot"><td>Saldo Kas Akhir</td><td class="num">Rp <?= number_format((float) ($report['closing_cash'] ?? 0), 2, ',', '.') ?></td></tr>
+                <tr class="tot"><td>Kenaikan / (Penurunan) Kas Bersih</td><td class="num">Rp <?= number_format(round((float) ($report['net_change'] ?? 0)), 0, ',', '.') ?></td></tr>
+                <tr><td>Saldo Kas Awal</td><td class="num">Rp <?= number_format(round((float) ($report['opening_cash'] ?? 0)), 0, ',', '.') ?></td></tr>
+                <tr class="tot"><td>Saldo Kas Akhir</td><td class="num">Rp <?= number_format(round((float) ($report['closing_cash'] ?? 0)), 0, ',', '.') ?></td></tr>
             </tbody>
         </table>
 
@@ -280,10 +280,10 @@ $reportTitle = ($typeKey === 'generic_catalog' && !empty($report['title']))
         <table class="grid-table">
             <thead><tr><th style="text-align:left;">Perubahan Ekuitas Tahun <?= (int) ($report['tahun'] ?? $tahun) ?></th><th class="num" style="width:220px;">Nilai (IDR)</th></tr></thead>
             <tbody>
-                <tr><td>Saldo Ekuitas Awal Tahun</td><td class="num">Rp <?= number_format((float) ($report['saldo_awal'] ?? 0), 2, ',', '.') ?></td></tr>
-                <tr><td>Setoran / Penarikan Modal</td><td class="num">Rp <?= number_format((float) ($report['mutasi_modal'] ?? 0), 2, ',', '.') ?></td></tr>
-                <tr><td>Laba / (Rugi) Bersih Tahun Berjalan</td><td class="num">Rp <?= number_format((float) ($report['laba_bersih'] ?? 0), 2, ',', '.') ?></td></tr>
-                <tr class="tot"><td>Saldo Ekuitas Akhir Tahun</td><td class="num">Rp <?= number_format((float) ($report['saldo_akhir'] ?? 0), 2, ',', '.') ?></td></tr>
+                <tr><td>Saldo Ekuitas Awal Tahun</td><td class="num">Rp <?= number_format(round((float) ($report['saldo_awal'] ?? 0)), 0, ',', '.') ?></td></tr>
+                <tr><td>Setoran / Penarikan Modal</td><td class="num">Rp <?= number_format(round((float) ($report['mutasi_modal'] ?? 0)), 0, ',', '.') ?></td></tr>
+                <tr><td>Laba / (Rugi) Bersih Tahun Berjalan</td><td class="num">Rp <?= number_format(round((float) ($report['laba_bersih'] ?? 0)), 0, ',', '.') ?></td></tr>
+                <tr class="tot"><td>Saldo Ekuitas Akhir Tahun</td><td class="num">Rp <?= number_format(round((float) ($report['saldo_akhir'] ?? 0)), 0, ',', '.') ?></td></tr>
             </tbody>
         </table>
 
@@ -297,7 +297,7 @@ $reportTitle = ($typeKey === 'generic_catalog' && !empty($report['title']))
             $chartW = $svgW - $padL - $padR; $chartH = $svgH - $padT - $padB;
             $n = max(count($items), 1); $slotW = $chartW / $n; $barW = min($slotW * 0.62, 150);
         ?>
-        <div class="aol-meta">Cabang : <?= htmlspecialchars((string) ($report['cabang_label'] ?? '[Semua Cabang]')) ?> &nbsp;|&nbsp; Total Penjualan : Rp <?= number_format((float) ($report['grand_total'] ?? 0), 2, ',', '.') ?></div>
+        <div class="aol-meta">Cabang : <?= htmlspecialchars((string) ($report['cabang_label'] ?? '[Semua Cabang]')) ?> &nbsp;|&nbsp; Total Penjualan : Rp <?= number_format(round((float) ($report['grand_total'] ?? 0)), 0, ',', '.') ?></div>
         <svg viewBox="0 0 <?= $svgW ?> <?= $svgH ?>" style="width:100%;max-width:740px;height:auto;display:block;margin:10px auto;">
             <?php for ($i = 0; $i <= 8; $i++): $yVal = ($axisMax / 8) * $i; $yPos = $padT + $chartH - ($chartH * ($i / 8)); ?>
                 <line x1="<?= $padL ?>" y1="<?= $yPos ?>" x2="<?= $svgW - $padR ?>" y2="<?= $yPos ?>" stroke="#e2e8f0" stroke-width="1"/>
@@ -346,25 +346,25 @@ $reportTitle = ($typeKey === 'generic_catalog' && !empty($report['title']))
                         <td><?= htmlspecialchars((string) $it['nama_barang']) ?></td>
                         <td><?= htmlspecialchars((string) $it['kode_barang']) ?></td>
                         <td class="num"><?= number_format((float) $it['qty_awal'], 0, ',', '.') ?></td>
-                        <td class="num"><?= number_format((float) $it['nilai_awal'], 2, ',', '.') ?></td>
+                        <td class="num"><?= number_format(round((float) $it['nilai_awal']), 0, ',', '.') ?></td>
                         <td class="num"><?= number_format((float) $it['qty_masuk'], 0, ',', '.') ?></td>
-                        <td class="num"><?= number_format((float) $it['nilai_masuk'], 2, ',', '.') ?></td>
+                        <td class="num"><?= number_format(round((float) $it['nilai_masuk']), 0, ',', '.') ?></td>
                         <td class="num"><?= number_format((float) $it['qty_keluar'], 0, ',', '.') ?></td>
-                        <td class="num"><?= number_format((float) $it['nilai_keluar'], 2, ',', '.') ?></td>
+                        <td class="num"><?= number_format(round((float) $it['nilai_keluar']), 0, ',', '.') ?></td>
                         <td class="num"><?= number_format((float) $it['qty_akhir'], 0, ',', '.') ?></td>
-                        <td class="num"><strong><?= number_format((float) $it['nilai_akhir'], 2, ',', '.') ?></strong></td>
+                        <td class="num"><strong><?= number_format(round((float) $it['nilai_akhir']), 0, ',', '.') ?></strong></td>
                     </tr>
                 <?php endforeach; ?>
                 <tr class="tot">
                     <td colspan="2">TOTAL</td>
                     <td class="num"><?= number_format((float) ($t['qty_awal'] ?? 0), 0, ',', '.') ?></td>
-                    <td class="num"><?= number_format((float) ($t['nilai_awal'] ?? 0), 2, ',', '.') ?></td>
+                    <td class="num"><?= number_format(round((float) ($t['nilai_awal'] ?? 0)), 0, ',', '.') ?></td>
                     <td class="num"><?= number_format((float) ($t['qty_masuk'] ?? 0), 0, ',', '.') ?></td>
-                    <td class="num"><?= number_format((float) ($t['nilai_masuk'] ?? 0), 2, ',', '.') ?></td>
+                    <td class="num"><?= number_format(round((float) ($t['nilai_masuk'] ?? 0)), 0, ',', '.') ?></td>
                     <td class="num"><?= number_format((float) ($t['qty_keluar'] ?? 0), 0, ',', '.') ?></td>
-                    <td class="num"><?= number_format((float) ($t['nilai_keluar'] ?? 0), 2, ',', '.') ?></td>
+                    <td class="num"><?= number_format(round((float) ($t['nilai_keluar'] ?? 0)), 0, ',', '.') ?></td>
                     <td class="num"><?= number_format((float) ($t['qty_akhir'] ?? 0), 0, ',', '.') ?></td>
-                    <td class="num"><?= number_format((float) ($t['nilai_akhir'] ?? 0), 2, ',', '.') ?></td>
+                    <td class="num"><?= number_format(round((float) ($t['nilai_akhir'] ?? 0)), 0, ',', '.') ?></td>
                 </tr>
             </tbody>
         </table>
@@ -384,8 +384,8 @@ $reportTitle = ($typeKey === 'generic_catalog' && !empty($report['title']))
                 <?php foreach (['pendapatan' => 'Pendapatan', 'hpp' => 'Beban Pokok Penjualan (HPP)', 'laba_kotor' => 'LABA KOTOR', 'beban' => 'Beban Operasional', 'pend_lain' => 'Pendapatan Lain', 'beban_lain' => 'Beban Lain', 'laba_bersih' => 'LABA BERSIH'] as $k => $lbl): ?>
                     <tr class="<?= in_array($k, ['laba_kotor', 'laba_bersih'], true) ? 'tot' : '' ?>">
                         <td><?= htmlspecialchars($lbl) ?></td>
-                        <?php foreach ($cols as $c): ?><td class="num"><?= number_format((float) ($mx[$c['id']][$k] ?? 0), 2, ',', '.') ?></td><?php endforeach; ?>
-                        <td class="num"><strong><?= number_format((float) ($tot[$k] ?? 0), 2, ',', '.') ?></strong></td>
+                        <?php foreach ($cols as $c): ?><td class="num"><?= number_format(round((float) ($mx[$c['id']][$k] ?? 0)), 0, ',', '.') ?></td><?php endforeach; ?>
+                        <td class="num"><strong><?= number_format(round((float) ($tot[$k] ?? 0)), 0, ',', '.') ?></strong></td>
                     </tr>
                 <?php endforeach; ?>
             </tbody>
@@ -410,22 +410,22 @@ $reportTitle = ($typeKey === 'generic_catalog' && !empty($report['title']))
                     <tr>
                         <td><?= htmlspecialchars($it['kode_akun']) ?></td>
                         <td><?= htmlspecialchars($it['nama_akun']) ?></td>
-                        <td class="num"><?= number_format((float) $it['awal_dr'], 2, ',', '.') ?></td>
-                        <td class="num"><?= number_format((float) $it['awal_cr'], 2, ',', '.') ?></td>
-                        <td class="num"><?= number_format((float) $it['mut_dr'], 2, ',', '.') ?></td>
-                        <td class="num"><?= number_format((float) $it['mut_cr'], 2, ',', '.') ?></td>
-                        <td class="num"><?= number_format((float) $it['akhir_dr'], 2, ',', '.') ?></td>
-                        <td class="num"><?= number_format((float) $it['akhir_cr'], 2, ',', '.') ?></td>
+                        <td class="num"><?= number_format(round((float) $it['awal_dr']), 0, ',', '.') ?></td>
+                        <td class="num"><?= number_format(round((float) $it['awal_cr']), 0, ',', '.') ?></td>
+                        <td class="num"><?= number_format(round((float) $it['mut_dr']), 0, ',', '.') ?></td>
+                        <td class="num"><?= number_format(round((float) $it['mut_cr']), 0, ',', '.') ?></td>
+                        <td class="num"><?= number_format(round((float) $it['akhir_dr']), 0, ',', '.') ?></td>
+                        <td class="num"><?= number_format(round((float) $it['akhir_cr']), 0, ',', '.') ?></td>
                     </tr>
                 <?php endforeach; ?>
                 <tr class="tot">
                     <td colspan="2">TOTAL NERACA PERCOBAAN</td>
-                    <td class="num"><?= number_format((float) ($t['awal_dr'] ?? 0), 2, ',', '.') ?></td>
-                    <td class="num"><?= number_format((float) ($t['awal_cr'] ?? 0), 2, ',', '.') ?></td>
-                    <td class="num"><?= number_format((float) ($t['mut_dr'] ?? 0), 2, ',', '.') ?></td>
-                    <td class="num"><?= number_format((float) ($t['mut_cr'] ?? 0), 2, ',', '.') ?></td>
-                    <td class="num"><?= number_format((float) ($t['akhir_dr'] ?? 0), 2, ',', '.') ?></td>
-                    <td class="num"><?= number_format((float) ($t['akhir_cr'] ?? 0), 2, ',', '.') ?></td>
+                    <td class="num"><?= number_format(round((float) ($t['awal_dr'] ?? 0)), 0, ',', '.') ?></td>
+                    <td class="num"><?= number_format(round((float) ($t['awal_cr'] ?? 0)), 0, ',', '.') ?></td>
+                    <td class="num"><?= number_format(round((float) ($t['mut_dr'] ?? 0)), 0, ',', '.') ?></td>
+                    <td class="num"><?= number_format(round((float) ($t['mut_cr'] ?? 0)), 0, ',', '.') ?></td>
+                    <td class="num"><?= number_format(round((float) ($t['akhir_dr'] ?? 0)), 0, ',', '.') ?></td>
+                    <td class="num"><?= number_format(round((float) ($t['akhir_cr'] ?? 0)), 0, ',', '.') ?></td>
                 </tr>
             </tbody>
         </table>
@@ -433,23 +433,23 @@ $reportTitle = ($typeKey === 'generic_catalog' && !empty($report['title']))
     <?php elseif ($typeKey === 'rincian_buku_besar' || $typeKey === 'rekening_koran'): ?>
         <div class="aol-meta">Mata Uang : Indonesian Rupiah</div>
         <?php foreach (($report['accounts'] ?? []) as $ac): ?>
-            <div style="font-weight:700;margin-top:10px;font-size:11px;"><?= htmlspecialchars($ac['kode_akun'] . ' — ' . $ac['nama_akun']) ?></div>
+            <div style="font-weight:700;margin-top:10px;font-size:11px;"><?= htmlspecialchars($ac['kode_akun'] . ' â€” ' . $ac['nama_akun']) ?></div>
             <table class="grid-table">
                 <thead><tr><th style="width:85px;">Tanggal</th><th style="width:130px;">No. Sumber</th><th style="width:95px;">Tipe</th><th style="text-align:left;">Keterangan</th><th class="num" style="width:110px;">Debit</th><th class="num" style="width:110px;">Kredit</th><th class="num" style="width:115px;">Saldo</th></tr></thead>
                 <tbody>
-                    <tr class="sec"><td colspan="6">Saldo Awal</td><td class="num"><?= number_format((float) $ac['saldo_awal'], 2, ',', '.') ?></td></tr>
+                    <tr class="sec"><td colspan="6">Saldo Awal</td><td class="num"><?= number_format(round((float) $ac['saldo_awal']), 0, ',', '.') ?></td></tr>
                     <?php foreach (($ac['lines'] ?? []) as $ln): ?>
                         <tr>
                             <td><?= htmlspecialchars($ln['tgl_jurnal']) ?></td>
                             <td><?= htmlspecialchars($ln['no_sumber']) ?></td>
                             <td><?= htmlspecialchars($ln['tipe']) ?></td>
                             <td><?= htmlspecialchars($ln['keterangan']) ?></td>
-                            <td class="num"><?= number_format((float) $ln['debit_idr'], 2, ',', '.') ?></td>
-                            <td class="num"><?= number_format((float) $ln['kredit_idr'], 2, ',', '.') ?></td>
-                            <td class="num"><?= number_format((float) $ln['saldo_idr'], 2, ',', '.') ?></td>
+                            <td class="num"><?= number_format(round((float) $ln['debit_idr']), 0, ',', '.') ?></td>
+                            <td class="num"><?= number_format(round((float) $ln['kredit_idr']), 0, ',', '.') ?></td>
+                            <td class="num"><?= number_format(round((float) $ln['saldo_idr']), 0, ',', '.') ?></td>
                         </tr>
                     <?php endforeach; ?>
-                    <tr class="tot"><td colspan="4">Saldo Akhir <?= htmlspecialchars($ac['kode_akun']) ?></td><td class="num"><?= number_format((float) $ac['total_debit'], 2, ',', '.') ?></td><td class="num"><?= number_format((float) $ac['total_kredit'], 2, ',', '.') ?></td><td class="num"><?= number_format((float) $ac['saldo_akhir'], 2, ',', '.') ?></td></tr>
+                    <tr class="tot"><td colspan="4">Saldo Akhir <?= htmlspecialchars($ac['kode_akun']) ?></td><td class="num"><?= number_format(round((float) $ac['total_debit']), 0, ',', '.') ?></td><td class="num"><?= number_format(round((float) $ac['total_kredit']), 0, ',', '.') ?></td><td class="num"><?= number_format(round((float) $ac['saldo_akhir']), 0, ',', '.') ?></td></tr>
                 </tbody>
             </table>
         <?php endforeach; ?>
@@ -464,7 +464,7 @@ $reportTitle = ($typeKey === 'generic_catalog' && !empty($report['title']))
                     <?php foreach (($report['rows'] ?? []) as $it): ?>
                         <tr><td><?= htmlspecialchars($it['label']) ?></td><td class="num"><?= number_format((float) $it['qty'], 2, ',', '.') ?></td><td class="num"><?= number_format((float) $it['penjualan'], 2, ',', '.') ?></td><td class="num"><?= number_format((float) $it['hpp'], 2, ',', '.') ?></td><td class="num"><?= number_format((float) $it['laba_kotor'], 2, ',', '.') ?></td><td class="num"><?= number_format((float) $it['margin_pct'], 2, ',', '.') ?>%</td></tr>
                     <?php endforeach; ?>
-                    <tr class="tot"><td>TOTAL</td><td class="num"><?= number_format((float) ($t['qty'] ?? 0), 2, ',', '.') ?></td><td class="num"><?= number_format((float) ($t['penjualan'] ?? 0), 2, ',', '.') ?></td><td class="num"><?= number_format((float) ($t['hpp'] ?? 0), 2, ',', '.') ?></td><td class="num"><?= number_format((float) ($t['laba_kotor'] ?? 0), 2, ',', '.') ?></td><td class="num">-</td></tr>
+                    <tr class="tot"><td>TOTAL</td><td class="num"><?= number_format(round((float) ($t['qty'] ?? 0)), 0, ',', '.') ?></td><td class="num"><?= number_format(round((float) ($t['penjualan'] ?? 0)), 0, ',', '.') ?></td><td class="num"><?= number_format(round((float) ($t['hpp'] ?? 0)), 0, ',', '.') ?></td><td class="num"><?= number_format(round((float) ($t['laba_kotor'] ?? 0)), 0, ',', '.') ?></td><td class="num">-</td></tr>
                 </tbody>
             </table>
         <?php else: ?>
@@ -472,9 +472,9 @@ $reportTitle = ($typeKey === 'generic_catalog' && !empty($report['title']))
                 <thead><tr><th style="text-align:left;"><?= $typeKey === 'penjualan_sales' ? 'Tenaga Penjual' : 'Pelanggan' ?></th><th class="num">Faktur</th><th class="num">DPP (IDR)</th><th class="num">PPN (IDR)</th><th class="num">Total (IDR)</th><th class="num">Terbayar</th><th class="num">Sisa Piutang</th></tr></thead>
                 <tbody>
                     <?php foreach (($report['rows'] ?? []) as $it): ?>
-                        <tr><td><?= htmlspecialchars($it['label']) ?></td><td class="num"><?= (int) $it['cnt_inv'] ?></td><td class="num"><?= number_format((float) $it['dpp_idr'], 2, ',', '.') ?></td><td class="num"><?= number_format((float) $it['ppn_idr'], 2, ',', '.') ?></td><td class="num"><strong><?= number_format((float) $it['total_idr'], 2, ',', '.') ?></strong></td><td class="num"><?= number_format((float) $it['bayar_idr'], 2, ',', '.') ?></td><td class="num"><?= number_format((float) $it['sisa_idr'], 2, ',', '.') ?></td></tr>
+                        <tr><td><?= htmlspecialchars($it['label']) ?></td><td class="num"><?= (int) $it['cnt_inv'] ?></td><td class="num"><?= number_format(round((float) $it['dpp_idr']), 0, ',', '.') ?></td><td class="num"><?= number_format(round((float) $it['ppn_idr']), 0, ',', '.') ?></td><td class="num"><strong><?= number_format(round((float) $it['total_idr']), 0, ',', '.') ?></strong></td><td class="num"><?= number_format(round((float) $it['bayar_idr']), 0, ',', '.') ?></td><td class="num"><?= number_format(round((float) $it['sisa_idr']), 0, ',', '.') ?></td></tr>
                     <?php endforeach; ?>
-                    <tr class="tot"><td>TOTAL</td><td class="num"><?= (int) ($t['cnt_inv'] ?? 0) ?></td><td class="num"><?= number_format((float) ($t['dpp_idr'] ?? 0), 2, ',', '.') ?></td><td class="num"><?= number_format((float) ($t['ppn_idr'] ?? 0), 2, ',', '.') ?></td><td class="num"><?= number_format((float) ($t['total_idr'] ?? 0), 2, ',', '.') ?></td><td class="num"><?= number_format((float) ($t['bayar_idr'] ?? 0), 2, ',', '.') ?></td><td class="num"><?= number_format((float) ($t['sisa_idr'] ?? 0), 2, ',', '.') ?></td></tr>
+                    <tr class="tot"><td>TOTAL</td><td class="num"><?= (int) ($t['cnt_inv'] ?? 0) ?></td><td class="num"><?= number_format(round((float) ($t['dpp_idr'] ?? 0)), 0, ',', '.') ?></td><td class="num"><?= number_format(round((float) ($t['ppn_idr'] ?? 0)), 0, ',', '.') ?></td><td class="num"><?= number_format(round((float) ($t['total_idr'] ?? 0)), 0, ',', '.') ?></td><td class="num"><?= number_format(round((float) ($t['bayar_idr'] ?? 0)), 0, ',', '.') ?></td><td class="num"><?= number_format(round((float) ($t['sisa_idr'] ?? 0)), 0, ',', '.') ?></td></tr>
                 </tbody>
             </table>
         <?php endif; ?>
@@ -487,10 +487,10 @@ $reportTitle = ($typeKey === 'generic_catalog' && !empty($report['title']))
             $colCnt = max(count($cols), 1);
             $fmtCell = function ($val, $ctype) use ($fmtDateIndo) {
                 if ($val === null || $val === '') return '';
-                if ($ctype === 'num') return number_format((float) $val, 2, ',', '.');
+                if ($ctype === 'num') return number_format(round((float) $val), 0, ',', '.');
                 if ($ctype === 'qty') {
                     $f = (float) $val;
-                    return abs($f - round($f)) < 0.0001 ? number_format(round($f), 0, ',', '.') : number_format($f, 2, ',', '.');
+                    return abs($f - round($f)) < 0.0001 ? number_format(round($f), 0, ',', '.') : number_format(round($f), 0, ',', '.');
                 }
                 if ($ctype === 'pct') return number_format((float) $val, 2, ',', '.') . '%';
                 if ($ctype === 'date') return htmlspecialchars($fmtDateIndo((string) $val));
@@ -566,15 +566,15 @@ $reportTitle = ($typeKey === 'generic_catalog' && !empty($report['title']))
                 $h = '<tr class="fin-cat"><td colspan="2">' . htmlspecialchars($catTitle) . '</td></tr>';
                 if (!$onlyTotal) {
                     if ($showParent && $parentTitle !== '') {
-                        $h .= '<tr class="fin-grp"><td style="padding-left:12px;">' . htmlspecialchars($parentTitle) . '</td><td class="num">' . ($showParentBal ? number_format((float) $totVal, 2, ',', '.') : '') . '</td></tr>';
+                        $h .= '<tr class="fin-grp"><td style="padding-left:12px;">' . htmlspecialchars($parentTitle) . '</td><td class="num">' . ($showParentBal ? number_format(round((float) $totVal), 0, ',', '.') : '') . '</td></tr>';
                     }
                     if ($showChild) {
                         foreach (($rows ?? []) as $it) {
-                            $h .= '<tr><td style="padding-left:24px;">' . htmlspecialchars((string) ($it['nama_akun'] ?? '-')) . '</td><td class="num">' . number_format((float) $it['nilai'], 2, ',', '.') . '</td></tr>';
+                            $h .= '<tr><td style="padding-left:24px;">' . htmlspecialchars((string) ($it['nama_akun'] ?? '-')) . '</td><td class="num">' . number_format(round((float) $it['nilai']), 0, ',', '.') . '</td></tr>';
                         }
                     }
                 }
-                $h .= '<tr class="fin-sub-full"><td>' . htmlspecialchars($totLbl) . '</td><td class="num">' . number_format((float) $totVal, 2, ',', '.') . '</td></tr>';
+                $h .= '<tr class="fin-sub-full"><td>' . htmlspecialchars($totLbl) . '</td><td class="num">' . number_format(round((float) $totVal), 0, ',', '.') . '</td></tr>';
                 return $h;
             };
         ?>
@@ -584,15 +584,15 @@ $reportTitle = ($typeKey === 'generic_catalog' && !empty($report['title']))
             <tbody>
                 <?= $renderLrGrp('PENDAPATAN', 'Pendapatan Operasional', $report['sections']['pendapatan'] ?? [], 'Jumlah Pendapatan', $report['total_pendapatan'] ?? 0) ?>
                 <?= $renderLrGrp('BEBAN POKOK PENJUALAN', 'Beban Pokok Penjualan', $report['sections']['hpp'] ?? [], 'Jumlah Beban Pokok Penjualan', $report['total_hpp'] ?? 0) ?>
-                <tr class="fin-grand"><td>LABA KOTOR</td><td class="num"><?= number_format((float) ($report['laba_kotor'] ?? 0), 2, ',', '.') ?></td></tr>
+                <tr class="fin-grand"><td>LABA KOTOR</td><td class="num"><?= number_format(round((float) ($report['laba_kotor'] ?? 0)), 0, ',', '.') ?></td></tr>
                 <?= $renderLrGrp('BEBAN OPERASIONAL', 'Beban Operasional', $report['sections']['beban_operasional'] ?? [], 'Jumlah Beban Operasional', $report['total_beban_ops'] ?? 0) ?>
-                <tr class="fin-grand"><td>PENDAPATAN OPERASIONAL</td><td class="num"><?= number_format((float) ($report['laba_operasional'] ?? 0), 2, ',', '.') ?></td></tr>
+                <tr class="fin-grand"><td>PENDAPATAN OPERASIONAL</td><td class="num"><?= number_format(round((float) ($report['laba_operasional'] ?? 0)), 0, ',', '.') ?></td></tr>
                 <tr class="fin-cat"><td colspan="2">PENDAPATAN DAN BEBAN NON OPERASIONAL</td></tr>
                 <?= $renderLrGrp('Pendapatan Non Operasional', 'Pendapatan Diluar Usaha', $report['sections']['pendapatan_lain'] ?? [], 'Jumlah Pendapatan Non Operasional', $report['total_pend_lain'] ?? 0) ?>
                 <?= $renderLrGrp('Beban Non Operasional', 'Beban Diluar Usaha', $report['sections']['beban_lain'] ?? [], 'Jumlah Beban Non Operasional', $report['total_beban_lain'] ?? 0) ?>
-                <tr class="fin-sub-full"><td>Jumlah Pendapatan dan Beban Non Operasional</td><td class="num"><?= number_format($nonOpsNet, 2, ',', '.') ?></td></tr>
-                <tr class="fin-grand"><td>LABA BERSIH (Sebelum Pajak)</td><td class="num"><?= number_format((float) ($report['laba_bersih'] ?? 0), 2, ',', '.') ?></td></tr>
-                <tr class="fin-grand"><td>LABA BERSIH (Setelah Pajak)</td><td class="num"><?= number_format((float) ($report['laba_bersih'] ?? 0), 2, ',', '.') ?></td></tr>
+                <tr class="fin-sub-full"><td>Jumlah Pendapatan dan Beban Non Operasional</td><td class="num"><?= number_format(round($nonOpsNet), 0, ',', '.') ?></td></tr>
+                <tr class="fin-grand"><td>LABA BERSIH (Sebelum Pajak)</td><td class="num"><?= number_format(round((float) ($report['laba_bersih'] ?? 0)), 0, ',', '.') ?></td></tr>
+                <tr class="fin-grand"><td>LABA BERSIH (Setelah Pajak)</td><td class="num"><?= number_format(round((float) ($report['laba_bersih'] ?? 0)), 0, ',', '.') ?></td></tr>
             </tbody>
         </table>
     <?php endif; ?>

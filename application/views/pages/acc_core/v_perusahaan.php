@@ -82,7 +82,7 @@ document.addEventListener('DOMContentLoaded', function() {
     var divisiMaster = <?= json_encode($divisi_list ?? [], JSON_UNESCAPED_UNICODE) ?>;
     var cachedRows = [];
     function esc(s) { return s === null || s === undefined ? '' : String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
-    function fmtNum(v) { return Number(v || 0).toLocaleString('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 2 }); }
+    function fmtNum(v) { return Math.round(Number(v || 0)).toLocaleString('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 0 }); }
 
     function loadTab(tab) {
         activeTab = tab;

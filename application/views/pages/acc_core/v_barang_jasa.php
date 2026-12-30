@@ -74,7 +74,7 @@ document.addEventListener('DOMContentLoaded', function() {
     var gdgs = <?= json_encode($gudang_list ?? [], JSON_UNESCAPED_UNICODE) ?>;
     var brgs = <?= json_encode(array_map(function($b){ return ['id'=>(int)$b->id_barang,'txt'=>$b->kode_barang.' - '.$b->nama_barang]; }, $barang_list ?? []), JSON_UNESCAPED_UNICODE) ?>;
     function esc(s) { return s === null || s === undefined ? '' : String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
-    function fmtNum(v) { return Number(v || 0).toLocaleString('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 2 }); }
+    function fmtNum(v) { return Math.round(Number(v || 0)).toLocaleString('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 0 }); }
 
     function loadTab(tab) {
         activeTab = tab;

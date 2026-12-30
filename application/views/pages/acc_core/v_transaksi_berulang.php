@@ -53,7 +53,7 @@ document.addEventListener('DOMContentLoaded', function() {
     var baseUrl = '<?= base_url() ?>';
     var coas = <?= json_encode(array_map(function($c){ return ['id'=>(int)$c->id,'text'=>$c->kode_akun.' - '.$c->nama_akun]; }, $coa_options)) ?>;
     function esc(s) { return s === null || s === undefined ? '' : String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
-    function fmtNum(v) { return Number(v || 0).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+    function fmtNum(v) { return Math.round(Number(v || 0)).toLocaleString('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 0 }); }
     function coaOpts() { var h = '<option value="">-- Pilih Akun --</option>'; coas.forEach(function(c){ h += '<option value="'+c.id+'">'+esc(c.text)+'</option>'; }); return h; }
     function addLine(d) {
         d = d || {};

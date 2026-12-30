@@ -170,7 +170,7 @@ document.addEventListener('DOMContentLoaded', function() {
     if ($.fn.select2) $('#ar_customer').select2({ width: '100%' });
 
     function esc(s) { return s === null || s === undefined ? '' : String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
-    function fmtNum(v) { return Number(v || 0).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+    function fmtNum(v) { return Math.round(Number(v || 0)).toLocaleString('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 0 }); }
 
     function syncPphField() {
         var hasPph = ($('#ar_jenis_pph').val() || '') !== '';

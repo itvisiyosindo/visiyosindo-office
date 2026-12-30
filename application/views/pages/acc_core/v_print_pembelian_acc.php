@@ -100,11 +100,11 @@
                             <?= htmlspecialchars($ln->nama_item) ?>
                             <?php if (!empty($ln->no_batch)): ?><br><small style="color:#64748b;">Batch: <?= htmlspecialchars($ln->no_batch) ?></small><?php endif; ?>
                         </td>
-                        <td class="num"><?= number_format((float) $ln->qty, 2, ',', '.') ?></td>
+                        <td class="num"><?= abs((float) $ln->qty - round((float) $ln->qty)) < 0.0001 ? number_format((float) $ln->qty, 0, ',', '.') : number_format((float) $ln->qty, 2, ',', '.') ?></td>
                         <td><?= htmlspecialchars((string) ($ln->satuan ?: '-')) ?></td>
-                        <td class="num"><?= number_format((float) $ln->harga_satuan_orig, 2, ',', '.') ?></td>
-                        <td class="num"><?= (float) $ln->diskon_orig > 0 ? number_format((float) $ln->diskon_orig, 2, ',', '.') : '-' ?></td>
-                        <td class="num"><?= number_format((float) $ln->subtotal_orig, 2, ',', '.') ?></td>
+                        <td class="num"><?= number_format(round((float) $ln->harga_satuan_orig), 0, ',', '.') ?></td>
+                        <td class="num"><?= (float) $ln->diskon_orig > 0 ? number_format(round((float) $ln->diskon_orig), 0, ',', '.') : '-' ?></td>
+                        <td class="num"><?= number_format(round((float) $ln->subtotal_orig), 0, ',', '.') ?></td>
                     </tr>
                 <?php endforeach; ?>
             </tbody>
@@ -113,7 +113,7 @@
         <div class="grid-2">
             <div style="width:54%;">
                 <div><strong>Terbilang Hutang Bersih:</strong><br>
-                    <em><?= function_exists('terbilang') ? htmlspecialchars((string) terbilang($curr === 'USD' ? 2 : 1, (int) round((float) $bill->hutang_bayar_orig))) : number_format((float) $bill->hutang_bayar_orig, 2, ',', '.') ?></em>
+                    <em><?= function_exists('terbilang') ? htmlspecialchars((string) terbilang($curr === 'USD' ? 2 : 1, (int) round((float) $bill->hutang_bayar_orig))) : number_format(round((float) $bill->hutang_bayar_orig), 0, ',', '.') ?></em>
                 </div>
                 <?php if (!empty($bill->catatan)): ?>
                     <div style="margin-top:10px; font-size:11px; color:#475569;"><strong>Catatan:</strong><br><?= nl2br(htmlspecialchars((string) $bill->catatan)) ?></div>
@@ -121,25 +121,25 @@
             </div>
             <div style="width:43%;">
                 <table class="tbl" style="margin-bottom:0;">
-                    <tr><th>Subtotal</th><td class="num"><?= number_format((float) $bill->subtotal_orig, 2, ',', '.') ?></td></tr>
+                    <tr><th>Subtotal</th><td class="num"><?= number_format(round((float) $bill->subtotal_orig), 0, ',', '.') ?></td></tr>
                     <?php if ((float) $bill->diskon_orig > 0): ?>
-                        <tr><th>Diskon Header</th><td class="num">- <?= number_format((float) $bill->diskon_orig, 2, ',', '.') ?></td></tr>
+                        <tr><th>Diskon Header</th><td class="num">- <?= number_format(round((float) $bill->diskon_orig), 0, ',', '.') ?></td></tr>
                     <?php endif; ?>
-                    <tr><th>DPP</th><td class="num"><?= number_format((float) $bill->dpp_orig, 2, ',', '.') ?></td></tr>
+                    <tr><th>DPP</th><td class="num"><?= number_format(round((float) $bill->dpp_orig), 0, ',', '.') ?></td></tr>
                     <?php if ((float) $bill->ppn_orig > 0): ?>
-                        <tr><th>PPN Masukan (<?= number_format((float) $bill->tarif_ppn, 0) ?>%)</th><td class="num"><?= number_format((float) $bill->ppn_orig, 2, ',', '.') ?></td></tr>
+                        <tr><th>PPN Masukan (<?= number_format((float) $bill->tarif_ppn, 0) ?>%)</th><td class="num"><?= number_format(round((float) $bill->ppn_orig), 0, ',', '.') ?></td></tr>
                     <?php endif; ?>
                     <?php if ((float) $bill->biaya_lain_orig > 0): ?>
-                        <tr><th>Biaya Lain</th><td class="num"><?= number_format((float) $bill->biaya_lain_orig, 2, ',', '.') ?></td></tr>
+                        <tr><th>Biaya Lain</th><td class="num"><?= number_format(round((float) $bill->biaya_lain_orig), 0, ',', '.') ?></td></tr>
                     <?php endif; ?>
-                    <tr style="background:#f1f5f9;"><th>Grand Total</th><th class="num"><?= number_format((float) $bill->grand_total_orig, 2, ',', '.') ?></th></tr>
+                    <tr style="background:#f1f5f9;"><th>Grand Total</th><th class="num"><?= number_format(round((float) $bill->grand_total_orig), 0, ',', '.') ?></th></tr>
                     <?php if ((float) $bill->pph_orig > 0): ?>
-                        <tr><th>Potongan <?= htmlspecialchars($bill->pph_jenis) ?> (<?= number_format((float) $bill->pph_tarif, 1) ?>%)</th><td class="num" style="color:#b91c1c;">- <?= number_format((float) $bill->pph_orig, 2, ',', '.') ?></td></tr>
+                        <tr><th>Potongan <?= htmlspecialchars($bill->pph_jenis) ?> (<?= number_format((float) $bill->pph_tarif, 1) ?>%)</th><td class="num" style="color:#b91c1c;">- <?= number_format(round((float) $bill->pph_orig), 0, ',', '.') ?></td></tr>
                     <?php endif; ?>
                     <?php if ((float) ($bill->dp_potong_orig ?? 0) > 0): ?>
-                        <tr><th>Potongan DP Pemasok</th><td class="num" style="color:#059669;">- <?= number_format((float) $bill->dp_potong_orig, 2, ',', '.') ?></td></tr>
+                        <tr><th>Potongan DP Pemasok</th><td class="num" style="color:#059669;">- <?= number_format(round((float) $bill->dp_potong_orig), 0, ',', '.') ?></td></tr>
                     <?php endif; ?>
-                    <tr style="background:#eff6ff;"><th>Hutang Bersih (<?= htmlspecialchars($curr) ?>)</th><th class="num"><?= number_format((float) $bill->hutang_bayar_orig, 2, ',', '.') ?></th></tr>
+                    <tr style="background:#eff6ff;"><th>Hutang Bersih (<?= htmlspecialchars($curr) ?>)</th><th class="num"><?= number_format(round((float) $bill->hutang_bayar_orig), 0, ',', '.') ?></th></tr>
                 </table>
             </div>
         </div>

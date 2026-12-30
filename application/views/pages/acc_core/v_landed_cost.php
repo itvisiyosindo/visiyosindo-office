@@ -142,7 +142,7 @@
 document.addEventListener('DOMContentLoaded', function() {
     var baseUrl = '<?= base_url() ?>';
     function esc(s) { return s === null || s === undefined ? '' : String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
-    function fmtNum(v) { return Number(v || 0).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+    function fmtNum(v) { return Math.round(Number(v || 0)).toLocaleString('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 0 }); }
 
     function recalcLc() {
         var landed = (parseFloat($('#lc_bm').val() || 0) + parseFloat($('#lc_biaya_fwd').val() || 0) + parseFloat($('#lc_frt').val() || 0) + parseFloat($('#lc_ins').val() || 0) + parseFloat($('#lc_other').val() || 0));

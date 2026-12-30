@@ -31,10 +31,7 @@
         return $ts ? date('d M Y', $ts) : (string) $ymd;
     };
     $fmtAngka = function ($v) {
-        $n = (float) $v;
-        return abs($n - round($n)) < 0.005
-            ? number_format(round($n), 0, ',', '.')
-            : number_format($n, 2, ',', '.');
+        return number_format(round((float) $v), 0, ',', '.');
     };
     ?>
     <title><?= htmlspecialchars($docTitle . ' ' . ($inv->no_invoice ?? '')) ?> | <?= htmlspecialchars($companyName) ?></title>
