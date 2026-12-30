@@ -268,6 +268,7 @@ class Audit extends CI_Controller
                 function($c) use ($item_ids) { return in_array($c['item_id'], $item_ids); }
             ));
         }
+        $page_data['temuan_belum_validasi'] = $can_edit ? $this->md_audit_system->getJumlahTemuanBelumValidasi($year) : [];
         $page_data['div_tree']              = $divTree;
         $page_data['current_user_name']     = sessNama();
         $page_data['current_user_id']       = sessPenggunaId();
@@ -706,6 +707,42 @@ class Audit extends CI_Controller
 
         $result = $this->md_audit_system->saveReverifikasiAuditor($item_id, $year, $user_id, $auditor_name, $payload);
         echo json_encode($result);
+    }
+
+    /**
+     * AJAX: Auditor kirim notifikasi ke inbox Office karyawan yang temuannya belum divalidasi.
+     */
+    public function kirim_notif_temuan()
+    {
+        header('Content-Type: application/json');
+        $user_id = (string)sessPenggunaId();
+        $isAllowed = (isAdmin() || isHrd() || isEksekutif() || isKepalaDivisi() || in_array($user_id, ['1','106','743','744','29','69','58','33','23','54','107']));
+        if (!$isAllowed) { echo json_encode(['success' => false, 'message' => 'Akses ditolak.']); return; }
+
+        $pegawai_id = (string)$this->input->post('pegawai_id');
+        $year       = (int)$this->input->post('year');
+
+        $pegawai = null;
+        foreach ($year ? $this->md_audit_system->getAuditKinerjaPegawaiList($year) : [] as $peg) {
+            if ($peg['pengguna_id'] === $pegawai_id) { $pegawai = $peg; break; }
+        }
+        if (!$pegawai) { echo json_encode(['success' => false, 'message' => 'Data karyawan tidak ditemukan.']); return; }
+
+        $jumlah = $this->md_audit_system->getJumlahTemuanBelumValidasi($year)[strtolower(trim($pegawai['posisi']))] ?? 0;
+        if ($jumlah === 0) {
+            echo json_encode(['success' => false, 'message' => 'Tidak ada temuan yang belum divalidasi oleh ' . $pegawai['nama'] . '.']); return;
+        }
+
+        $terkirim = $this->md_notifikasi->pushInboxNotif(
+            (int)$pegawai_id,
+            'Audit Kinerja ' . $year . ': ada ' . $jumlah . ' temuan yang belum Anda validasi. Klik untuk mengisi validasi.',
+            'audit/validasi_temuan?tahun=' . $year,
+            (int)$user_id
+        );
+        if (!$terkirim) {
+            echo json_encode(['success' => false, 'message' => 'Notifikasi tidak terkirim. Jika baru saja dikirim, tunggu 1 menit lalu coba lagi.']); return;
+        }
+        echo json_encode(['success' => true, 'message' => 'Notifikasi ' . $jumlah . ' temuan terkirim ke akun Office ' . $pegawai['nama'] . '.']);
     }
 
     /**

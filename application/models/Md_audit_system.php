@@ -3220,6 +3220,33 @@ class Md_audit_system extends CI_Model
     }
 
     /**
+     * Jumlah temuan yang masih perlu divalidasi karyawan, per posisi (key huruf kecil).
+     * Temuan yang validasinya sedang menunggu auditor atau sudah diterima tidak dihitung.
+     */
+    public function getJumlahTemuanBelumValidasi($year)
+    {
+        $sudahRespons = [];
+        if ($this->hasTable('audit_temuan_validasi')) {
+            $rows = $this->db->select('item_id')
+                ->where('year', (int)$year)
+                ->where_in('status_validasi', ['Menunggu Verifikasi', 'Diterima Auditor'])
+                ->get('audit_temuan_validasi')
+                ->result_array();
+            $sudahRespons = array_column($rows, 'item_id', 'item_id');
+        }
+
+        $jumlah = [];
+        foreach ($this->getAuditKinerjaData($year)['data'] as $item) {
+            if (!in_array($item['status_audit'], $this->statusTemuanList) || isset($sudahRespons[$item['id']])) {
+                continue;
+            }
+            $posisi = strtolower(trim($item['posisi']));
+            $jumlah[$posisi] = ($jumlah[$posisi] ?? 0) + 1;
+        }
+        return $jumlah;
+    }
+
+    /**
      * Simpan respons validasi dari auditee.
      */
     public function saveValidasiAuditee($pengguna_id, $itemId, $year, $payload)
