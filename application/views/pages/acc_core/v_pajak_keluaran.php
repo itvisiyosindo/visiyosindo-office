@@ -10,7 +10,7 @@
             <div class="acc-topbar-icon"><i class="fas fa-file-code"></i></div>
             <div>
                 <h3 class="acc-topbar-title">Faktur Pajak Keluaran &amp; Generator .XML Coretax DJP</h3>
-                <div class="acc-topbar-sub">Perpajakan (Coretax) &raquo; Faktur Pajak Keluaran &bull; Tarik dari Invoice Posted (01-08), Validasi NPWP/NITKU &amp; Export TaxInvoiceBulk XML</div>
+                <div class="acc-topbar-sub">Perpajakan (Coretax) &raquo; Faktur Pajak Keluaran &bull; Tarik dari Invoice Posted (01-08) &bull; Terhubung Otomatis dengan Upload Faktur Pajak di Marketing (PO Masuk)</div>
             </div>
         </div>
         <div class="acc-topbar-actions">
@@ -70,6 +70,7 @@
                             <th>Kode</th>
                             <th>No. Invoice</th>
                             <th>Pembeli &amp; NPWP/NIK</th>
+                            <th class="text-center">Dok. FP (Marketing)</th>
                             <th class="text-right">DPP (IDR)</th>
                             <th class="text-right">DPP Nilai Lain</th>
                             <th class="text-right">PPN (IDR)</th>
@@ -77,7 +78,7 @@
                             <th class="text-center">Aksi</th>
                         </tr>
                     </thead>
-                    <tbody id="tbodyFk"><tr><td colspan="10" class="text-center py-4 text-muted">Memuat faktur pajak keluaran...</td></tr></tbody>
+                    <tbody id="tbodyFk"><tr><td colspan="11" class="text-center py-4 text-muted">Memuat faktur pajak keluaran...</td></tr></tbody>
                 </table>
             </div>
         </div>
@@ -117,6 +118,7 @@
                         <div class="col-md-6 form-group"><label class="acc-form-label">No. FP Diganti (Khusus Replacement)</label><input type="text" class="form-control" name="no_fp_diganti" id="fk_diganti" placeholder="Isi jika Opsi = Replacement"></div>
                         <div class="col-md-12 form-group"><label class="acc-form-label">Alamat Pajak Pembeli</label><input type="text" class="form-control" name="lawan_alamat" id="fk_alamat"></div>
                     </div>
+                    <div id="fkMarketingDocsBox" class="alert alert-success py-2 px-3 mb-2" style="display:none;font-size:12.5px;"></div>
                     <h6 class="acc-section-title mt-1">Rincian Item GoodService (XML)</h6>
                     <div class="table-responsive border rounded" style="max-height:200px;overflow:auto;">
                         <table class="acc-table">
@@ -134,7 +136,7 @@
 <script>
 document.addEventListener('DOMContentLoaded', function() {
     var baseUrl = '<?= base_url() ?>';
-    function esc(s) { return s === null || s === undefined ? '' : String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+    function esc(s) { return s === null || s === undefined ? '' : String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
     function fmtNum(v) { return Math.round(Number(v || 0)).toLocaleString('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 0 }); }
 
     function getSelectedIds() {
@@ -152,18 +154,27 @@ document.addEventListener('DOMContentLoaded', function() {
             $('#kpiFkCnt').text(s.cnt); $('#kpiFkDpp').text('Rp ' + fmtNum(s.dpp));
             $('#kpiFkPpn').text('Rp ' + fmtNum(s.ppn_sendiri)); $('#kpiFkPem').text('Rp ' + fmtNum(s.ppn_pemungut));
             var rows = res.data.rows || [];
-            if (!rows.length) { $('#tbodyFk').html('<tr><td colspan="10" class="text-center py-4 text-muted">Belum ada Faktur Pajak Keluaran pada masa ini. Klik <strong>Tarik Invoice Posted</strong>.</td></tr>'); return; }
+            if (!rows.length) { $('#tbodyFk').html('<tr><td colspan="11" class="text-center py-4 text-muted">Belum ada Faktur Pajak Keluaran pada masa ini. Klik <strong>Tarik Invoice Posted</strong>.</td></tr>'); return; }
             var html = '';
             rows.forEach(function(r) {
                 var badge = r.status_coretax === 'APPROVED' || r.status_coretax === 'EXPORTED' ? 'acc-badge-open' : (r.status_coretax === 'CANCELLED' ? 'acc-badge-locked' : 'acc-badge-closed');
                 var npwpLen = String(r.lawan_npwp || '').replace(/\D+/g, '').length;
                 var npwpWarn = (r.lawan_jenis_id === 'TIN' && npwpLen < 15) ? '<span class="text-danger small d-block"><i class="fas fa-exclamation-triangle"></i> NPWP kosong/pendek</span>' : '<small class="text-muted acc-code d-block">' + esc(r.lawan_npwp || r.lawan_no_dokumen || '-') + '</small>';
+                var mDocs = r.marketing_fp_docs || [];
+                var docHtml = '<span class="text-muted small">-</span>';
+                if (mDocs.length) {
+                    docHtml = mDocs.map(function(d, idx) {
+                        var lbl = d.ket ? d.ket : (mDocs.length > 1 ? ('Faktur #' + (idx + 1)) : 'Lihat FP');
+                        return '<a href="' + esc(d.url) + '" target="_blank" rel="noopener" class="badge badge-success px-2 py-1 mr-1 mb-1" title="Buka Faktur Pajak dari Marketing"><i class="fas fa-file-pdf mr-1"></i>' + esc(lbl) + '</a>';
+                    }).join('');
+                }
                 html += '<tr>' +
                     '<td class="text-center"><input type="checkbox" class="fk-chk" value="' + r.id + '"' + (r.status_coretax !== 'CANCELLED' ? ' checked' : ' disabled') + '></td>' +
                     '<td>' + esc(r.tgl_faktur) + '</td>' +
                     '<td class="acc-code font-weight-bold">' + esc(r.kode_trx) + '</td>' +
-                    '<td class="acc-code">' + esc(r.no_dokumen_sumber) + (r.no_faktur_pajak ? '<small class="d-block text-muted">' + esc(r.no_faktur_pajak) + '</small>' : '') + '</td>' +
+                    '<td class="acc-code">' + esc(r.no_dokumen_sumber) + (r.no_faktur_pajak ? '<small class="d-block text-muted">' + esc(r.no_faktur_pajak) + '</small>' : '') + (r.po_no ? '<small class="d-block text-info">PO: ' + esc(r.po_no) + '</small>' : '') + '</td>' +
                     '<td><strong>' + esc(r.lawan_nama) + '</strong>' + npwpWarn + '</td>' +
+                    '<td class="text-center">' + docHtml + '</td>' +
                     '<td class="acc-num">Rp ' + fmtNum(r.dpp_idr) + '</td>' +
                     '<td class="acc-num">Rp ' + fmtNum(r.dpp_nilai_lain_idr) + '</td>' +
                     '<td class="acc-num font-weight-bold text-danger">Rp ' + fmtNum(r.ppn_idr) + '</td>' +
@@ -195,6 +206,16 @@ document.addEventListener('DOMContentLoaded', function() {
             $('#fk_email').val(f.lawan_email || ''); $('#fk_addinfo').val(f.add_info || '');
             $('#fk_facstamp').val(f.facility_stamp || ''); $('#fk_diganti').val(f.no_fp_diganti || '');
             $('#fk_alamat').val(f.lawan_alamat || '');
+            var mDocs = f.marketing_fp_docs || [];
+            if (mDocs.length) {
+                var dLinks = mDocs.map(function(d, idx) {
+                    var lbl = d.ket ? d.ket : ('Faktur Pajak #' + (idx + 1));
+                    return '<a href="' + esc(d.url) + '" target="_blank" rel="noopener" class="btn btn-xs btn-success mr-1"><i class="fas fa-external-link-alt mr-1"></i>' + esc(lbl) + '</a>';
+                }).join('');
+                $('#fkMarketingDocsBox').html('<strong><i class="fas fa-check-circle mr-1"></i>Dokumen Faktur Pajak (Upload Marketing' + (f.po_no ? ' &bull; PO ' + esc(f.po_no) : '') + '):</strong> <span class="ml-1">' + dLinks + '</span>').show();
+            } else {
+                $('#fkMarketingDocsBox').hide().empty();
+            }
             var h = '';
             (f.items || []).forEach(function(it) {
                 h += '<tr><td>' + esc(it.opt) + '</td><td class="acc-code">' + esc(it.code) + '</td><td>' + esc(it.name) + '</td><td class="acc-num">' + fmtNum(it.qty) + '</td><td class="acc-num">' + fmtNum(it.tax_base) + '</td><td class="acc-num">' + fmtNum(it.other_tax_base) + '</td><td class="acc-num">' + fmtNum(it.vat) + '</td></tr>';

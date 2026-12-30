@@ -462,6 +462,172 @@ class Md_acc_tax extends CI_Model
         return ['ok' => true, 'inserted' => $inserted];
     }
 
+    /**
+     * Parse link/dokumen Faktur Pajak yang di-upload tim Tax/Marketing di `po_masuk.doc_pajak_faktur`
+     * dan `po_masuk.pajak_link_approval_faktur` (mendukung single URL, newline URL, maupun JSON array [{url, ket}]).
+     */
+    public static function parseMarketingTaxDocs($docPajakFaktur, $linkApproval = '', $invFileLink = '')
+    {
+        $items = [];
+        $seen  = [];
+        $push  = function ($url, $ket = '') use (&$items, &$seen) {
+            $u = trim((string) $url);
+            if ($u === '' || !preg_match('#^https?://#i', $u)) {
+                return;
+            }
+            $key = strtolower($u);
+            if (isset($seen[$key])) {
+                return;
+            }
+            $seen[$key] = true;
+            $items[] = [
+                'url' => $u,
+                'ket' => trim((string) $ket),
+            ];
+        };
+
+        $raw = trim((string) $docPajakFaktur);
+        if ($raw !== '') {
+            $parsed = false;
+            if (strpos($raw, '[') === 0) {
+                $arr = json_decode($raw, true);
+                if (is_array($arr)) {
+                    foreach ($arr as $it) {
+                        if (is_array($it)) {
+                            $push($it['url'] ?? '', $it['ket'] ?? '');
+                        } elseif (is_string($it)) {
+                            $push($it, '');
+                        }
+                    }
+                    $parsed = true;
+                }
+            } elseif (strpos($raw, '{') === 0) {
+                $obj = json_decode($raw, true);
+                if (is_array($obj)) {
+                    $push($obj['url'] ?? '', $obj['ket'] ?? '');
+                    $parsed = true;
+                }
+            }
+            if (!$parsed) {
+                foreach (preg_split('/[\r\n]+/', $raw) as $ln) {
+                    $push($ln, '');
+                }
+            }
+        }
+        $push($linkApproval, 'Link Approval Pajak');
+        $push($invFileLink, 'Faktur Pajak Invoice');
+        return $items;
+    }
+
+    /**
+     * Batch-enrich daftar `acc_faktur_pajak` KELUARAN dengan dokumen Faktur Pajak yang di-upload
+     * di Marketing (`po_masuk.doc_pajak_faktur` / `pajak_link_approval_faktur`) berdasarkan relasi Invoice & No. PO.
+     */
+    private function _attachMarketingTaxDocs(array $rows)
+    {
+        if (empty($rows) || !$this->_tableExistsDirect('invoice')) {
+            return $rows;
+        }
+        $invIds = [];
+        foreach ($rows as $r) {
+            if (strtoupper((string) ($r->sumber_modul ?? '')) === 'INVOICE' && (int) ($r->sumber_id ?? 0) > 0) {
+                $invIds[(int) $r->sumber_id] = (int) $r->sumber_id;
+            }
+        }
+        if (empty($invIds)) {
+            foreach ($rows as $r) {
+                $r->po_id = 0;
+                $r->po_no = '';
+                $r->marketing_fp_docs = [];
+            }
+            return $rows;
+        }
+
+        $hasIdPoCol  = $this->_colExistsDirect('invoice', 'id_po_masuk');
+        $hasInvFpCol = $this->_colExistsDirect('invoice', 'file_faktur_pajak');
+        $invSel = 'id_invoice, no_po' . ($hasIdPoCol ? ', id_po_masuk' : ', NULL AS id_po_masuk') . ($hasInvFpCol ? ', file_faktur_pajak' : ', NULL AS file_faktur_pajak');
+        $invRows = $this->db->select($invSel, false)
+            ->from('invoice')
+            ->where_in('id_invoice', array_values($invIds))
+            ->get()->result();
+
+        $invMap = [];
+        $poIds  = [];
+        $noPos  = [];
+        foreach ($invRows as $ir) {
+            $invMap[(int) $ir->id_invoice] = $ir;
+            if (!empty($ir->id_po_masuk)) {
+                $poIds[(int) $ir->id_po_masuk] = (int) $ir->id_po_masuk;
+            }
+            $np = trim((string) ($ir->no_po ?? ''));
+            if ($np !== '' && $np !== '-') {
+                $noPos[$np] = $np;
+            }
+        }
+
+        $poById   = [];
+        $poByNoPo = [];
+        if ($this->_tableExistsDirect('po_masuk') && (!empty($poIds) || !empty($noPos))) {
+            $hasDocCol  = $this->_colExistsDirect('po_masuk', 'doc_pajak_faktur');
+            $hasLinkCol = $this->_colExistsDirect('po_masuk', 'pajak_link_approval_faktur');
+            $poSel = 'id_po, no_po'
+                . ($hasDocCol ? ', doc_pajak_faktur' : ', NULL AS doc_pajak_faktur')
+                . ($hasLinkCol ? ', pajak_link_approval_faktur' : ', NULL AS pajak_link_approval_faktur');
+            $this->db->select($poSel, false)
+                ->from('po_masuk')
+                ->where('deleted', 0)
+                ->group_start();
+            if (!empty($poIds)) {
+                $this->db->where_in('id_po', array_values($poIds));
+            }
+            if (!empty($noPos)) {
+                if (!empty($poIds)) {
+                    $this->db->or_where_in('no_po', array_values($noPos));
+                } else {
+                    $this->db->where_in('no_po', array_values($noPos));
+                }
+            }
+            $poRows = $this->db->group_end()->order_by('id_po', 'ASC')->get()->result();
+            foreach ($poRows as $pr) {
+                $poById[(int) $pr->id_po] = $pr;
+                $k = strtolower(trim((string) ($pr->no_po ?? '')));
+                if ($k !== '' && $k !== '-') {
+                    $poByNoPo[$k] = $pr;
+                }
+            }
+        }
+
+        foreach ($rows as $r) {
+            $r->po_id = 0;
+            $r->po_no = '';
+            $r->marketing_fp_docs = [];
+            if (strtoupper((string) ($r->sumber_modul ?? '')) !== 'INVOICE') {
+                continue;
+            }
+            $ir = $invMap[(int) ($r->sumber_id ?? 0)] ?? null;
+            if (!$ir) {
+                continue;
+            }
+            $po = null;
+            if (!empty($ir->id_po_masuk) && isset($poById[(int) $ir->id_po_masuk])) {
+                $po = $poById[(int) $ir->id_po_masuk];
+            } else {
+                $npKey = strtolower(trim((string) ($ir->no_po ?? '')));
+                if ($npKey !== '' && isset($poByNoPo[$npKey])) {
+                    $po = $poByNoPo[$npKey];
+                }
+            }
+            $r->po_id = $po ? (int) $po->id_po : 0;
+            $r->po_no = $po ? (string) ($po->no_po ?? '') : (string) ($ir->no_po ?? '');
+            $r->marketing_fp_docs = self::parseMarketingTaxDocs(
+                $po ? ($po->doc_pajak_faktur ?? '') : '',
+                $po ? ($po->pajak_link_approval_faktur ?? '') : '',
+                $ir->file_faktur_pajak ?? ''
+            );
+        }
+        return $rows;
+    }
+
     public function getFakturList($arah, $masa, $tahun, $kodeTrx = '', $status = '')
     {
         $this->db->where('arah', strtoupper($arah))
@@ -473,7 +639,11 @@ class Md_acc_tax extends CI_Model
         if ($status !== '') {
             $this->db->where('status_coretax', strtoupper($status));
         }
-        return $this->db->order_by('tgl_faktur', 'ASC')->order_by('id', 'ASC')->get('acc_faktur_pajak')->result();
+        $rows = $this->db->order_by('tgl_faktur', 'ASC')->order_by('id', 'ASC')->get('acc_faktur_pajak')->result();
+        if (strtoupper($arah) === 'KELUARAN') {
+            $rows = $this->_attachMarketingTaxDocs($rows);
+        }
+        return $rows;
     }
 
     public function getFakturWithItems($id)
@@ -483,6 +653,10 @@ class Md_acc_tax extends CI_Model
             return null;
         }
         $hdr->items = $this->db->where('id_faktur_pajak', (int) $id)->order_by('line_no', 'ASC')->get('acc_faktur_pajak_detail')->result();
+        if (strtoupper((string) ($hdr->arah ?? '')) === 'KELUARAN') {
+            $enriched = $this->_attachMarketingTaxDocs([$hdr]);
+            $hdr = $enriched[0];
+        }
         return $hdr;
     }
 

@@ -381,6 +381,10 @@
                                         <h6 class="font-weight-bold text-success border-bottom pb-2 mb-2"><i class="fas fa-receipt mr-1"></i> Riwayat Kwitansi (DP / Cicilan / Manual)</h6>
                                         <div id="invKwitansiHistoryList"></div>
                                     </div>
+                                    <div class="border rounded p-3 bg-white mb-3" id="invFakturPajakDocsCard" style="font-size:13px;display:none;">
+                                        <h6 class="font-weight-bold text-info border-bottom pb-2 mb-2"><i class="fas fa-file-pdf mr-1"></i> Dokumen Faktur Pajak (Sync Marketing / Tax)</h6>
+                                        <div id="invFakturPajakDocsList"></div>
+                                    </div>
                                     <div class="border rounded p-3 bg-white" id="invReturnHistoryCard" style="font-size:13px;display:none;">
                                         <h6 class="font-weight-bold text-danger border-bottom pb-2 mb-2"><i class="fas fa-undo-alt mr-1"></i> Riwayat Retur Penjualan</h6>
                                         <div id="invReturnHistoryList"></div>
@@ -941,6 +945,22 @@ document.addEventListener('DOMContentLoaded', function() {
             $('#invKwitansiHistoryCard').show();
         } else {
             $('#invKwitansiHistoryCard').hide();
+        }
+
+        var fpDocs = inv.faktur_pajak_docs || [];
+        if (fpDocs.length) {
+            var fpHtml = '';
+            fpDocs.forEach(function(fd, idx) {
+                var lbl = fd.ket ? fd.ket : ('Faktur Pajak #' + (idx + 1));
+                fpHtml += '<div class="d-flex justify-content-between align-items-center py-1 border-bottom">' +
+                    '<span><i class="fas fa-file-pdf text-danger mr-1"></i><strong>' + esc(lbl) + '</strong></span>' +
+                    '<a href="' + esc(fd.url) + '" target="_blank" rel="noopener" class="btn btn-xs btn-outline-info"><i class="fas fa-external-link-alt mr-1"></i>Buka File</a>' +
+                    '</div>';
+            });
+            $('#invFakturPajakDocsList').html(fpHtml);
+            $('#invFakturPajakDocsCard').show();
+        } else {
+            $('#invFakturPajakDocsCard').hide();
         }
 
         if (rets.length) {

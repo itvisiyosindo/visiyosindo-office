@@ -1201,6 +1201,35 @@ class Md_acc_sales extends CI_Model
             }
         }
 
+        // Dokumen Faktur Pajak yang di-upload di Marketing (PO Masuk) / Invoice
+        $inv->faktur_pajak_docs = [];
+        $poDocRaw  = '';
+        $poLinkRaw = '';
+        if ($this->_tableExistsDirect('po_masuk')) {
+            $poRow = null;
+            if (!empty($inv->id_po_masuk)) {
+                $poRow = $this->db->where('id_po', (int) $inv->id_po_masuk)->where('deleted', 0)->get('po_masuk')->row();
+            }
+            if (!$poRow && !empty($inv->no_po) && trim((string) $inv->no_po) !== '-') {
+                $poRow = $this->db->where('deleted', 0)
+                    ->where('LOWER(TRIM(no_po)) =', strtolower(trim((string) $inv->no_po)))
+                    ->order_by('id_po', 'DESC')->limit(1)->get('po_masuk')->row();
+            }
+            if ($poRow) {
+                $poDocRaw  = (string) ($poRow->doc_pajak_faktur ?? '');
+                $poLinkRaw = (string) ($poRow->pajak_link_approval_faktur ?? '');
+            }
+        }
+        if (!class_exists('Md_acc_tax', false)) {
+            $taxModelFile = APPPATH . 'models/Md_acc_tax.php';
+            if (is_file($taxModelFile)) {
+                require_once $taxModelFile;
+            }
+        }
+        if (class_exists('Md_acc_tax', false)) {
+            $inv->faktur_pajak_docs = Md_acc_tax::parseMarketingTaxDocs($poDocRaw, $poLinkRaw, (string) ($inv->file_faktur_pajak ?? ''));
+        }
+
         return $inv;
     }
 
