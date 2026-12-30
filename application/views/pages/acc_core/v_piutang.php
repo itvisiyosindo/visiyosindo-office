@@ -207,7 +207,8 @@ document.addEventListener('DOMContentLoaded', function() {
                     act += '<button type="button" class="btn btn-sm btn-outline-primary mr-1 btn-edit-ar" data-id="' + r.id + '" title="Edit / Revisi"><i class="fas fa-edit"></i></button>';
                     act += '<button type="button" class="btn btn-sm btn-outline-danger btn-void-ar" data-id="' + r.id + '" data-no="' + esc(r.no_pembayaran) + '"><i class="fas fa-ban"></i></button>';
                 }
-                html += '<tr><td>' + esc(r.tgl_pembayaran.split('-').reverse().join('/')) + '</td><td class="acc-code">' + esc(r.no_pembayaran) + '</td><td>' + esc(r.nama_customer) + '</td><td>' + esc((r.kode_akun || '') + ' ' + (r.nama_kas_bank || '')) + '</td><td class="acc-num font-weight-bold text-success">Rp ' + fmtNum(r.total_diterima_idr) + '</td><td class="acc-num">Rp ' + fmtNum(r.total_potongan_pph_idr) + '</td><td>' + jrn + '</td><td class="text-center"><span class="acc-badge ' + badge + '">' + esc(r.status) + '</span></td><td class="text-center">' + act + '</td></tr>';
+                var pphTxt = 'Rp ' + fmtNum(r.total_potongan_pph_idr) + (r.jenis_pph && parseFloat(r.total_potongan_pph_idr || 0) > 0 ? ' <span class="badge badge-light border">' + esc(r.jenis_pph) + '</span>' : '');
+                html += '<tr><td>' + esc(r.tgl_pembayaran.split('-').reverse().join('/')) + '</td><td class="acc-code">' + esc(r.no_pembayaran) + '</td><td>' + esc(r.nama_customer) + '</td><td>' + esc((r.kode_akun || '') + ' ' + (r.nama_kas_bank || '')) + '</td><td class="acc-num font-weight-bold text-success">Rp ' + fmtNum(r.total_diterima_idr) + '</td><td class="acc-num">' + pphTxt + '</td><td>' + jrn + '</td><td class="text-center"><span class="acc-badge ' + badge + '">' + esc(r.status) + '</span></td><td class="text-center">' + act + '</td></tr>';
             });
             $('#tbodyArList').html(html);
         });
@@ -347,5 +348,16 @@ document.addEventListener('DOMContentLoaded', function() {
         preselectInvId = parseInt(arParams.get('id_invoice') || '0', 10);
         $('#ar_customer').val(arParams.get('id_customer')).trigger('change');
     }
+
+    var lastArRefresh = Date.now();
+    window.addEventListener('message', function(ev) {
+        if (ev.origin === window.location.origin && ev.data && ev.data.type === 'acc:tab-activated') {
+            var now = Date.now();
+            if (now - lastArRefresh >= 800) {
+                if ($('#tab-ar-list').hasClass('active')) { lastArRefresh = now; loadArList(); }
+                else if ($('#tab-ar-aging').hasClass('active')) { lastArRefresh = now; loadAging(); }
+            }
+        }
+    });
 });
 </script>

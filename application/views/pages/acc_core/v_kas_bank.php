@@ -727,17 +727,22 @@ document.addEventListener('DOMContentLoaded', function() {
 
     // Auto-refresh live bank balances & history when returning from another Workspace tab (e.g. AP/AR Payment)
     var lastKbRefresh = Date.now();
-    function maybeAutoRefreshKb() {
+    function maybeAutoRefreshKb(force) {
         var now = Date.now();
-        if (now - lastKbRefresh >= 5000) {
+        if (force ? (now - lastKbRefresh >= 800) : (now - lastKbRefresh >= 5000)) {
             lastKbRefresh = now;
             loadRekeningList();
             if ($('#tab-kb-histori').hasClass('active')) loadHistoriBank();
             else if ($('#tab-kb-transaksi').hasClass('active')) loadTrxList();
         }
     }
-    document.addEventListener('visibilitychange', function() { if (!document.hidden) maybeAutoRefreshKb(); });
-    window.addEventListener('focus', maybeAutoRefreshKb);
+    document.addEventListener('visibilitychange', function() { if (!document.hidden) maybeAutoRefreshKb(false); });
+    window.addEventListener('focus', function() { maybeAutoRefreshKb(false); });
+    window.addEventListener('message', function(ev) {
+        if (ev.origin === window.location.origin && ev.data && ev.data.type === 'acc:tab-activated') {
+            maybeAutoRefreshKb(true);
+        }
+    });
 
     var kbParams = new URLSearchParams(window.location.search);
     if (kbParams.get('beban_id')) {

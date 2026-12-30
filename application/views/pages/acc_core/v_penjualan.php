@@ -1357,6 +1357,16 @@ document.addEventListener('DOMContentLoaded', function() {
 
     $('#btnFilterInv').on('click', loadList);
     $('#fltInvJenis, #fltInvPajak, #fltInvPosting, #fltInvBayar').on('change', loadList);
+    var lastInvRefresh = Date.now();
+    window.addEventListener('message', function(ev) {
+        if (ev.origin === window.location.origin && ev.data && ev.data.type === 'acc:tab-activated') {
+            var now = Date.now();
+            if ($('#panelInvList').is(':visible') && now - lastInvRefresh >= 800) {
+                lastInvRefresh = now;
+                loadList();
+            }
+        }
+    });
     // Accurate Online Flow: langsung buka form faktur baru, tombol Daftar untuk melihat list
     showForm(null);
 });

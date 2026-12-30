@@ -102,4 +102,12 @@ assert_sync(strpos($posView, "diskon_idr: \$('#posDisc').val()") !== false, 'v_p
 $asetView = file_get_contents($root . '/application/views/pages/acc_core/v_aset_penyusutan.php');
 assert_sync(strpos($asetView, "val(r.id || r.id_aset)") !== false, 'v_aset_penyusutan uses r.id for asset disposal');
 
+// 9. Workspace Multi-Tab Live Refresh: focusTab notifies iframes so Jurnal/KasBank/COA/Invoice/AR never stay stale
+$wsView = file_get_contents($root . '/application/views/pages/acc_core/v_workspace.php');
+assert_sync(strpos($wsView, "'acc:tab-activated'") !== false, 'v_workspace posts acc:tab-activated to focused iframe tab');
+foreach (['v_jurnal.php', 'v_kas_bank.php', 'v_coa.php', 'v_penjualan.php', 'v_piutang.php'] as $syncVf) {
+    $sv = file_get_contents($root . '/application/views/pages/acc_core/' . $syncVf);
+    assert_sync(strpos($sv, "'acc:tab-activated'") !== false, "{$syncVf} auto-refreshes when workspace tab is reactivated");
+}
+
 echo "ALL VISI ACCOUNTING SYNC INTEGRITY TESTS PASSED!\n";

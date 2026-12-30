@@ -255,6 +255,13 @@ header.page-header { display: none !important; }
             syncSidebarActive(cur.url);
             document.title = cur.title + ' | Visi Accounting';
         }
+        var activePane = stage ? stage.querySelector('.aol-ws-pane.active') : null;
+        var activeFrame = activePane ? activePane.querySelector('iframe') : null;
+        if (activeFrame && activeFrame.contentWindow) {
+            try {
+                activeFrame.contentWindow.postMessage({ type: 'acc:tab-activated', key: key }, window.location.origin);
+            } catch (e) {}
+        }
     }
 
     function openTab(url, title, opts) {

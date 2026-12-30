@@ -629,5 +629,23 @@ document.addEventListener('DOMContentLoaded', function() {
     } else {
         showForm(null);
     }
+
+    var lastJrnRefresh = Date.now();
+    function maybeAutoRefreshJurnal(force) {
+        if (!$('#panelJurnalList').is(':visible')) return;
+        if ($('#modalRincianJurnal').hasClass('show')) return;
+        var now = Date.now();
+        if (force ? (now - lastJrnRefresh >= 800) : (now - lastJrnRefresh >= 3000)) {
+            lastJrnRefresh = now;
+            loadJurnalList();
+        }
+    }
+    document.addEventListener('visibilitychange', function() { if (!document.hidden) maybeAutoRefreshJurnal(false); });
+    window.addEventListener('focus', function() { maybeAutoRefreshJurnal(false); });
+    window.addEventListener('message', function(ev) {
+        if (ev.origin === window.location.origin && ev.data && ev.data.type === 'acc:tab-activated') {
+            maybeAutoRefreshJurnal(true);
+        }
+    });
 });
 </script>

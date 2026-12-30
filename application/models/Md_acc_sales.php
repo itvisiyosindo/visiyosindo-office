@@ -1848,8 +1848,8 @@ class Md_acc_sales extends CI_Model
         if ($pphIdr > 0 && !in_array($jenisPph, ['PPH22', 'PPH23', 'PPN'], true)) {
             return ['ok' => false, 'error' => 'Pilih jenis Potongan PPh/PPN (PPh 22 / PPh 23 / PPN) terlebih dahulu jika Nominal PPh/PPN > 0.'];
         }
-        if ($pphIdr <= 0) {
-            $jenisPph = '';
+        if ($jenisPph !== '' && $pphIdr <= 0) {
+            return ['ok' => false, 'error' => 'Nominal PPh/PPN (IDR) wajib diisi lebih dari 0 karena Anda memilih ' . $jenisPph . ' (atau pilih "-- Tanpa PPh/PPN --").'];
         }
 
         if ($idCust <= 0 || $idCoaBank <= 0 || empty($allocations)) {

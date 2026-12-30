@@ -496,14 +496,19 @@ document.addEventListener('DOMContentLoaded', function() {
 
     loadCoaList();
     var lastCoaRefresh = Date.now();
-    function maybeAutoRefreshCoa() {
+    function maybeAutoRefreshCoa(force) {
         var now = Date.now();
-        if (now - lastCoaRefresh >= 5000) {
+        if (force ? (now - lastCoaRefresh >= 800) : (now - lastCoaRefresh >= 5000)) {
             lastCoaRefresh = now;
             loadCoaList();
         }
     }
-    document.addEventListener('visibilitychange', function() { if (!document.hidden) maybeAutoRefreshCoa(); });
-    window.addEventListener('focus', maybeAutoRefreshCoa);
+    document.addEventListener('visibilitychange', function() { if (!document.hidden) maybeAutoRefreshCoa(false); });
+    window.addEventListener('focus', function() { maybeAutoRefreshCoa(false); });
+    window.addEventListener('message', function(ev) {
+        if (ev.origin === window.location.origin && ev.data && ev.data.type === 'acc:tab-activated') {
+            maybeAutoRefreshCoa(true);
+        }
+    });
 });
 </script>
