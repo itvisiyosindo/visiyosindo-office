@@ -120,6 +120,18 @@ $remarkMsgNoJanji = Md_piutang_macet::buildRemarkMarketingNotifMessage(
 assertEq(strpos($remarkMsgNoJanji, 'Tgl Janji Bayar') === false, true, 'remark notif omits empty tgl janji');
 assertEq(strpos($remarkMsgNoJanji, 'Belum Jatuh Tempo') !== false, true, 'remark notif not yet due');
 
+$remarkLegal = Md_piutang_macet::buildRemarkMarketingNotifMessage(
+    (object) ['nama_customer' => 'JMD GRAFIKA', 'no_invoice' => '2016.018', 'jadwal_bayar' => '2016-08-27', 'overdue_days' => 3777, 'sisa_piutang' => 1327000],
+    'Dilimpahkan ke Legal untuk tindak lanjut somasi',
+    'Yola',
+    'CRO',
+    '',
+    'https://office.visiyosindo.id/piutang_macet',
+    true
+);
+assertEq(strpos($remarkLegal, '*PELIMPAHAN PIUTANG KE LEGAL*') !== false, true, 'remark legal header');
+assertEq(strpos($remarkLegal, 'DILIMPAHKAN KE LEGAL') !== false, true, 'remark legal status');
+
 // 8. computeSummaryPercentages (sesuai DASHBOARD TOTAL PIUTANG)
 $sumCalc = Md_piutang_macet::computeSummaryPercentages([
     'total_penjualan_aktif'     => 200000000.0,

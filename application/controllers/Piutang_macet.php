@@ -87,6 +87,18 @@ class Piutang_macet extends CI_Controller
             || in_array($uid, [744, 54, 79, 110, 23, 33], true));
     }
 
+    private function _canLimpahkanLegal()
+    {
+        $uid = (int) sessPenggunaId();
+        return (isAdmin() || isCRO() || in_array($uid, [33, 54, 79, 110, 23], true));
+    }
+
+    private function _canUpdateLegal()
+    {
+        $uid = (int) sessPenggunaId();
+        return (isAdmin() || isLegalUser() || $uid === 744);
+    }
+
     public function index()
     {
         $this->_requirePageAccess();
@@ -95,18 +107,20 @@ class Piutang_macet extends CI_Controller
             return;
         }
 
-        $page_data['switch']          = 'marketing';
-        $page_data['page_name']      = 'v_piutang_macet';
-        $page_data['page_title']     = 'Tracking Piutang';
-        $page_data['page_desc']      = 'Input manual data piutang, skema DP & cicilan, jadwal pembayaran, bukti bayar (ACC Accounting/Finance), dan pernyataan customer';
-        $page_data['customers']       = $this->md_piutang_macet->getCustomerFilterOptions();
-        $page_data['marketings']      = $this->md_piutang_macet->getMarketingOptions();
-        $page_data['available_years'] = $this->md_piutang_macet->getAvailableYears();
-        $page_data['user_role']       = $this->_resolveUserRole();
-        $page_data['can_manage']     = $this->_canManagePiutang();
-        $page_data['can_upload']     = $this->_canUploadBukti();
-        $page_data['can_acc']        = $this->_canAccBukti();
-        $page_data['can_keterangan'] = $this->_canAddKeterangan();
+        $page_data['switch']             = 'marketing';
+        $page_data['page_name']          = 'v_piutang_macet';
+        $page_data['page_title']         = 'Tracking Piutang';
+        $page_data['page_desc']          = 'Input manual data piutang, skema DP & cicilan, jadwal pembayaran, bukti bayar (ACC Accounting/Finance), dan pernyataan customer';
+        $page_data['customers']          = $this->md_piutang_macet->getCustomerFilterOptions();
+        $page_data['marketings']         = $this->md_piutang_macet->getMarketingOptions();
+        $page_data['available_years']    = $this->md_piutang_macet->getAvailableYears();
+        $page_data['user_role']          = $this->_resolveUserRole();
+        $page_data['can_manage']         = $this->_canManagePiutang();
+        $page_data['can_upload']         = $this->_canUploadBukti();
+        $page_data['can_acc']            = $this->_canAccBukti();
+        $page_data['can_keterangan']     = $this->_canAddKeterangan();
+        $page_data['can_limpah_legal']   = $this->_canLimpahkanLegal();
+        $page_data['can_update_legal']   = $this->_canUpdateLegal();
 
         $this->load->view('index', $page_data);
     }
@@ -133,9 +147,10 @@ class Piutang_macet extends CI_Controller
             ajaxReturnDie('error', 'Data piutang tidak ditemukan.');
         }
         ajaxReturnDie('success', 'OK', [
-            'piutang'    => $pm,
-            'bukti'      => $this->md_piutang_macet->getBuktiByPiutang((int) $idPiutang),
-            'keterangan' => $this->md_piutang_macet->getKeteranganByPiutang((int) $idPiutang),
+            'piutang'        => $pm,
+            'bukti'          => $this->md_piutang_macet->getBuktiByPiutang((int) $idPiutang),
+            'keterangan'     => $this->md_piutang_macet->getKeteranganByPiutang((int) $idPiutang, 'REMARK'),
+            'legal_progress' => $this->md_piutang_macet->getKeteranganByPiutang((int) $idPiutang, 'LEGAL'),
         ]);
     }
 
@@ -643,6 +658,8 @@ class Piutang_macet extends CI_Controller
             'id_customer'         => (int) $pm->id_customer,
             'pernyataan_customer' => $pernyataan,
             'tgl_janji_bayar'     => $tglJanji !== '' ? $tglJanji : null,
+            'is_limpah_legal'     => 0,
+            'entry_type'          => 'REMARK',
             'created_by'          => (int) sessPenggunaId(),
             'created_by_name'     => $authorName,
             'created_by_role'     => $authorRole,
@@ -654,16 +671,19 @@ class Piutang_macet extends CI_Controller
         }
 
         $waSent = false;
+        $officeUrl = rtrim(base_url('piutang_macet'), '/');
+        $pesan = Md_piutang_macet::buildRemarkMarketingNotifMessage(
+            $pm,
+            $pernyataan,
+            $authorName,
+            $authorRole,
+            $tglJanji,
+            $officeUrl,
+            false
+        );
+
         $this->load->helper('whatsapp_helper');
         if (function_exists('sendWaGroup')) {
-            $pesan = Md_piutang_macet::buildRemarkMarketingNotifMessage(
-                $pm,
-                $pernyataan,
-                $authorName,
-                $authorRole,
-                $tglJanji,
-                rtrim(base_url('piutang_macet'), '/')
-            );
             $waSent = (bool) sendWaGroup([
                 'devId'    => function_exists('hostWa') ? hostWa('2') : '',
                 'penerima' => 'MARKETING PT. VYM',
@@ -678,7 +698,189 @@ class Piutang_macet extends CI_Controller
         $msg = $waSent
             ? 'Remarks berhasil disimpan dan notifikasi otomatis dikirim ke Grup Marketing.'
             : 'Remarks berhasil disimpan (notifikasi WA ke Grup Marketing gagal terkirim).';
-        ajaxReturnDie('success', $msg, ['id' => $newId, 'wa_marketing_sent' => $waSent]);
+        ajaxReturnDie('success', $msg, [
+            'id'                => $newId,
+            'wa_marketing_sent' => $waSent,
+        ]);
+    }
+
+    /**
+     * CRO melimpahkan piutang ke Tim Legal (membuka kunci Tab Legal untuk Bu Dian).
+     */
+    public function ajax_limpahkan_legal()
+    {
+        $this->_requireAjaxAccess();
+        if (!$this->_canLimpahkanLegal()) {
+            ajaxReturnDie('error', 'Akses ditolak: Hanya CRO atau Administrator yang dapat melimpahkan piutang ke Legal.');
+        }
+
+        $idPiutang = (int) $this->input->post('id_piutang', true);
+        $catatan   = trim((string) $this->input->post('catatan', true));
+
+        $pm = $this->md_piutang_macet->getPiutangById($idPiutang);
+        if (!$pm) {
+            ajaxReturnDie('error', 'Data piutang tidak ditemukan.');
+        }
+        if ((int) ($pm->is_dilimpahkan_legal ?? 0) === 1) {
+            ajaxReturnDie('error', 'Piutang ini sudah dilimpahkan ke Legal sebelumnya.');
+        }
+
+        $authorId   = (int) sessPenggunaId();
+        $authorName = (string) sessNama();
+        $authorRole = $this->_resolveUserRole();
+        $noteText   = $catatan !== '' ? $catatan : 'Piutang dilimpahkan ke Tim Legal untuk tindak lanjut.';
+
+        $ok = $this->md_piutang_macet->markDilimpahkanLegal($idPiutang, $authorId, $authorName, $noteText);
+        if (!$ok) {
+            ajaxReturnDie('error', 'Gagal memproses pelimpahan ke Legal.');
+        }
+
+        // Catat penanda di timeline Remarks agar histori FU CRO terlihat utuh sampai titik pelimpahan
+        $this->md_piutang_macet->insertKeterangan([
+            'id_piutang'          => $idPiutang,
+            'id_invoice'          => (int) ($pm->id_invoice_ref ?? 0),
+            'id_customer'         => (int) $pm->id_customer,
+            'pernyataan_customer' => $noteText,
+            'tgl_janji_bayar'     => null,
+            'is_limpah_legal'     => 1,
+            'entry_type'          => 'REMARK',
+            'created_by'          => $authorId,
+            'created_by_name'     => $authorName,
+            'created_by_role'     => $authorRole,
+            'created_at'          => date('Y-m-d H:i:s'),
+        ]);
+
+        $officeUrl = rtrim(base_url('piutang_macet'), '/');
+        $pesan = Md_piutang_macet::buildRemarkMarketingNotifMessage(
+            $pm,
+            $noteText,
+            $authorName,
+            $authorRole,
+            '',
+            $officeUrl,
+            true
+        );
+
+        $this->load->helper('whatsapp_helper');
+        $this->load->model('md_notifikasi');
+        if (function_exists('sendWaGroup')) {
+            sendWaGroup([
+                'devId'    => function_exists('hostWa') ? hostWa('2') : '',
+                'penerima' => 'MARKETING PT. VYM',
+                'pesan'    => $pesan,
+            ]);
+        }
+
+        $legalNotified = 0;
+        $legalList = $this->md_piutang_macet->getLegalRecipients();
+        $inboxTitle = 'Pelimpahan Piutang ke Legal: ' . $pm->no_invoice . ' (' . ($pm->nama_customer ?: '-') . ')';
+        foreach ($legalList as $lg) {
+            $rid = (int) $lg->pengguna_id;
+            $phone = trim((string) ($lg->no_hp ?? ''));
+            if ($phone !== '' && function_exists('sendWa')) {
+                sendWa([
+                    'devId'        => function_exists('hostWa') ? hostWa('2') : '',
+                    'penerima'     => $phone,
+                    'idPenerima'   => $rid,
+                    'namaPenerima' => $lg->nama,
+                    'pesan'        => $pesan,
+                    'inbox_title'  => $inboxTitle,
+                    'inbox_link'   => 'piutang_macet',
+                ]);
+                $legalNotified++;
+            } elseif (method_exists($this->md_notifikasi, 'pushInboxNotif')) {
+                $this->md_notifikasi->pushInboxNotif($rid, $inboxTitle, 'piutang_macet');
+                $legalNotified++;
+            }
+        }
+
+        if (function_exists('addLog')) {
+            addLog('Tracking Piutang', 'Melimpahkan piutang ' . $pm->no_invoice . ' ke Tim Legal');
+        }
+
+        ajaxReturnDie('success', 'Piutang berhasil dilimpahkan ke Legal. Tab Legal kini terbuka untuk Bu Dian dan notifikasi telah dikirim.', [
+            'legal_notified' => $legalNotified,
+        ]);
+    }
+
+    /**
+     * Tim Legal (Bu Dian) menambahkan update progress di Tab Legal (hanya aktif setelah dilimpahkan CRO).
+     */
+    public function ajax_add_legal_progress()
+    {
+        $this->_requireAjaxAccess();
+        if (!$this->_canUpdateLegal()) {
+            ajaxReturnDie('error', 'Akses ditolak: Progress Legal hanya dapat diisi oleh Tim Legal (Bu Dian) atau Administrator.');
+        }
+
+        $idPiutang   = (int) $this->input->post('id_piutang', true);
+        $statusLegal = trim((string) $this->input->post('status_legal', true));
+        $catatan     = trim((string) $this->input->post('catatan_legal', true));
+        $rawLink     = trim((string) $this->input->post('link_dokumen_legal', true));
+
+        $pm = $this->md_piutang_macet->getPiutangById($idPiutang);
+        if (!$pm) {
+            ajaxReturnDie('error', 'Data piutang tidak ditemukan.');
+        }
+        if ((int) ($pm->is_dilimpahkan_legal ?? 0) !== 1) {
+            ajaxReturnDie('error', 'Tab Legal masih terkunci. Menunggu CRO melimpahkan piutang ini ke Legal terlebih dahulu.');
+        }
+        if ($catatan === '') {
+            ajaxReturnDie('error', 'Catatan progress Legal wajib diisi.');
+        }
+        $linkDok = Md_piutang_macet::normalizeBuktiLink($rawLink);
+        if ($linkDok === false) {
+            ajaxReturnDie('error', 'Link dokumen Legal harus berupa URL valid (http:// atau https://).');
+        }
+
+        $authorName = (string) sessNama();
+        $authorRole = $this->_resolveUserRole();
+        $statusClean = $statusLegal !== '' ? substr($statusLegal, 0, 80) : null;
+
+        $newId = $this->md_piutang_macet->insertKeterangan([
+            'id_piutang'          => $idPiutang,
+            'id_invoice'          => (int) ($pm->id_invoice_ref ?? 0),
+            'id_customer'         => (int) $pm->id_customer,
+            'pernyataan_customer' => $catatan,
+            'tgl_janji_bayar'     => null,
+            'is_limpah_legal'     => 0,
+            'entry_type'          => 'LEGAL',
+            'status_legal'        => $statusClean,
+            'link_dokumen'        => $linkDok,
+            'created_by'          => (int) sessPenggunaId(),
+            'created_by_name'     => $authorName,
+            'created_by_role'     => $authorRole === 'USER' ? 'LEGAL' : $authorRole,
+            'created_at'          => date('Y-m-d H:i:s'),
+        ]);
+
+        if ($newId <= 0) {
+            ajaxReturnDie('error', 'Gagal menyimpan progress Legal.');
+        }
+
+        $this->load->helper('whatsapp_helper');
+        if (function_exists('sendWaGroup')) {
+            $bodyText = ($statusClean ? ('[' . $statusClean . '] ') : '') . $catatan . ($linkDok ? ("\nDokumen: " . $linkDok) : '');
+            $pesan = Md_piutang_macet::buildRemarkMarketingNotifMessage(
+                $pm,
+                $bodyText,
+                $authorName,
+                'LEGAL',
+                '',
+                rtrim(base_url('piutang_macet'), '/'),
+                false
+            );
+            sendWaGroup([
+                'devId'    => function_exists('hostWa') ? hostWa('2') : '',
+                'penerima' => 'MARKETING PT. VYM',
+                'pesan'    => $pesan,
+            ]);
+        }
+
+        if (function_exists('addLog')) {
+            addLog('Tracking Piutang', 'Update progress Legal (' . ($statusClean ?: '-') . ') piutang ' . $pm->no_invoice);
+        }
+
+        ajaxReturnDie('success', 'Progress Legal berhasil disimpan dan notifikasi dikirim ke Grup Marketing.', ['id' => $newId]);
     }
 
     public function file($id = 0)

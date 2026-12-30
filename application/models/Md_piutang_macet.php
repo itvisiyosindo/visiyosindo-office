@@ -113,6 +113,9 @@ class Md_piutang_macet extends CI_Model
             if (!$this->_colExists('piutang_macet', 'link_dokumen')) {
                 $this->_runDdl("ALTER TABLE `piutang_macet` ADD COLUMN `link_dokumen` TEXT NULL AFTER `status_piutang`;");
             }
+            if (!$this->_colExists('piutang_macet', 'is_dilimpahkan_legal')) {
+                $this->_runDdl("ALTER TABLE `piutang_macet` ADD COLUMN `is_dilimpahkan_legal` TINYINT(1) NOT NULL DEFAULT 0 AFTER `catatan`, ADD COLUMN `dilimpahkan_legal_at` DATETIME NULL DEFAULT NULL AFTER `is_dilimpahkan_legal`, ADD COLUMN `dilimpahkan_legal_by` INT(11) NULL DEFAULT NULL AFTER `dilimpahkan_legal_at`, ADD COLUMN `dilimpahkan_legal_by_name` VARCHAR(150) NULL DEFAULT NULL AFTER `dilimpahkan_legal_by`, ADD COLUMN `dilimpahkan_legal_catatan` TEXT NULL AFTER `dilimpahkan_legal_by_name`;");
+            }
         }
 
         if (!$this->_tableExists('piutang_macet_bukti')) {
@@ -179,8 +182,16 @@ class Md_piutang_macet extends CI_Model
                 KEY `idx_pmk_invoice` (`id_invoice`),
                 KEY `idx_pmk_customer` (`id_customer`)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;");
-        } elseif (!$this->_colExists('piutang_macet_keterangan', 'id_piutang')) {
-            $this->_runDdl("ALTER TABLE `piutang_macet_keterangan` ADD COLUMN `id_piutang` INT(11) UNSIGNED NULL DEFAULT NULL AFTER `id`, ADD KEY `idx_pmk_piutang` (`id_piutang`);");
+        } else {
+            if (!$this->_colExists('piutang_macet_keterangan', 'id_piutang')) {
+                $this->_runDdl("ALTER TABLE `piutang_macet_keterangan` ADD COLUMN `id_piutang` INT(11) UNSIGNED NULL DEFAULT NULL AFTER `id`, ADD KEY `idx_pmk_piutang` (`id_piutang`);");
+            }
+            if (!$this->_colExists('piutang_macet_keterangan', 'is_limpah_legal')) {
+                $this->_runDdl("ALTER TABLE `piutang_macet_keterangan` ADD COLUMN `is_limpah_legal` TINYINT(1) NOT NULL DEFAULT 0 AFTER `tgl_janji_bayar`;");
+            }
+            if (!$this->_colExists('piutang_macet_keterangan', 'entry_type')) {
+                $this->_runDdl("ALTER TABLE `piutang_macet_keterangan` ADD COLUMN `entry_type` ENUM('REMARK','LEGAL') NOT NULL DEFAULT 'REMARK' AFTER `is_limpah_legal`, ADD COLUMN `status_legal` VARCHAR(80) NULL DEFAULT NULL AFTER `entry_type`, ADD COLUMN `link_dokumen` TEXT NULL AFTER `status_legal`;");
+            }
         }
 
         if (!$this->_tableExists('piutang_macet_notif_log')) {
@@ -614,7 +625,7 @@ class Md_piutang_macet extends CI_Model
     /**
      * Susun pesan WA notifikasi ke Grup Marketing setiap kali ada remarks baru.
      */
-    public static function buildRemarkMarketingNotifMessage($piutang, $pernyataan, $authorName, $authorRole = '', $tglJanji = '', $officeUrl = 'https://office.visiyosindo.id/piutang_macet')
+    public static function buildRemarkMarketingNotifMessage($piutang, $pernyataan, $authorName, $authorRole = '', $tglJanji = '', $officeUrl = 'https://office.visiyosindo.id/piutang_macet', $isLimpahLegal = false)
     {
         $customer  = trim((string) ($piutang->nama_customer ?? '')) ?: '-';
         $noInvoice = trim((string) ($piutang->no_invoice ?? '')) ?: '-';
@@ -629,17 +640,20 @@ class Md_piutang_macet extends CI_Model
         $authorStr = $roleLabel !== '' ? ($author . ' (' . $roleLabel . ')') : $author;
 
         $lines = [
-            '*UPDATE REMARKS TRACKING PIUTANG*',
+            $isLimpahLegal ? '*PELIMPAHAN PIUTANG KE LEGAL*' : '*UPDATE REMARKS TRACKING PIUTANG*',
             '',
             '*Customer:* ' . $customer,
             '*No. Invoice:* ' . $noInvoice,
             '*Marketing / PIC:* ' . $marketing,
             '*Sisa Piutang:* Rp ' . number_format($sisa, 0, ',', '.'),
             '*Jadwal Bayar:* ' . $jadwal . ' (' . $statusJt . ')',
-            '',
-            '*Remarks:*',
-            trim((string) $pernyataan),
         ];
+        if ($isLimpahLegal) {
+            $lines[] = '*Status:* DILIMPAHKAN KE LEGAL';
+        }
+        $lines[] = '';
+        $lines[] = '*Remarks:*';
+        $lines[] = trim((string) $pernyataan);
 
         $tglJanji = trim((string) $tglJanji);
         if ($tglJanji !== '' && $tglJanji !== '0000-00-00') {
@@ -715,11 +729,12 @@ class Md_piutang_macet extends CI_Model
             }
         }
 
-        // Ringkasan keterangan per piutang
+        // Ringkasan keterangan per piutang (hanya remarks non-legal)
         $ketMap = [];
-        $ketRows = $this->db->select('id, id_piutang, pernyataan_customer, tgl_janji_bayar, created_by_name, created_by_role, created_at')
+        $ketRows = $this->db->select('id, id_piutang, pernyataan_customer, tgl_janji_bayar, is_limpah_legal, created_by_name, created_by_role, created_at')
             ->from('piutang_macet_keterangan')
             ->where_in('id_piutang', $ids)
+            ->where("(entry_type IS NULL OR entry_type = 'REMARK')", null, false)
             ->order_by('id', 'DESC')
             ->get()->result();
         foreach ($ketRows as $k) {
@@ -803,6 +818,10 @@ class Md_piutang_macet extends CI_Model
                 if ($isLunas || $overdueDays <= 90) {
                     continue;
                 }
+            } elseif ($mode === 'dilimpahkan_legal') {
+                if ($isLunas || empty($r->is_dilimpahkan_legal)) {
+                    continue;
+                }
             }
 
             if ($search !== '') {
@@ -847,9 +866,13 @@ class Md_piutang_macet extends CI_Model
                 'persen_terbayar'    => $isLunas ? 100.0 : $persenVal,
                 'sisa_piutang_idr'   => $sisaIdr,
                 'status_piutang'     => $r->status_piutang,
-                'link_dokumen'       => $r->link_dokumen ?? null,
-                'catatan'            => $r->catatan,
-                'created_by_name'    => $r->created_by_name,
+                'link_dokumen'             => $r->link_dokumen ?? null,
+                'catatan'                  => $r->catatan,
+                'is_dilimpahkan_legal'     => (int) ($r->is_dilimpahkan_legal ?? 0),
+                'dilimpahkan_legal_at'     => $r->dilimpahkan_legal_at ?? null,
+                'dilimpahkan_legal_by_name'=> $r->dilimpahkan_legal_by_name ?? null,
+                'dilimpahkan_legal_catatan'=> $r->dilimpahkan_legal_catatan ?? null,
+                'created_by_name'          => $r->created_by_name,
                 'created_by_role'    => $r->created_by_role,
                 'created_at'         => $r->created_at,
                 'bukti_total'        => $bInfo['total'],
@@ -1002,12 +1025,16 @@ class Md_piutang_macet extends CI_Model
         return $this->db->affected_rows() > 0;
     }
 
-    public function getKeteranganByPiutang($idPiutang)
+    public function getKeteranganByPiutang($idPiutang, $entryType = 'REMARK')
     {
-        return $this->db->from('piutang_macet_keterangan')
-            ->where('id_piutang', (int) $idPiutang)
-            ->order_by('id', 'DESC')
-            ->get()->result();
+        $this->db->from('piutang_macet_keterangan')
+            ->where('id_piutang', (int) $idPiutang);
+        if ($entryType === 'LEGAL') {
+            $this->db->where('entry_type', 'LEGAL');
+        } else {
+            $this->db->where("(entry_type IS NULL OR entry_type = 'REMARK')", null, false);
+        }
+        return $this->db->order_by('id', 'DESC')->get()->result();
     }
 
     public function insertKeterangan(array $data)
@@ -1053,6 +1080,29 @@ class Md_piutang_macet extends CI_Model
     /**
      * Ambil daftar penerima aktif dengan peran CRO.
      */
+    public function markDilimpahkanLegal($idPiutang, $userId, $userName, $catatan = '')
+    {
+        return $this->db->where('id', (int) $idPiutang)
+            ->where('status', 1)
+            ->update('piutang_macet', [
+                'is_dilimpahkan_legal'      => 1,
+                'dilimpahkan_legal_at'      => date('Y-m-d H:i:s'),
+                'dilimpahkan_legal_by'      => (int) $userId,
+                'dilimpahkan_legal_by_name' => (string) $userName,
+                'dilimpahkan_legal_catatan' => $catatan !== '' ? $catatan : null,
+            ]);
+    }
+
+    public function getLegalRecipients()
+    {
+        return $this->db->select('pengguna_id, nama, jabatan, no_hp')
+            ->from('pengguna')
+            ->where('status', 1)
+            ->where("(pengguna_id = 744 OR id_divisi = 8 OR LOWER(COALESCE(jabatan,'')) LIKE '%legal%')", null, false)
+            ->order_by('pengguna_id', 'ASC')
+            ->get()->result();
+    }
+
     public function getCroRecipients()
     {
         return $this->db->select('pengguna_id, nama, jabatan, no_hp')

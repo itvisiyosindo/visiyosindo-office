@@ -299,6 +299,7 @@
                         <option value="macet_30">Telat &gt; 30 Hari</option>
                         <option value="macet_60">Telat &gt; 60 Hari</option>
                         <option value="macet_90">Telat &gt; 90 Hari</option>
+                        <option value="dilimpahkan_legal">Dilimpahkan ke Legal</option>
                         <option value="menunggu_acc">Menunggu ACC</option>
                     </select>
                 </div>
@@ -527,6 +528,11 @@
                             <i class="fas fa-comment-dots"></i> Remarks / Pernyataan Customer <span class="badge badge-secondary ml-1" id="cntKet">0</span>
                         </a>
                     </li>
+                    <li class="nav-item">
+                        <a class="nav-link" data-toggle="tab" href="#tabLegal" role="tab" id="navTabLegal">
+                            <i class="fas fa-lock text-muted" id="iconTabLegal"></i> Legal <span class="badge badge-secondary ml-1" id="cntLegal">0</span>
+                        </a>
+                    </li>
                 </ul>
 
                 <div class="tab-content">
@@ -602,6 +608,15 @@
 
                     <!-- TAB KETERANGAN PERNYATAAN CUSTOMER -->
                     <div class="tab-pane fade" id="tabKeterangan" role="tabpanel">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center mb-3" style="gap:8px;">
+                            <div id="bannerLimpahLegal" class="alert alert-danger py-2 mb-0 flex-grow-1" style="display:none;font-size:12px;"></div>
+                            <?php if (!empty($can_limpah_legal)): ?>
+                            <button type="button" class="btn btn-danger btn-sm ml-auto" id="btnLimpahkanLegal" style="display:none;">
+                                <i class="fas fa-gavel"></i> Limpahkan ke Legal
+                            </button>
+                            <?php endif; ?>
+                        </div>
+
                         <?php if ($can_keterangan): ?>
                         <form id="formAddKeterangan" class="border rounded p-3 mb-3 bg-light">
                             <input type="hidden" name="id_piutang" id="ket_id_piutang">
@@ -609,7 +624,7 @@
                             <div class="row">
                                 <div class="col-md-9 mb-2">
                                     <label class="mb-1" style="font-size:12px;">Pernyataan / Update Follow-up <span class="text-danger">*</span></label>
-                                    <textarea name="pernyataan_customer" id="ket_pernyataan" rows="2" class="form-control form-control-sm" placeholder="Tuliskan hasil follow-up / pernyataan customer / status SP / Legal..." required></textarea>
+                                    <textarea name="pernyataan_customer" id="ket_pernyataan" rows="2" class="form-control form-control-sm" placeholder="Tuliskan hasil follow-up / pernyataan customer..." required></textarea>
                                 </div>
                                 <div class="col-md-3 mb-2">
                                     <label class="mb-1" style="font-size:12px;">Tgl Janji Bayar (Opsional)</label>
@@ -628,6 +643,69 @@
 
                         <div id="listKeteranganModal">
                             <div class="text-center text-muted py-3">Belum ada remarks / pernyataan customer.</div>
+                        </div>
+                    </div>
+
+                    <!-- TAB LEGAL -->
+                    <div class="tab-pane fade" id="tabLegal" role="tabpanel">
+                        <div id="legalLockedState" class="text-center border rounded p-4 bg-light mb-3" style="display:none;">
+                            <div class="mb-2"><i class="fas fa-lock fa-2x text-muted"></i></div>
+                            <strong class="d-block mb-1" style="font-size:14px;color:#334155;">Tab Legal Terkunci</strong>
+                            <p class="text-muted mb-3" style="font-size:12px;max-width:460px;margin:0 auto;">
+                                Progress Legal hanya dapat diisi oleh Tim Legal (Bu Dian) setelah CRO menekan tombol <strong>Limpahkan ke Legal</strong>.
+                            </p>
+                            <?php if (!empty($can_limpah_legal)): ?>
+                            <button type="button" class="btn btn-danger btn-sm btn-trigger-limpah-legal">
+                                <i class="fas fa-gavel"></i> Limpahkan ke Legal Sekarang
+                            </button>
+                            <?php endif; ?>
+                        </div>
+
+                        <div id="legalUnlockedState" style="display:none;">
+                            <div id="bannerLegalTabInfo" class="alert alert-danger py-2 mb-3" style="font-size:12px;"></div>
+
+                            <?php if (!empty($can_update_legal)): ?>
+                            <form id="formAddLegalProgress" class="border rounded p-3 mb-3 bg-light">
+                                <input type="hidden" name="id_piutang" id="legal_id_piutang">
+                                <strong style="font-size:13px;" class="d-block mb-2"><i class="fas fa-gavel text-danger"></i> Update Progress Penanganan Legal</strong>
+                                <div class="row">
+                                    <div class="col-md-4 mb-2">
+                                        <label class="mb-1" style="font-size:12px;">Status Legal</label>
+                                        <select name="status_legal" id="legal_status" class="form-control form-control-sm">
+                                            <option value="Review Legal">Review Legal</option>
+                                            <option value="SP 1">SP 1</option>
+                                            <option value="SP 2">SP 2</option>
+                                            <option value="SP 3">SP 3</option>
+                                            <option value="Somasi">Somasi</option>
+                                            <option value="Mediasi / Negosiasi">Mediasi / Negosiasi</option>
+                                            <option value="Proses Hukum">Proses Hukum</option>
+                                            <option value="Selesai">Selesai</option>
+                                        </select>
+                                    </div>
+                                    <div class="col-md-8 mb-2">
+                                        <label class="mb-1" style="font-size:12px;">Link Dokumen Legal (SP / Somasi, Opsional)</label>
+                                        <input type="url" name="link_dokumen_legal" id="legal_link" class="form-control form-control-sm" placeholder="https://drive.google.com/... (opsional)">
+                                    </div>
+                                    <div class="col-md-9 mb-2">
+                                        <label class="mb-1" style="font-size:12px;">Catatan / Progress Follow-up Legal <span class="text-danger">*</span></label>
+                                        <textarea name="catatan_legal" id="legal_catatan" rows="2" class="form-control form-control-sm" placeholder="Tuliskan progress penanganan Legal (pengiriman SP/Somasi, respon customer, jadwal mediasi, dll.)..." required></textarea>
+                                    </div>
+                                    <div class="col-md-3 mb-2 d-flex align-items-end">
+                                        <button type="submit" class="btn btn-danger btn-sm btn-block" id="btnSubmitLegal">
+                                            <i class="fas fa-save"></i> Simpan Progress Legal
+                                        </button>
+                                    </div>
+                                </div>
+                            </form>
+                            <?php else: ?>
+                            <div class="alert alert-light border py-2 mb-3" style="font-size:12px;">
+                                <i class="fas fa-info-circle text-danger"></i> Penginputan progress pada tab ini khusus untuk <strong>Tim Legal (Bu Dian)</strong>. Anda dapat memantau riwayat penanganan Legal di bawah.
+                            </div>
+                            <?php endif; ?>
+
+                            <div id="listLegalModal">
+                                <div class="text-center text-muted py-3">Belum ada update progress dari Tim Legal.</div>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -938,7 +1016,9 @@ document.addEventListener('DOMContentLoaded', function() {
                     (r.tenor_cicilan > 0 ? '<br>Cicilan: ' + (r.cicilan_terbayar || 0) + '/' + r.tenor_cicilan : '') +
                     '</div>' +
                     '<div class="pm-progress"><div class="pm-progress-bar" style="width:' + Math.min(100, pct) + '%"></div></div>' +
-                    '<div class="mt-1">' + badgeStatusPiutang(r.status_piutang) + '</div>';
+                    '<div class="mt-1">' + badgeStatusPiutang(r.status_piutang) +
+                    (parseInt(r.is_dilimpahkan_legal || 0, 10) === 1 ? ' <span class="badge badge-dark"><i class="fas fa-gavel"></i> Dilimpahkan ke Legal</span>' : '') +
+                    '</div>';
 
                 var dokLink = r.link_dokumen
                     ? '<div class="mt-1"><a href="' + esc(r.link_dokumen) + '" target="_blank" rel="noopener noreferrer" style="font-size:11px;"><i class="fas fa-file-contract"></i> Dokumen PJB</a></div>'
@@ -981,6 +1061,7 @@ document.addEventListener('DOMContentLoaded', function() {
             var pm = res.data.piutang;
             var bukti = res.data.bukti || [];
             var ket = res.data.keterangan || [];
+            var legalList = res.data.legal_progress || [];
             activePiutangObj = { pm: pm, bukti: bukti };
 
             $('#mdlTitle').text('Invoice ' + pm.no_invoice);
@@ -998,12 +1079,39 @@ document.addEventListener('DOMContentLoaded', function() {
             var estTxt = parseFloat(pm.estimasi_cicilan || 0) > 0 ? '<div class="text-muted" style="font-size:11px;">Est. cicilan: ' + fmtRp(Math.round(pm.estimasi_cicilan)) + '/x</div>' : '';
             $('#infoNominal').html('<div>Total: <strong>' + fmtRp(pm.nominal_piutang) + '</strong></div><div class="text-success">Terbayar: ' + fmtRp(pm.total_terbayar) + ' (' + (pm.persen_terbayar || 0) + '%)</div>' + dpTxt + estTxt);
             $('#infoSisa').text(fmtRp(pm.sisa_piutang_idr)).toggleClass('text-success', pm.status_piutang === 'LUNAS').toggleClass('text-danger', pm.status_piutang !== 'LUNAS');
-            $('#infoStatus').html(badgeStatusPiutang(pm.status_piutang));
+            var isLimpah = parseInt(pm.is_dilimpahkan_legal || 0, 10) === 1;
+            var isLunasPm = (pm.status_piutang === 'LUNAS');
+            $('#infoStatus').html(
+                badgeStatusPiutang(pm.status_piutang) +
+                (isLimpah ? ' <span class="badge badge-dark"><i class="fas fa-gavel"></i> Dilimpahkan ke Legal</span>' : '')
+            );
+
+            var bannerHtml = '<i class="fas fa-gavel mr-1"></i> <strong>Status: Dilimpahkan ke Legal</strong>' +
+                (pm.dilimpahkan_legal_at ? ' pada <strong>' + esc(pm.dilimpahkan_legal_at) + '</strong>' : '') +
+                (pm.dilimpahkan_legal_by_name ? ' oleh <strong>' + esc(pm.dilimpahkan_legal_by_name) + '</strong>' : '') +
+                (pm.dilimpahkan_legal_catatan ? '<div class="mt-1 text-dark">Catatan pelimpahan: ' + esc(pm.dilimpahkan_legal_catatan) + '</div>' : '');
+
+            if (isLimpah) {
+                $('#bannerLimpahLegal').html(bannerHtml).show();
+                $('#btnLimpahkanLegal').hide();
+                $('#iconTabLegal').removeClass('fa-lock text-muted').addClass('fa-gavel text-danger');
+                $('#legalLockedState').hide();
+                $('#legalUnlockedState').show();
+                $('#bannerLegalTabInfo').html(bannerHtml);
+            } else {
+                $('#bannerLimpahLegal').hide().empty();
+                $('#btnLimpahkanLegal').toggle(!isLunasPm);
+                $('#iconTabLegal').removeClass('fa-gavel text-danger').addClass('fa-lock text-muted');
+                $('#legalLockedState').show();
+                $('#legalUnlockedState').hide();
+            }
 
             $('#bukti_id_piutang').val(pm.id);
             $('#ket_id_piutang').val(pm.id);
+            $('#legal_id_piutang').val(pm.id);
             $('#cntBukti').text(bukti.length);
             $('#cntKet').text(ket.length);
+            $('#cntLegal').text(legalList.length);
 
             $('#bukti_jenis').val(pm.skema_bayar === 'DP_CICILAN' ? 'CICILAN' : 'PELUNASAN');
             syncBuktiFormDefaults(pm, bukti);
@@ -1050,9 +1158,12 @@ document.addEventListener('DOMContentLoaded', function() {
                 kHtml = '<div class="text-center text-muted py-3">Belum ada remarks / pernyataan customer.</div>';
             } else {
                 ket.forEach(function(k) {
-                    kHtml += '<div class="pm-timeline-item">' +
+                    var isLimpah = parseInt(k.is_limpah_legal || 0, 10) === 1;
+                    kHtml += '<div class="pm-timeline-item"' + (isLimpah ? ' style="border-left-color:#dc2626;background:#fef2f2;"' : '') + '>' +
                         '<div class="d-flex justify-content-between align-items-center mb-1">' +
-                        '<div><strong>' + esc(k.created_by_name) + '</strong> <span class="pm-badge-role">' + esc(k.created_by_role) + '</span></div>' +
+                        '<div><strong>' + esc(k.created_by_name) + '</strong> <span class="pm-badge-role">' + esc(k.created_by_role) + '</span>' +
+                        (isLimpah ? ' <span class="badge badge-danger ml-1"><i class="fas fa-gavel"></i> Dilimpahkan ke Legal</span>' : '') +
+                        '</div>' +
                         '<small class="text-muted">' + esc(k.created_at) + '</small>' +
                         '</div>' +
                         '<div style="white-space:pre-line;font-size:13px;">' + esc(k.pernyataan_customer) + '</div>' +
@@ -1061,6 +1172,25 @@ document.addEventListener('DOMContentLoaded', function() {
                 });
             }
             $('#listKeteranganModal').html(kHtml);
+
+            var lHtml = '';
+            if (!legalList.length) {
+                lHtml = '<div class="text-center text-muted py-3">Belum ada update progress dari Tim Legal.</div>';
+            } else {
+                legalList.forEach(function(l) {
+                    lHtml += '<div class="pm-timeline-item" style="border-left-color:#dc2626;background:#fef2f2;">' +
+                        '<div class="d-flex justify-content-between align-items-center mb-1">' +
+                        '<div><strong>' + esc(l.created_by_name) + '</strong> <span class="pm-badge-role">' + esc(l.created_by_role || 'LEGAL') + '</span>' +
+                        (l.status_legal ? ' <span class="badge badge-danger ml-1"><i class="fas fa-gavel"></i> ' + esc(l.status_legal) + '</span>' : '') +
+                        '</div>' +
+                        '<small class="text-muted">' + esc(l.created_at) + '</small>' +
+                        '</div>' +
+                        '<div style="font-size:13px;white-space:pre-line;">' + esc(l.pernyataan_customer) + '</div>' +
+                        (l.link_dokumen ? '<div class="mt-1"><a href="' + esc(l.link_dokumen) + '" target="_blank" rel="noopener noreferrer" class="btn btn-xs btn-outline-danger"><i class="fas fa-external-link-alt"></i> Buka Dokumen Legal</a></div>' : '') +
+                        '</div>';
+                });
+            }
+            $('#listLegalModal').html(lHtml);
 
             if (openModal) {
                 $('#modalDetailPiutang').modal('show');
@@ -1282,6 +1412,58 @@ document.addEventListener('DOMContentLoaded', function() {
                 loadList();
             } else {
                 Swal.fire('Gagal', res ? res.msg : 'Gagal menyimpan remarks', 'error');
+            }
+        }, 'json').fail(function() {
+            btn.prop('disabled', false);
+            Swal.fire('Error', 'Terjadi kesalahan jaringan.', 'error');
+        });
+    });
+
+    function triggerLimpahkanLegal() {
+        if (!activePiutangId) return;
+        Swal.fire({
+            title: 'Limpahkan Piutang ke Legal?',
+            text: 'Tab Legal akan dibuka untuk Bu Dian (Tim Legal) dan notifikasi akan dikirim ke Legal & Grup Marketing.',
+            input: 'textarea',
+            inputLabel: 'Catatan / Alasan Pelimpahan (opsional)',
+            inputPlaceholder: 'Contoh: Sudah FU beberapa kali tidak ada respon, dilimpahkan untuk penerbitan SP1/Somasi',
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonText: 'Ya, Limpahkan ke Legal',
+            confirmButtonColor: '#dc2626',
+            cancelButtonText: 'Batal'
+        }).then(function(r) {
+            if (!r.isConfirmed) return;
+            $.post(BASE + '/ajax_limpahkan_legal', { id_piutang: activePiutangId, catatan: r.value || '' }, function(res) {
+                if (res && res.status === 'success') {
+                    Swal.fire('Berhasil', res.msg, 'success');
+                    loadDetail(activePiutangId, false);
+                    loadList();
+                } else {
+                    Swal.fire('Gagal', res ? res.msg : 'Gagal melimpahkan ke Legal', 'error');
+                }
+            }, 'json').fail(function() {
+                Swal.fire('Error', 'Terjadi kesalahan jaringan.', 'error');
+            });
+        });
+    }
+
+    $('#btnLimpahkanLegal').on('click', triggerLimpahkanLegal);
+    $(document).on('click', '.btn-trigger-limpah-legal', triggerLimpahkanLegal);
+
+    $('#formAddLegalProgress').on('submit', function(e) {
+        e.preventDefault();
+        var btn = $('#btnSubmitLegal').prop('disabled', true);
+        $.post(BASE + '/ajax_add_legal_progress', $(this).serialize(), function(res) {
+            btn.prop('disabled', false);
+            if (res && res.status === 'success') {
+                Swal.fire('Berhasil', res.msg, 'success');
+                $('#legal_catatan').val('');
+                $('#legal_link').val('');
+                loadDetail(activePiutangId, false);
+                loadList();
+            } else {
+                Swal.fire('Gagal', res ? res.msg : 'Gagal menyimpan progress Legal', 'error');
             }
         }, 'json').fail(function() {
             btn.prop('disabled', false);
