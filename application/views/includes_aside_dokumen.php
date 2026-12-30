@@ -140,12 +140,19 @@
 						}
 						$chkTpReqTbl = @$CI->db->query("SHOW TABLES LIKE 'tp_permintaan_internal'");
 						if ($chkTpReqTbl && $chkTpReqTbl->num_rows() > 0 && function_exists('sessPenggunaId') && (int) sessPenggunaId() > 0) {
-							$tpMyOpenReqCount = (int) $CI->db->from('tp_permintaan_internal r')
-								->join('tp_tracking t', 't.id = r.id_tracking AND t.is_deleted = 0', 'inner')
-								->where('r.target_pengguna_id', (int) sessPenggunaId())
+							$uidTp = (int) sessPenggunaId();
+							$hasCheckerCol = @$CI->db->query("SHOW COLUMNS FROM `tp_permintaan_internal` LIKE 'checker_pengguna_id'");
+							$CI->db->from('tp_permintaan_internal r')
+								->join('tp_tracking t', 't.id = r.id_tracking AND t.is_deleted = 0', 'left')
 								->where('r.is_deleted', 0)
-								->where_in('r.status_permintaan', ['diminta', 'proses', 'revisi'])
-								->count_all_results();
+								->where('(r.id_tracking IS NULL OR r.id_tracking = 0 OR t.id IS NOT NULL)', null, false);
+							if ($hasCheckerCol && $hasCheckerCol->num_rows() > 0) {
+								$CI->db->where("((r.target_pengguna_id = {$uidTp} AND r.status_permintaan IN ('diminta','proses','revisi','revisi_checker')) OR (r.checker_pengguna_id = {$uidTp} AND r.status_permintaan = 'menunggu_checker'))", null, false);
+							} else {
+								$CI->db->where('r.target_pengguna_id', $uidTp)
+									->where_in('r.status_permintaan', ['diminta', 'proses', 'revisi']);
+							}
+							$tpMyOpenReqCount = (int) $CI->db->count_all_results();
 						}
 						$CI->db->db_debug = $origDbDebug;
 					}

@@ -2557,6 +2557,7 @@ class Md_internal_chat extends CI_Model
         $selectSql = $this->_messageSelectSql();
         $hasMoreOlder = false;
         $hasMoreNewer = false;
+        $resolvedThreadRootId = 0;
         $updatedMessages = [];
 
         if ($aroundId > 0) {
@@ -2564,6 +2565,7 @@ class Md_internal_chat extends CI_Model
             $tChk = $this->db->select('thread_root_id')->get_where('internal_chat_messages', ['id' => $aroundId, 'room_id' => $roomId])->row();
             if ($tChk && !empty($tChk->thread_root_id)) {
                 $aroundId = (int) $tChk->thread_root_id;
+                $resolvedThreadRootId = $aroundId;
             }
             $half = max(10, (int) floor($limit / 2));
             $olderLimit = $half + 1;
@@ -2648,10 +2650,11 @@ class Md_internal_chat extends CI_Model
         }
 
         return [
-            'messages'         => $this->enrichMessages($rows, $viewerId),
-            'updated_messages' => $updatedMessages,
-            'has_more_older'   => $hasMoreOlder,
-            'has_more_newer'   => $hasMoreNewer,
+            'messages'                => $this->enrichMessages($rows, $viewerId),
+            'updated_messages'        => $updatedMessages,
+            'has_more_older'          => $hasMoreOlder,
+            'has_more_newer'          => $hasMoreNewer,
+            'resolved_thread_root_id' => $resolvedThreadRootId,
         ];
     }
 

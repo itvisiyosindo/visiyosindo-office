@@ -130,8 +130,20 @@ $skObj = (object) [
 $skMsg = Md_tracking_perizinan::buildSuratKontrolWaMessage($tracking, $skObj, 'Afil', 'https://office.visiyosindo.id/tracking_perizinan/detail/abc');
 assertEq(strpos($skMsg, 'SURAT KONTROL KEMENKES (AKL)') !== false, true, 'sk wa header dynamic kemenkes');
 assertEq(strpos($skMsg, 'SK-KMK-01') !== false, true, 'sk wa no surat');
+assertEq(strpos($skMsg, '*Tindak Lanjut:*') !== false, true, 'sk wa keeps tindak lanjut when distinct');
 assertEq(strpos($skMsg, 'Surat Kontrol: https://drive.google.com/file/1') !== false, true, 'sk wa link 1');
 assertEq(strpos($skMsg, 'Lampiran Foto: https://drive.google.com/file/2') !== false, true, 'sk wa link 2');
+
+// Regression: hasil_kunjungan === tindak_lanjut must not duplicate text in WA message
+$skDup = clone $skObj;
+$skDup->hasil_kunjungan = "Arahan petugas Kemenkes.\r\nLampirkan statement letter.";
+$skDup->tindak_lanjut   = "Arahan petugas Kemenkes.\nLampirkan statement letter.";
+$skDup->link_dokumen    = 'https://drive.google.com/file/d/bukti-konsul';
+$skDupMsg = Md_tracking_perizinan::buildSuratKontrolWaMessage($tracking, $skDup, 'Afylmardopila', 'https://office.visiyosindo.id/tracking_perizinan/detail/abc');
+assertEq(strpos($skDupMsg, '*Tindak Lanjut:*') === false, true, 'sk wa skips duplicate tindak lanjut');
+assertEq(substr_count($skDupMsg, 'Lampirkan statement letter.'), 1, 'sk wa body appears once');
+assertEq(strpos($skDupMsg, '*Link Drive Bukti Konsultasi:*') !== false, true, 'sk wa bukti konsultasi heading');
+assertEq(strpos($skDupMsg, '• https://drive.google.com/file/d/bukti-konsul') !== false, true, 'sk wa single bukti link');
 
 // Non-Kemenkes instansi should NOT hardcode Kemenkes in WA message
 $trackingBapeten = (object) [
@@ -222,7 +234,8 @@ assertEq(isset($model->db), false, 'CI3 model isset($this->db) is false');
 assertEq(in_array('tp_instansi', $fakeDb->created, true), true, 'ensureTables created tp_instansi via __get');
 assertEq(in_array('tp_tracking_histori', $fakeDb->created, true), true, 'ensureTables created tp_tracking_histori');
 assertEq(in_array('tp_permintaan_internal', $fakeDb->created, true), true, 'ensureTables created tp_permintaan_internal');
-assertEq(count($fakeDb->created), 10, 'ensureTables created all 10 tables');
+assertEq(in_array('tp_permintaan_histori', $fakeDb->created, true), true, 'ensureTables created tp_permintaan_histori');
+assertEq(count($fakeDb->created), 11, 'ensureTables created all 11 tables');
 assertEq(in_array('tp_instansi', $fakeDb->inserted, true), true, 'initial master seeded');
 
 // 8. summarizePermintaanInternal
@@ -275,7 +288,56 @@ assertEq(strpos($respWa, 'DOKUMEN INTERNAL TELAH DISERAHKAN') !== false, true, '
 assertEq(strpos($respWa, 'https://drive.google.com/file/d/proteksi123') !== false, true, 'resp wa includes link');
 assertEq(strpos($respWa, 'Sudah diupload lengkap dengan foto ruangan') !== false, true, 'resp wa includes catatan internal');
 
-// buildHistoriProsesWaMessage
+// 10. REQ-IT-202612-006: Jenis dokumen options, 2-tier summary & WA builders
+$jenisOpts = Md_tracking_perizinan::getJenisDokumenPermintaanOptions();
+assertEq(count($jenisOpts), 5, '5 kategori dokumen utama');
+assertEq(count($jenisOpts['Dokumen SOP']), 8, '8 sub-jenis SOP');
+assertEq(in_array('SOP Pengukuran Radiasi Pada Gedung Bertingkat', $jenisOpts['Dokumen SOP'], true), true, 'SOP gedung bertingkat exists');
+
+$reqList2 = [
+    (object) ['status_permintaan' => 'diminta'],
+    (object) ['status_permintaan' => 'menunggu_checker'],
+    (object) ['status_permintaan' => 'revisi_checker'],
+    (object) ['status_permintaan' => 'menunggu_regulatory'],
+    (object) ['status_permintaan' => 'diterima'],
+];
+$sum2 = Md_tracking_perizinan::summarizePermintaanInternal($reqList2);
+assertEq($sum2['menunggu_checker'], 1, 'summary menunggu_checker');
+assertEq($sum2['menunggu_regulatory'], 1, 'summary menunggu_regulatory');
+assertEq($sum2['revisi'], 1, 'summary revisi includes revisi_checker');
+assertEq($sum2['open'], 2, 'summary open includes diminta + revisi_checker');
+
+$standaloneReq = (object) [
+    'kode_tiket'         => 'REQ-DOK-202612-001',
+    'tim_tujuan'         => 'teknisi',
+    'nama_dokumen'       => 'SOP uji fungsi',
+    'target_nama'        => 'Rizki Sabtu Perdana',
+    'checker_nama'       => 'Anggi Saputra',
+    'checker_status'     => 'approved',
+    'checker_catatan'    => 'Prosedur pengujian sudah sesuai standar uji kesesuaian',
+    'requested_by_nama'  => 'Afylmardopila',
+    'tgl_target'         => '2026-12-30',
+    'catatan_regulatory' => 'Mohon sesuaikan dengan tipe alat X-Ray terbaru',
+    'catatan_internal'   => 'Draft final sudah diupload ke Drive',
+    'link_dokumen'       => 'https://drive.google.com/file/d/sop-uji-fungsi',
+    'status_permintaan'  => 'menunggu_checker',
+];
+$grupVymWa = Md_tracking_perizinan::buildPermintaanGroupWaMessage($standaloneReq, null, 'https://office.visiyosindo.id/tracking_perizinan/permintaan_internal');
+assertEq(strpos($grupVymWa, 'REQ-DOK-202612-001') !== false, true, 'grup VYM WA includes kode_tiket');
+assertEq(strpos($grupVymWa, 'Anggi Saputra') !== false, true, 'grup VYM WA includes checker');
+
+$checkerWa = Md_tracking_perizinan::buildCheckerNotifWaMessage($standaloneReq, null, 'https://office.visiyosindo.id/tracking_perizinan/permintaan_internal?scope=mine');
+assertEq(strpos($checkerWa, 'PENGECEKAN DOKUMEN PERIZINAN (TAHAP 1)') !== false, true, 'checker WA header');
+assertEq(strpos($checkerWa, 'https://drive.google.com/file/d/sop-uji-fungsi') !== false, true, 'checker WA includes drive link');
+
+$regAfterCheckWa = Md_tracking_perizinan::buildResponInternalWaMessage(null, $standaloneReq, 'https://office.visiyosindo.id/tracking_perizinan/permintaan_internal');
+assertEq(strpos($regAfterCheckWa, 'APPROVED TIM') !== false, true, 'reg WA reflects checker approval');
+
+$grupIzinWa = Md_tracking_perizinan::buildApprovedGroupPerizinanWaMessage($standaloneReq, null, 'https://office.visiyosindo.id/tracking_perizinan/permintaan_internal');
+assertEq(strpos($grupIzinWa, 'DISETUJUI & DITERIMA REGULATORY') !== false, true, 'grup perizinan WA header');
+assertEq(strpos($grupIzinWa, 'https://drive.google.com/file/d/sop-uji-fungsi') !== false, true, 'grup perizinan WA includes download link');
+
+// 9. buildHistoriProsesWaMessage
 $hsObj = (object) [
     'tgl_proses' => '2026-12-28',
     'tahap'      => 'Submit ke BAPETEN',

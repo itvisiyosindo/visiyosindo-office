@@ -4,6 +4,7 @@ defined('BASEPATH') or exit('No direct script access allowed');
 class Tracking_perizinan extends CI_Controller
 {
     const WA_GROUP_IZIN = 'IZIN K3 ISO CDAKB VYM';
+    const WA_GROUP_VYM  = 'Visi Yosindo Medical';
     const CRON_KEY      = 'vysi_medikal_2026';
 
     public function __construct()
@@ -740,30 +741,43 @@ class Tracking_perizinan extends CI_Controller
             $scope = $defaultScope;
         }
         $filterStatus = trim((string) $this->input->get('status', true));
+        $filterTim    = strtolower(trim((string) $this->input->get('tim', true)));
+        if (!in_array($filterTim, ['teknisi', 'visilab', 'lainnya'], true)) {
+            $filterTim = '';
+        }
 
         $filters = [];
         if ($scope === 'mine') {
-            $filters['target_pengguna_id'] = $myId;
+            $filters['my_user_id'] = $myId;
         }
         if ($filterStatus !== '') {
             $filters['status'] = $filterStatus;
+        }
+        if ($filterTim !== '') {
+            $filters['tim_tujuan'] = $filterTim;
         }
 
         $requests = $this->md_tp->getPermintaanInternalList($filters);
         $summary  = Md_tracking_perizinan::summarizePermintaanInternal($requests);
 
-        $page_data['switch']          = $this->id_navbar();
-        $page_data['page_name']       = 'dokumen/v_permintaan_internal_perizinan';
-        $page_data['page_title']      = 'Permintaan Dokumen Perizinan (Internal)';
-        $page_data['page_desc']       = 'Permintaan Dokumen dari Tim Regulatory ke Pihak Internal Perusahaan (Teknisi, Applicant, dll)';
-        $page_data['instansi_aktif']  = 'permintaan_internal';
-        $page_data['requests']        = $requests;
-        $page_data['summary']         = $summary;
-        $page_data['scope']           = $scope;
-        $page_data['filter_status']   = $filterStatus;
-        $page_data['can_manage']      = $canManage;
-        $page_data['current_user']    = $this->_currentUserName();
-        $page_data['current_user_id'] = $myId;
+        $page_data['switch']            = $this->id_navbar();
+        $page_data['page_name']         = 'dokumen/v_permintaan_internal_perizinan';
+        $page_data['page_title']        = 'Permintaan Dokumen Perizinan ke Tim Terkait';
+        $page_data['page_desc']         = 'Tiket Permintaan Dokumen Perizinan, Pengecekan Berlapis (Tim Terkait/Ahli & Regulatory), & Histori Koordinasi';
+        $page_data['instansi_aktif']    = 'permintaan_internal';
+        $page_data['requests']          = $requests;
+        $page_data['summary']           = $summary;
+        $page_data['scope']             = $scope;
+        $page_data['filter_status']     = $filterStatus;
+        $page_data['filter_tim']        = $filterTim;
+        $page_data['can_manage']        = $canManage;
+        $page_data['current_user']      = $this->_currentUserName();
+        $page_data['current_user_id']   = $myId;
+        $page_data['internal_users']    = $canManage ? $this->md_tp->getActiveInternalUsers() : [];
+        $page_data['tracking_options']  = $canManage ? $this->md_tp->getTrackingList(0, 0, '') : [];
+        $page_data['jenis_dok_options'] = Md_tracking_perizinan::getJenisDokumenPermintaanOptions();
+        $page_data['wa_group_vym']      = self::WA_GROUP_VYM;
+        $page_data['wa_group_izin']     = self::WA_GROUP_IZIN;
 
         $this->load->view('index', $page_data);
     }
@@ -773,30 +787,47 @@ class Tracking_perizinan extends CI_Controller
         grantAccessFor('all');
         $this->_requireManage();
 
-        $idTracking    = (int) decrypt($this->input->post('id_tracking', true));
+        $rawIdTracking = trim((string) $this->input->post('id_tracking', true));
+        $idTracking    = 0;
+        if ($rawIdTracking !== '' && $rawIdTracking !== '0') {
+            $idTracking = ctype_digit($rawIdTracking) ? (int) $rawIdTracking : (int) decrypt($rawIdTracking);
+        }
         $idReq         = (int) $this->input->post('id_request', true);
         $idTrackingDok = (int) $this->input->post('id_tracking_dokumen', true);
+        $timTujuan     = strtolower(trim((string) $this->input->post('tim_tujuan', true))) ?: 'teknisi';
+        $kategoriDok   = trim((string) $this->input->post('kategori_dokumen', true));
+        $subJenisDok   = trim((string) $this->input->post('sub_jenis_dokumen', true));
         $namaDok       = trim((string) $this->input->post('nama_dokumen', true));
         $targetUserId  = (int) $this->input->post('target_pengguna_id', true);
+        $checkerUserId = (int) $this->input->post('checker_pengguna_id', true);
         $catatanReg    = trim((string) $this->input->post('catatan_regulatory', true));
         $kirimWa       = (int) $this->input->post('kirim_wa', true);
+        $kirimWaGrup   = $this->input->post('kirim_wa_grup_vym', true);
+        $shouldSendVym = ($kirimWaGrup === null || $kirimWaGrup === '') ? ($idReq <= 0) : ((int) $kirimWaGrup === 1);
 
-        if ($idTracking <= 0 || $targetUserId <= 0) {
-            ajaxReturnDie('error', 'Tracking perizinan dan pihak internal tujuan wajib dipilih.');
+        if ($targetUserId <= 0) {
+            ajaxReturnDie('error', 'PIC pembuat dokumen wajib dipilih.');
         }
-        if ($idTrackingDok <= 0 && $namaDok === '') {
-            ajaxReturnDie('error', 'Pilih dokumen dari checklist atau isi nama dokumen yang diminta.');
+        if ($idTrackingDok <= 0 && $namaDok === '' && $kategoriDok === '' && $subJenisDok === '') {
+            ajaxReturnDie('error', 'Pilih jenis/kategori dokumen atau isi nama dokumen yang diminta.');
         }
 
-        $tracking = $this->md_tp->getTrackingById($idTracking);
-        if (!$tracking) {
-            ajaxReturnDie('error', 'Data Tracking Perizinan tidak ditemukan.');
+        $tracking = null;
+        if ($idTracking > 0) {
+            $tracking = $this->md_tp->getTrackingById($idTracking);
+            if (!$tracking) {
+                ajaxReturnDie('error', 'Data Tracking Perizinan tidak ditemukan.');
+            }
         }
 
         $savedId = $this->md_tp->savePermintaanInternal($idTracking, [
             'id_tracking_dokumen' => $idTrackingDok,
+            'tim_tujuan'          => $timTujuan,
+            'kategori_dokumen'    => $kategoriDok,
+            'sub_jenis_dokumen'   => $subJenisDok,
             'nama_dokumen'        => $namaDok,
             'target_pengguna_id'  => $targetUserId,
+            'checker_pengguna_id' => $checkerUserId > 0 ? $checkerUserId : null,
             'tgl_target'          => $this->input->post('tgl_target', true),
             'catatan_regulatory'  => $catatanReg,
             'catatan_diskusi'     => $this->input->post('catatan_diskusi', true),
@@ -808,15 +839,18 @@ class Tracking_perizinan extends CI_Controller
         if (($idReq <= 0 || $kirimWa === 1) && $reqRow) {
             $this->_notifyInternalTargetWa($tracking, $reqRow);
         }
+        if ($idReq <= 0 && $shouldSendVym && $reqRow) {
+            $this->_notifyGroupVymPermintaanWa($tracking, $reqRow);
+        }
 
         if (function_exists('addlog')) {
             addlog(
                 'Permintaan Dokumen Internal',
-                ($idReq > 0 ? 'Update' : 'Buat') . ' permintaan dokumen "' . ($reqRow->nama_dokumen ?? $namaDok) . '" ke ' . ($reqRow->target_nama ?? ('User #' . $targetUserId)) . ' (' . $tracking->kode_tracking . ')'
+                ($idReq > 0 ? 'Update' : 'Buat') . ' tiket ' . ($reqRow->kode_tiket ?? ('#' . $savedId)) . ' "' . ($reqRow->nama_dokumen ?? $namaDok) . '" ke ' . ($reqRow->target_nama ?? ('User #' . $targetUserId))
             );
         }
 
-        ajaxReturnDie('success', ($idReq > 0 ? 'Permintaan dokumen internal berhasil diperbarui.' : 'Permintaan dokumen ke pihak internal berhasil dibuat & notifikasi dikirim.'), 'reload');
+        ajaxReturnDie('success', ($idReq > 0 ? 'Permintaan dokumen internal berhasil diperbarui.' : 'Tiket permintaan dokumen berhasil dibuat & notifikasi dikirim.'), 'reload');
     }
 
     public function respon_permintaan_internal()
@@ -831,7 +865,7 @@ class Tracking_perizinan extends CI_Controller
 
         $myId = (int) sessPenggunaId();
         if ((int) $req->target_pengguna_id !== $myId && !$this->_canManage()) {
-            ajaxReturnDie('error', 'Akses ditolak: Hanya pihak internal yang ditunjuk atau Tim Regulatory yang dapat mengisi respon permintaan ini.');
+            ajaxReturnDie('error', 'Akses ditolak: Hanya PIC pembuat dokumen yang ditunjuk atau Tim Regulatory yang dapat mengisi respon permintaan ini.');
         }
 
         $linkDok     = trim((string) $this->input->post('link_dokumen', true));
@@ -840,7 +874,10 @@ class Tracking_perizinan extends CI_Controller
         $statusReq   = trim((string) $this->input->post('status_permintaan', true));
 
         if ($linkDok === '' && $catInternal === '') {
-            ajaxReturnDie('error', 'Minimal isi Link Dokumen atau Catatan dari Pihak Internal.');
+            ajaxReturnDie('error', 'Minimal isi Link Google Drive Dokumen atau Catatan dari PIC.');
+        }
+        if ($linkDok !== '' && !filter_var($linkDok, FILTER_VALIDATE_URL)) {
+            ajaxReturnDie('error', 'Format Link Dokumen tidak valid. Pastikan diawali https:// (contoh link Google Drive).');
         }
 
         $this->md_tp->submitResponInternal($idReq, [
@@ -848,21 +885,88 @@ class Tracking_perizinan extends CI_Controller
             'catatan_internal'  => $catInternal,
             'catatan_diskusi'   => $catDiskusi,
             'status_permintaan' => $statusReq,
-        ], $myId);
+        ], $myId, $this->_currentUserName());
 
         $updatedReq = $this->md_tp->getPermintaanInternalById($idReq);
-        $tracking   = $this->md_tp->getTrackingById((int) $req->id_tracking);
+        $tracking   = !empty($req->id_tracking) ? $this->md_tp->getTrackingById((int) $req->id_tracking) : null;
 
-        // Kirim notifikasi WA + Inbox balik ke pemohon (Regulatory) jika yang merespon bukan pemohon itu sendiri
-        if ($updatedReq && $tracking && !empty($updatedReq->requested_by) && (int) $updatedReq->requested_by !== $myId) {
-            $this->_notifyRegulatoryResponWa($tracking, $updatedReq);
+        if ($updatedReq) {
+            if ($updatedReq->status_permintaan === 'menunggu_checker' && !empty($updatedReq->checker_pengguna_id)) {
+                $this->_notifyCheckerWa($tracking, $updatedReq);
+            } elseif (!empty($updatedReq->requested_by) && (int) $updatedReq->requested_by !== $myId) {
+                $this->_notifyRegulatoryResponWa($tracking, $updatedReq);
+            }
         }
 
         if (function_exists('addlog')) {
             addlog('Respon Dokumen Internal', 'Input link/catatan dokumen "' . $req->nama_dokumen . '" oleh ' . $this->_currentUserName());
         }
 
-        ajaxReturnDie('success', 'Link dokumen dan catatan berhasil disimpan.', 'reload');
+        $msg = ($updatedReq && $updatedReq->status_permintaan === 'menunggu_checker')
+            ? 'Link dokumen berhasil disimpan dan diteruskan ke Checker Tahap 1 (' . ($updatedReq->checker_nama ?: 'Tim Terkait') . ').'
+            : 'Link dokumen dan catatan berhasil disimpan.';
+        ajaxReturnDie('success', $msg, 'reload');
+    }
+
+    /**
+     * Pengecekan Tahap 1 oleh Head of Technician / Tim Visilab / Checker Ahli.
+     */
+    public function checker_review_permintaan_internal()
+    {
+        grantAccessFor('all');
+
+        $idReq          = (int) $this->input->post('id_request', true);
+        $keputusan      = strtolower(trim((string) $this->input->post('keputusan', true)));
+        $catatanChecker = trim((string) $this->input->post('checker_catatan', true));
+
+        $req = $idReq > 0 ? $this->md_tp->getPermintaanInternalById($idReq) : null;
+        if (!$req) {
+            ajaxReturnDie('error', 'Data tiket permintaan dokumen tidak ditemukan.');
+        }
+
+        $myId = (int) sessPenggunaId();
+        $isAssignedChecker = ((int) ($req->checker_pengguna_id ?? 0) === $myId);
+        if (!$isAssignedChecker && !$this->_canManage() && !isKepalaDivisi()) {
+            ajaxReturnDie('error', 'Akses ditolak: Hanya Checker Tahap 1 yang ditunjuk, Head/Kepala Divisi, atau Administrator yang dapat melakukan pengecekan tahap 1.');
+        }
+
+        if (!in_array($keputusan, ['approved', 'revisi'], true)) {
+            ajaxReturnDie('error', 'Pilih keputusan pengecekan: Approved atau Revisi.');
+        }
+        if ($keputusan === 'revisi' && $catatanChecker === '') {
+            ajaxReturnDie('error', 'Catatan revisi wajib diisi saat mengembalikan dokumen ke PIC.');
+        }
+
+        $ok = $this->md_tp->checkerReviewPermintaanInternal(
+            $idReq,
+            $keputusan,
+            $catatanChecker,
+            $myId,
+            $this->_currentUserName()
+        );
+        if (!$ok) {
+            ajaxReturnDie('error', 'Gagal menyimpan hasil pengecekan tahap 1.');
+        }
+
+        $updatedReq = $this->md_tp->getPermintaanInternalById($idReq);
+        $tracking   = !empty($req->id_tracking) ? $this->md_tp->getTrackingById((int) $req->id_tracking) : null;
+
+        if ($updatedReq) {
+            if ($keputusan === 'revisi') {
+                $this->_notifyInternalTargetWa($tracking, $updatedReq);
+            } else {
+                $this->_notifyRegulatoryResponWa($tracking, $updatedReq);
+            }
+        }
+
+        if (function_exists('addlog')) {
+            addlog('Cek Tahap 1 Dokumen Perizinan', 'Tiket ' . ($req->kode_tiket ?? ('#' . $idReq)) . ' -> ' . strtoupper($keputusan) . ' oleh ' . $this->_currentUserName());
+        }
+
+        $msg = ($keputusan === 'approved')
+            ? 'Dokumen APPROVED Tahap 1 & notifikasi telah dikirim ke Tim Regulatory untuk pemeriksaan akhir.'
+            : 'Dokumen dikembalikan ke PIC (' . ($req->target_nama ?: 'PIC') . ') beserta catatan revisi.';
+        ajaxReturnDie('success', $msg, 'reload');
     }
 
     public function review_permintaan_internal()
@@ -872,13 +976,18 @@ class Tracking_perizinan extends CI_Controller
 
         $idReq          = (int) $this->input->post('id_request', true);
         $status         = trim((string) $this->input->post('status_permintaan', true));
-        $catRegulatory  = (string) $this->input->post('catatan_regulatory', true);
-        $catDiskusi     = (string) $this->input->post('catatan_diskusi', true);
+        $catRegulatory  = trim((string) $this->input->post('catatan_regulatory', true));
+        $catDiskusi     = trim((string) $this->input->post('catatan_diskusi', true));
         $syncChecklist  = (int) $this->input->post('sync_checklist', true) === 1;
+        $kirimGrupIzin  = $this->input->post('kirim_wa_grup_izin', true);
+        $shouldSendIzin = ($kirimGrupIzin === null || $kirimGrupIzin === '') ? true : ((int) $kirimGrupIzin === 1);
 
         $req = $idReq > 0 ? $this->md_tp->getPermintaanInternalById($idReq) : null;
         if (!$req) {
             ajaxReturnDie('error', 'Data permintaan dokumen internal tidak ditemukan.');
+        }
+        if ($status === 'revisi' && $catRegulatory === '') {
+            ajaxReturnDie('error', 'Catatan revisi dari Regulatory wajib diisi saat mengembalikan dokumen.');
         }
 
         $ok = $this->md_tp->reviewPermintaanInternal(
@@ -887,25 +996,50 @@ class Tracking_perizinan extends CI_Controller
             $catRegulatory,
             $catDiskusi,
             $syncChecklist,
-            sessPenggunaId()
+            sessPenggunaId(),
+            $this->_currentUserName()
         );
         if (!$ok) {
             ajaxReturnDie('error', 'Status review tidak valid.');
         }
 
         $updatedReq = $this->md_tp->getPermintaanInternalById($idReq);
-        $tracking   = $this->md_tp->getTrackingById((int) $req->id_tracking);
+        $tracking   = !empty($req->id_tracking) ? $this->md_tp->getTrackingById((int) $req->id_tracking) : null;
 
-        // Jika status diubah menjadi revisi, kirim WA notifikasi ke pihak internal terkait
-        if ($status === 'revisi' && $updatedReq && $tracking) {
-            $this->_notifyInternalTargetWa($tracking, $updatedReq);
+        if ($updatedReq) {
+            if ($status === 'revisi') {
+                $this->_notifyInternalTargetWa($tracking, $updatedReq);
+            } elseif ($status === 'diterima' && $shouldSendIzin) {
+                $this->_notifyGroupPerizinanApprovedWa($tracking, $updatedReq);
+            }
         }
 
         if (function_exists('addlog')) {
-            addlog('Review Dokumen Internal', 'Review permintaan #' . $idReq . ' (' . $req->nama_dokumen . ') -> ' . $status);
+            addlog('Review Dokumen Internal', 'Review tiket ' . ($req->kode_tiket ?? ('#' . $idReq)) . ' (' . $req->nama_dokumen . ') -> ' . $status);
         }
 
-        ajaxReturnDie('success', 'Status review permintaan dokumen berhasil diperbarui.', 'reload');
+        $msg = ($status === 'diterima')
+            ? 'Dokumen dikonfirmasi DITERIMA & notifikasi telah dikirim ke grup ' . self::WA_GROUP_IZIN . '.'
+            : 'Status review permintaan dokumen berhasil diperbarui.';
+        ajaxReturnDie('success', $msg, 'reload');
+    }
+
+    public function histori_permintaan_internal($idReq = 0)
+    {
+        grantAccessFor('all');
+        $id = (int) $idReq;
+        if ($id <= 0) {
+            $id = (int) $this->input->get('id_request', true);
+        }
+        $req = $id > 0 ? $this->md_tp->getPermintaanInternalById($id) : null;
+        if (!$req) {
+            header('Content-Type: application/json');
+            echo json_encode(['status' => 'error', 'message' => 'Tiket tidak ditemukan.', 'data' => []]);
+            return;
+        }
+        $histori = $this->md_tp->getPermintaanHistori($id);
+        header('Content-Type: application/json');
+        echo json_encode(['status' => 'success', 'tiket' => $req, 'data' => $histori]);
     }
 
     public function delete_permintaan_internal()
@@ -922,6 +1056,14 @@ class Tracking_perizinan extends CI_Controller
         ajaxReturnDie('success', 'Permintaan dokumen internal berhasil dihapus.', 'reload');
     }
 
+    private function _permintaanPortalUrl($tracking)
+    {
+        if ($tracking && !empty($tracking->id)) {
+            return 'https://office.visiyosindo.id/tracking_perizinan/detail/' . encrypt($tracking->id) . '#pane-permintaan';
+        }
+        return 'https://office.visiyosindo.id/tracking_perizinan/permintaan_internal';
+    }
+
     private function _notifyInternalTargetWa($tracking, $req)
     {
         $targetUser = $this->md_tp->getUserByIdWithDivisi((int) $req->target_pengguna_id);
@@ -933,7 +1075,7 @@ class Tracking_perizinan extends CI_Controller
             return false;
         }
 
-        $detailUrl = 'https://office.visiyosindo.id/tracking_perizinan/detail/' . encrypt($tracking->id) . '#pane-permintaan';
+        $detailUrl = $this->_permintaanPortalUrl($tracking);
         $pesan     = Md_tracking_perizinan::buildPermintaanInternalWaMessage($tracking, $req, $detailUrl, (string) ($req->petunjuk ?? ''));
 
         $ok = false;
@@ -951,11 +1093,78 @@ class Tracking_perizinan extends CI_Controller
 
         $this->md_tp->logNotif([
             'tipe'          => 'TRACKING_MANUAL',
-            'ref_id'        => (int) $tracking->id,
+            'ref_id'        => $tracking ? (int) $tracking->id : (int) $req->id,
             'milestone'     => 'PERMINTAAN_INTERNAL:' . (int) $req->id,
-            'target'        => 'Internal: ' . $targetUser->nama . ' (' . $phone . ')',
+            'target'        => 'PIC: ' . $targetUser->nama . ' (' . $phone . ')',
             'status_kirim'  => $ok ? 'SENT' : 'QUEUED_OR_FAILED',
             'pesan_ringkas' => '[' . strtoupper((string) $req->status_permintaan) . '] ' . $req->nama_dokumen . ' -> ' . $targetUser->nama,
+            'created_by'    => (int) sessPenggunaId(),
+        ]);
+
+        return $ok;
+    }
+
+    private function _notifyGroupVymPermintaanWa($tracking, $req)
+    {
+        $portalUrl = $this->_permintaanPortalUrl($tracking);
+        $pesanRaw  = Md_tracking_perizinan::buildPermintaanGroupWaMessage($req, $tracking, $portalUrl);
+
+        $ok = false;
+        if (function_exists('sendWaGroup')) {
+            $ok = (bool) @sendWaGroup([
+                'devId'    => function_exists('hostWa') ? hostWa('2') : '',
+                'penerima' => self::WA_GROUP_VYM,
+                'pesan'    => rawurlencode($pesanRaw),
+            ]);
+        }
+
+        $this->md_tp->logNotif([
+            'tipe'          => 'TRACKING_MANUAL',
+            'ref_id'        => $tracking ? (int) $tracking->id : (int) $req->id,
+            'milestone'     => 'PERMINTAAN_INTERNAL:' . (int) $req->id,
+            'target'        => 'Grup: ' . self::WA_GROUP_VYM,
+            'status_kirim'  => $ok ? 'SENT' : 'QUEUED_OR_FAILED',
+            'pesan_ringkas' => '[TIKET BARU] ' . ($req->kode_tiket ?: ('#' . $req->id)) . ' ' . $req->nama_dokumen,
+            'created_by'    => (int) sessPenggunaId(),
+        ]);
+
+        return $ok;
+    }
+
+    private function _notifyCheckerWa($tracking, $req)
+    {
+        $checkerUser = $this->md_tp->getUserByIdWithDivisi((int) ($req->checker_pengguna_id ?? 0));
+        if (!$checkerUser) {
+            return false;
+        }
+        $phone = preg_replace('/[^0-9]/', '', (string) ($checkerUser->no_hp ?? ''));
+        if ($phone === '') {
+            return false;
+        }
+
+        $portalUrl = 'https://office.visiyosindo.id/tracking_perizinan/permintaan_internal?scope=mine';
+        $pesan     = Md_tracking_perizinan::buildCheckerNotifWaMessage($req, $tracking, $portalUrl);
+
+        $ok = false;
+        if (function_exists('sendWa')) {
+            $ok = (bool) @sendWa([
+                'devId'        => function_exists('hostWa') ? hostWa('2') : '',
+                'penerima'     => $phone,
+                'idPenerima'   => (int) $checkerUser->pengguna_id,
+                'namaPenerima' => $checkerUser->nama,
+                'pesan'        => $pesan,
+                'inbox_title'  => 'Cek Tahap 1 Dokumen Perizinan: ' . $req->nama_dokumen,
+                'inbox_link'   => 'tracking_perizinan/permintaan_internal?scope=mine',
+            ]);
+        }
+
+        $this->md_tp->logNotif([
+            'tipe'          => 'TRACKING_MANUAL',
+            'ref_id'        => $tracking ? (int) $tracking->id : (int) $req->id,
+            'milestone'     => 'PERMINTAAN_INTERNAL:' . (int) $req->id,
+            'target'        => 'Checker: ' . $checkerUser->nama . ' (' . $phone . ')',
+            'status_kirim'  => $ok ? 'SENT' : 'QUEUED_OR_FAILED',
+            'pesan_ringkas' => '[CEK TAHAP 1] ' . $req->nama_dokumen . ' -> ' . $checkerUser->nama,
             'created_by'    => (int) sessPenggunaId(),
         ]);
 
@@ -973,7 +1182,7 @@ class Tracking_perizinan extends CI_Controller
             return false;
         }
 
-        $detailUrl = 'https://office.visiyosindo.id/tracking_perizinan/detail/' . encrypt($tracking->id) . '#pane-permintaan';
+        $detailUrl = $this->_permintaanPortalUrl($tracking);
         $pesan     = Md_tracking_perizinan::buildResponInternalWaMessage($tracking, $req, $detailUrl);
 
         $ok = false;
@@ -984,18 +1193,45 @@ class Tracking_perizinan extends CI_Controller
                 'idPenerima'   => (int) $regUser->pengguna_id,
                 'namaPenerima' => $regUser->nama,
                 'pesan'        => $pesan,
-                'inbox_title'  => 'Dokumen Internal Diserahkan: ' . $req->nama_dokumen,
-                'inbox_link'   => 'tracking_perizinan/detail/' . encrypt($tracking->id),
+                'inbox_title'  => 'Dokumen Perizinan Siap Cek Regulatory: ' . $req->nama_dokumen,
+                'inbox_link'   => $tracking ? ('tracking_perizinan/detail/' . encrypt($tracking->id)) : 'tracking_perizinan/permintaan_internal',
             ]);
         }
 
         $this->md_tp->logNotif([
             'tipe'          => 'TRACKING_MANUAL',
-            'ref_id'        => (int) $tracking->id,
+            'ref_id'        => $tracking ? (int) $tracking->id : (int) $req->id,
             'milestone'     => 'PERMINTAAN_INTERNAL:' . (int) $req->id,
             'target'        => 'Regulatory: ' . $regUser->nama . ' (' . $phone . ')',
             'status_kirim'  => $ok ? 'SENT' : 'QUEUED_OR_FAILED',
-            'pesan_ringkas' => '[RESPON INTERNAL] ' . $req->nama_dokumen . ' oleh ' . ($req->target_nama ?: 'Internal'),
+            'pesan_ringkas' => '[SIAP CEK REGULATORY] ' . $req->nama_dokumen,
+            'created_by'    => (int) sessPenggunaId(),
+        ]);
+
+        return $ok;
+    }
+
+    private function _notifyGroupPerizinanApprovedWa($tracking, $req)
+    {
+        $portalUrl = $this->_permintaanPortalUrl($tracking);
+        $pesanRaw  = Md_tracking_perizinan::buildApprovedGroupPerizinanWaMessage($req, $tracking, $portalUrl);
+
+        $ok = false;
+        if (function_exists('sendWaGroup')) {
+            $ok = (bool) @sendWaGroup([
+                'devId'    => function_exists('hostWa') ? hostWa('2') : '',
+                'penerima' => self::WA_GROUP_IZIN,
+                'pesan'    => rawurlencode($pesanRaw),
+            ]);
+        }
+
+        $this->md_tp->logNotif([
+            'tipe'          => 'TRACKING_MANUAL',
+            'ref_id'        => $tracking ? (int) $tracking->id : (int) $req->id,
+            'milestone'     => 'PERMINTAAN_INTERNAL:' . (int) $req->id,
+            'target'        => 'Grup: ' . self::WA_GROUP_IZIN,
+            'status_kirim'  => $ok ? 'SENT' : 'QUEUED_OR_FAILED',
+            'pesan_ringkas' => '[DITERIMA REGULATORY] ' . ($req->kode_tiket ?: ('#' . $req->id)) . ' ' . $req->nama_dokumen,
             'created_by'    => (int) sessPenggunaId(),
         ]);
 

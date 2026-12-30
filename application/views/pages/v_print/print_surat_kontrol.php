@@ -333,6 +333,22 @@ $activeSigner = !empty($signer_active) ? $signer_active : $signer_afyl;
                 <?= $catatanAkhir !== '' ? nl2br(htmlspecialchars($catatanAkhir, ENT_QUOTES, 'UTF-8')) : '-' ?>
             </td>
         </tr>
+        <tr>
+            <td style="word-break:break-all;">
+                <strong>Link Drive Bukti Konsultasi:</strong><br>
+                <?php if (!empty($sk_links)): ?>
+                    <?php foreach ($sk_links as $lk): ?>
+                        <div>
+                            <a href="<?= htmlspecialchars($lk['url'], ENT_QUOTES, 'UTF-8') ?>" target="_blank" style="color:#0d4d7f;">
+                                <?= htmlspecialchars($lk['label'] ?: $lk['url'], ENT_QUOTES, 'UTF-8') ?>
+                            </a>
+                        </div>
+                    <?php endforeach; ?>
+                <?php else: ?>
+                    -
+                <?php endif; ?>
+            </td>
+        </tr>
     </table>
 
     <table class="sig-table">

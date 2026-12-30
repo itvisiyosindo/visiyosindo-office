@@ -427,4 +427,16 @@ assert(array_map(function ($r) { return $r->pengguna_id; }, $filteredHidden) ===
 $filteredNormal = $m->filterHiddenAdminMemberRows((object) ['title' => 'MARKETING PT. VYM'], $sampleMembers, $emptyLinkMap);
 assert(count($filteredNormal) === 5, 'Normal room must keep all members visible');
 
-echo "ALL INTERNAL CHAT SELF-CHECKS PASSED (GDrive + Account Links + 1h Edit/Delete + 30d Photo/PDF + Legacy PDF Fallback + Mentions/DeepLink/@semua + WA Cooldown + WA Group Mirror + SmartCard + Slash Role ACL + Ack/Reminder + Poll/Checklist + Reactions + Mandatory Bob Ariyos + Typing Indicator + Search Calendar & Multi-Word + Purge Without Trace + Edit Mentions + Member Removal Exclusion + Hidden Admin Membership)\n";
+// 24. Thread @mention autocomplete, payload, and thread mention jump wiring
+$widgetSrc = file_get_contents(__DIR__ . '/../application/views/includes_internal_chat_widget.php');
+assert(strpos($widgetSrc, 'id="icw-thread-mention-popup"') !== false, 'Thread modal must include mention autocomplete popup');
+assert(strpos($widgetSrc, 'function checkThreadMentionTrigger()') !== false, 'Widget must define checkThreadMentionTrigger');
+assert(strpos($widgetSrc, 'function pickThreadMention(idx)') !== false, 'Widget must define pickThreadMention');
+$sendThreadPos = strpos($widgetSrc, 'function sendThreadReply()');
+$sendThreadBody = substr($widgetSrc, $sendThreadPos, 1200);
+assert(strpos($sendThreadBody, 'mention_ids:') !== false && strpos($sendThreadBody, 'mention_all:') !== false, 'sendThreadReply must send mention_ids and mention_all');
+assert(strpos($modelSrc, "'resolved_thread_root_id'") !== false, 'getMessagesPage must return resolved_thread_root_id for thread mention jumps');
+$ctrlSrc = file_get_contents(__DIR__ . '/../application/controllers/Internal_chat.php');
+assert(strpos($ctrlSrc, "'resolved_thread_root_id'") !== false, 'Internal_chat::messages must expose resolved_thread_root_id');
+
+echo "ALL INTERNAL CHAT SELF-CHECKS PASSED (GDrive + Account Links + 1h Edit/Delete + 30d Photo/PDF + Legacy PDF Fallback + Mentions/DeepLink/@semua + WA Cooldown + WA Group Mirror + SmartCard + Slash Role ACL + Ack/Reminder + Poll/Checklist + Reactions + Mandatory Bob Ariyos + Typing Indicator + Search Calendar & Multi-Word + Purge Without Trace + Edit Mentions + Member Removal Exclusion + Hidden Admin Membership + Thread Mentions)\n";

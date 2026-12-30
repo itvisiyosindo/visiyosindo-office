@@ -991,6 +991,7 @@ class Md_omset_marketing extends CI_Model
             $this->db->where('p.status !=', 'ditolak');
         }
         $this->db->order_by('p.tanggal_po', 'DESC');
+        $this->db->order_by('p.id_po', 'DESC');
         $rows = $this->db->get()->result();
 
         $out = [];
@@ -1020,7 +1021,37 @@ class Md_omset_marketing extends CI_Model
                 'detail_url'          => function_exists('encrypt') ? base_url('po_system/detail/' . encrypt($r->id_po)) : '',
             ];
         }
-        return $out;
+        return self::deduplicatePoRows($out);
+    }
+
+    /**
+     * Deduplikasi PO dengan no_po yang sama agar tidak terhitung ganda pada omset.
+     * Mempertahankan entri terbaru (ref_id / id_po terbesar); baris tanpa no_po valid ('', '-') tetap disimpan.
+     */
+    public static function deduplicatePoRows(array $rows)
+    {
+        $byNoPo = [];
+        $result = [];
+        foreach ($rows as $row) {
+            $rawNoPo = trim((string) ($row['no_po'] ?? ''));
+            $normKey = strtolower(preg_replace('/\s+/', ' ', $rawNoPo));
+            if ($normKey === '' || $normKey === '-') {
+                $result[] = $row;
+                continue;
+            }
+            $rowId = (int) ($row['ref_id'] ?? $row['id_po'] ?? 0);
+            if (!isset($byNoPo[$normKey])) {
+                $byNoPo[$normKey] = count($result);
+                $result[] = $row;
+            } else {
+                $existingIdx = $byNoPo[$normKey];
+                $existingId  = (int) ($result[$existingIdx]['ref_id'] ?? $result[$existingIdx]['id_po'] ?? 0);
+                if ($rowId > $existingId) {
+                    $result[$existingIdx] = $row;
+                }
+            }
+        }
+        return $result;
     }
 
     private function fetchTargetAchievedRows($start, $end)

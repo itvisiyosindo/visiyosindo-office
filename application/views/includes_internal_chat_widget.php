@@ -2603,6 +2603,7 @@ body.icw-standalone-app #icw-panel {
     padding: 7px 10px;
 }
 .icw-thread-item.mine { background: #eff6ff; border-color: #bfdbfe; }
+.icw-thread-item.icw-thread-highlight { background: #fef9c3; border-color: #f59e0b; transition: background 0.4s ease; }
 .icw-rem-presets { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
 .icw-rem-preset {
     border: 1px solid #cbd5e1;
@@ -3690,8 +3691,9 @@ body.icw-standalone-app #icw-panel {
                     <button type="button" class="icw-act-btn icw-close-overlay"><i class="fas fa-times"></i></button>
                 </div>
                 <div class="icw-modal-body" id="icw-thread-body"></div>
-                <div class="icw-modal-foot" style="gap:6px;align-items:flex-end;">
-                    <textarea id="icw-thread-input" rows="1" enterkeyhint="enter" placeholder="Tulis balasan di thread ini..." style="flex:1;padding:7px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:12.5px;resize:none;max-height:90px;outline:none;"></textarea>
+                <div class="icw-modal-foot" style="position:relative;gap:6px;align-items:flex-end;">
+                    <div class="icw-mention-popup" id="icw-thread-mention-popup"></div>
+                    <textarea id="icw-thread-input" rows="1" enterkeyhint="enter" placeholder="Tulis balasan di thread ini... (ketik @tag / @semua)" style="flex:1;padding:7px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:12.5px;resize:none;max-height:90px;outline:none;"></textarea>
                     <button type="button" class="icw-btn-pri" id="icw-thread-send"><i class="fas fa-paper-plane"></i> Kirim</button>
                 </div>
             </div>
@@ -3925,6 +3927,11 @@ body.icw-standalone-app #icw-panel {
         pendingCard: null,
         pendingRequireAck: false,
         activeThreadRootId: 0,
+        threadPendingMentions: [],
+        threadPendingMentionAll: false,
+        threadMentionMatches: [],
+        threadMentionActiveIdx: 0,
+        threadMentionStartPos: -1,
         reminderMsgId: 0,
         reminderPreset: '1h',
         pendingMentions: [],
@@ -5507,7 +5514,15 @@ body.icw-standalone-app #icw-panel {
                 }
             });
             renderRoomList();
-            setTimeout(function() { highlightMessageEl(targetMsgId); }, 60);
+            var resolvedRootId = parseInt(res.resolved_thread_root_id || 0, 10);
+            if (resolvedRootId > 0) {
+                setTimeout(function() {
+                    highlightMessageEl(resolvedRootId);
+                    openThreadModal(resolvedRootId, targetMsgId);
+                }, 60);
+            } else {
+                setTimeout(function() { highlightMessageEl(targetMsgId); }, 60);
+            }
         });
     }
 
@@ -5637,47 +5652,8 @@ body.icw-standalone-app #icw-panel {
         });
     }
 
-    // @Mention Autocomplete
-    function hideMentionPopup() {
-        state.mentionMatches = [];
-        state.mentionStartPos = -1;
-        state.mentionActiveIdx = 0;
-        $('#icw-mention-popup').removeClass('show').empty();
-    }
-
-    function renderMentionPopup() {
-        var $pop = $('#icw-mention-popup');
-        if (!state.mentionMatches.length) {
-            hideMentionPopup();
-            return;
-        }
-        var html = state.mentionMatches.map(function(mem, idx) {
-            if (mem._isAll) {
-                return '<div class="icw-mention-item ' + (idx === state.mentionActiveIdx ? 'active' : '') + '" data-idx="' + idx + '">' +
-                    '<span style="color:#b45309;"><i class="fas fa-bullhorn" style="margin-right:5px;"></i><strong>@semua</strong></span>' +
-                    '<span style="font-size:10.5px;color:#92400e;font-weight:600;">Tandai semua (' + mem.count + ' anggota)</span>' +
-                '</div>';
-            }
-            return '<div class="icw-mention-item ' + (idx === state.mentionActiveIdx ? 'active' : '') + '" data-idx="' + idx + '">' +
-                '<span><strong>@' + esc(mem.nama) + '</strong></span>' +
-                '<span style="font-size:10.5px;color:#64748b;">' + esc(mem.nama_divisi || mem.jabatan || '') + '</span>' +
-            '</div>';
-        }).join('');
-        $pop.html(html).addClass('show');
-    }
-
-    function checkMentionTrigger() {
-        var el = document.getElementById('icw-input-msg');
-        if (!el) { hideMentionPopup(); return; }
-        var pos = el.selectionStart || 0;
-        var before = (el.value || '').slice(0, pos);
-        var match = before.match(/(?:^|\s)@([^\s@]{0,30})$/);
-        if (!match) {
-            hideMentionPopup();
-            return;
-        }
-        var query = (match[1] || '').toLowerCase();
-        state.mentionStartPos = pos - match[1].length - 1;
+    // @Mention Autocomplete (shared antara composer utama & thread)
+    function buildMentionMatches(query) {
         var others = (state.roomMembers || []).filter(function(mem) {
             var uid = parseInt(mem.pengguna_id, 10);
             if (isMySender(uid)) return false;
@@ -5700,7 +5676,67 @@ body.icw-standalone-app #icw-panel {
             var hay = ((mem.nama || '') + ' ' + (mem.jabatan || '') + ' ' + (mem.nama_divisi || '')).toLowerCase();
             if (hay.indexOf(query) !== -1) matches.push(mem);
         });
-        state.mentionMatches = matches;
+        return matches;
+    }
+
+    function renderMentionItemsHtml(matches, activeIdx) {
+        return matches.map(function(mem, idx) {
+            if (mem._isAll) {
+                return '<div class="icw-mention-item ' + (idx === activeIdx ? 'active' : '') + '" data-idx="' + idx + '">' +
+                    '<span style="color:#b45309;"><i class="fas fa-bullhorn" style="margin-right:5px;"></i><strong>@semua</strong></span>' +
+                    '<span style="font-size:10.5px;color:#92400e;font-weight:600;">Tandai semua (' + mem.count + ' anggota)</span>' +
+                '</div>';
+            }
+            return '<div class="icw-mention-item ' + (idx === activeIdx ? 'active' : '') + '" data-idx="' + idx + '">' +
+                '<span><strong>@' + esc(mem.nama) + '</strong></span>' +
+                '<span style="font-size:10.5px;color:#64748b;">' + esc(mem.nama_divisi || mem.jabatan || '') + '</span>' +
+            '</div>';
+        }).join('');
+    }
+
+    function collectMentionsForText(text, pendingMentions, pendingMentionAll) {
+        var map = {};
+        var lower = (text || '').toLowerCase();
+        (pendingMentions || []).forEach(function(pm) {
+            if (pm && pm.id && lower.indexOf(pm.tag.toLowerCase()) !== -1) {
+                map[pm.id] = pm.id;
+            }
+        });
+        return {
+            mentionIds: Object.keys(map),
+            isMentionAll: !!pendingMentionAll || /(?:^|[\s(])@(?:semua|all)(?=$|[\s.,!?:;)])/i.test(text || '')
+        };
+    }
+
+    function hideMentionPopup() {
+        state.mentionMatches = [];
+        state.mentionStartPos = -1;
+        state.mentionActiveIdx = 0;
+        $('#icw-mention-popup').removeClass('show').empty();
+    }
+
+    function renderMentionPopup() {
+        var $pop = $('#icw-mention-popup');
+        if (!state.mentionMatches.length) {
+            hideMentionPopup();
+            return;
+        }
+        $pop.html(renderMentionItemsHtml(state.mentionMatches, state.mentionActiveIdx)).addClass('show');
+    }
+
+    function checkMentionTrigger() {
+        var el = document.getElementById('icw-input-msg');
+        if (!el) { hideMentionPopup(); return; }
+        var pos = el.selectionStart || 0;
+        var before = (el.value || '').slice(0, pos);
+        var match = before.match(/(?:^|\s)@([^\s@]{0,30})$/);
+        if (!match) {
+            hideMentionPopup();
+            return;
+        }
+        var query = (match[1] || '').toLowerCase();
+        state.mentionStartPos = pos - match[1].length - 1;
+        state.mentionMatches = buildMentionMatches(query);
         state.mentionActiveIdx = 0;
         renderMentionPopup();
     }
@@ -5730,6 +5766,67 @@ body.icw-standalone-app #icw-panel {
         }
         autoResizeComposer();
         hideMentionPopup();
+    }
+
+    function hideThreadMentionPopup() {
+        state.threadMentionMatches = [];
+        state.threadMentionStartPos = -1;
+        state.threadMentionActiveIdx = 0;
+        $('#icw-thread-mention-popup').removeClass('show').empty();
+    }
+
+    function renderThreadMentionPopup() {
+        var $pop = $('#icw-thread-mention-popup');
+        if (!state.threadMentionMatches.length) {
+            hideThreadMentionPopup();
+            return;
+        }
+        $pop.html(renderMentionItemsHtml(state.threadMentionMatches, state.threadMentionActiveIdx)).addClass('show');
+    }
+
+    function checkThreadMentionTrigger() {
+        var el = document.getElementById('icw-thread-input');
+        if (!el) { hideThreadMentionPopup(); return; }
+        var pos = el.selectionStart || 0;
+        var before = (el.value || '').slice(0, pos);
+        var match = before.match(/(?:^|\s)@([^\s@]{0,30})$/);
+        if (!match) {
+            hideThreadMentionPopup();
+            return;
+        }
+        var query = (match[1] || '').toLowerCase();
+        state.threadMentionStartPos = pos - match[1].length - 1;
+        state.threadMentionMatches = buildMentionMatches(query);
+        state.threadMentionActiveIdx = 0;
+        renderThreadMentionPopup();
+    }
+
+    function pickThreadMention(idx) {
+        var mem = state.threadMentionMatches[idx];
+        var el = document.getElementById('icw-thread-input');
+        if (!mem || !el || state.threadMentionStartPos < 0) return;
+        var cleanName = mem._isAll
+            ? 'semua'
+            : (String(mem.nama || '').replace(/\s*\([^)]*\)\s*/g, '').trim() || mem.nama);
+        var tagText = '@' + cleanName + ' ';
+        var val = el.value || '';
+        var pos = el.selectionStart || val.length;
+        el.value = val.slice(0, state.threadMentionStartPos) + tagText + val.slice(pos);
+        var newPos = state.threadMentionStartPos + tagText.length;
+        el.setSelectionRange(newPos, newPos);
+        el.focus();
+
+        if (mem._isAll) {
+            state.threadPendingMentionAll = true;
+        } else {
+            state.threadPendingMentions.push({
+                id: parseInt(mem.pengguna_id, 10),
+                tag: '@' + cleanName
+            });
+        }
+        el.style.height = 'auto';
+        el.style.height = Math.min(el.scrollHeight, 90) + 'px';
+        hideThreadMentionPopup();
     }
 
     function autoResizeComposer() {
@@ -8302,13 +8399,17 @@ body.icw-standalone-app #icw-panel {
     });
 
     // #3 Mini-Thread Diskusi Berutas
-    function openThreadModal(rootId) {
+    function openThreadModal(rootId, highlightReplyId) {
         rootId = parseInt(rootId, 10);
+        highlightReplyId = parseInt(highlightReplyId || 0, 10);
         if (!rootId) return;
         state.activeThreadRootId = rootId;
+        state.threadPendingMentions = [];
+        state.threadPendingMentionAll = false;
+        hideThreadMentionPopup();
         $('#icw-thread-cnt').text('');
         $('#icw-thread-body').html('<div style="text-align:center;color:#94a3b8;padding:24px;">Memuat thread...</div>');
-        $('#icw-thread-input').val('');
+        $('#icw-thread-input').val('').css('height', '');
         $('#icw-modal-thread').addClass('open');
         $.getJSON(API + 'thread_messages/' + rootId + '?ui_v=' + CHAT_UI_VERSION, function(res) {
             if (!res || res.status !== 'ok' || !res.root) {
@@ -8325,7 +8426,7 @@ body.icw-standalone-app #icw-panel {
             var listHtml = replies.length
                 ? '<div class="icw-thread-list">' + replies.map(function(rp) {
                     var mine = isMySender(rp.sender_id);
-                    return '<div class="icw-thread-item ' + (mine ? 'mine' : '') + '">' +
+                    return '<div class="icw-thread-item ' + (mine ? 'mine' : '') + '" data-thread-msg-id="' + rp.id + '">' +
                         '<div style="display:flex;justify-content:space-between;font-size:11px;margin-bottom:3px;">' +
                             '<strong style="color:' + (mine ? '#1d4ed8' : '#334155') + ';">' + esc(rp.sender_name || 'Pengguna') + '</strong>' +
                             '<span style="color:#64748b;font-size:10px;">' + esc(fmtTime(rp.created_at)) + '</span>' +
@@ -8336,7 +8437,14 @@ body.icw-standalone-app #icw-panel {
                 : '<div style="text-align:center;color:#94a3b8;padding:18px;font-size:12px;">Belum ada balasan di thread ini. Mulai diskusi terfokus di bawah.</div>';
             $('#icw-thread-body').html(rootHtml + listHtml);
             var tb = document.getElementById('icw-thread-body');
-            if (tb) tb.scrollTop = tb.scrollHeight;
+            var $hl = highlightReplyId ? $('#icw-thread-body .icw-thread-item[data-thread-msg-id="' + highlightReplyId + '"]') : $();
+            if ($hl.length) {
+                $hl[0].scrollIntoView({ behavior: 'smooth', block: 'center' });
+                $hl.addClass('icw-thread-highlight');
+                setTimeout(function() { $hl.removeClass('icw-thread-highlight'); }, 2200);
+            } else if (tb) {
+                tb.scrollTop = tb.scrollHeight;
+            }
             $('#icw-thread-input').focus();
         }).fail(function() {
             $('#icw-thread-body').html('<div style="text-align:center;color:#ef4444;padding:20px;">Gagal memuat thread.</div>');
@@ -8346,14 +8454,20 @@ body.icw-standalone-app #icw-panel {
         var rootId = state.activeThreadRootId;
         var text = ($('#icw-thread-input').val() || '').trim();
         if (!rootId || !state.activeRoomId || !text) return;
+        var mentionData = collectMentionsForText(text, state.threadPendingMentions, state.threadPendingMentionAll);
         var $btn = $('#icw-thread-send').prop('disabled', true);
         $.post(API + 'send_message', {
             room_id: state.activeRoomId,
             message: text,
-            thread_root_id: rootId
+            thread_root_id: rootId,
+            mention_ids: mentionData.mentionIds,
+            mention_all: mentionData.isMentionAll ? 1 : 0
         }, function(res) {
             if (res && res.status === 'ok') {
-                $('#icw-thread-input').val('');
+                $('#icw-thread-input').val('').css('height', '');
+                state.threadPendingMentions = [];
+                state.threadPendingMentionAll = false;
+                hideThreadMentionPopup();
                 openThreadModal(rootId);
                 var localRoot = findMessage(rootId);
                 if (localRoot) {
@@ -8371,11 +8485,39 @@ body.icw-standalone-app #icw-panel {
         openThreadModal($(this).data('msg-id'));
     });
     $('#icw-thread-send').on('click', sendThreadReply);
-    $('#icw-thread-input').on('input', function(e) {
-        applyListNewlineInputFallback(this, e);
-        this.style.height = 'auto';
-        this.style.height = Math.min(this.scrollHeight, 90) + 'px';
+    $('#icw-thread-input').on('input keyup click', function(e) {
+        if (e.type === 'input') {
+            applyListNewlineInputFallback(this, e);
+            this.style.height = 'auto';
+            this.style.height = Math.min(this.scrollHeight, 90) + 'px';
+        }
+        if (e.type === 'keyup' && (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Enter' || e.key === 'Escape')) return;
+        checkThreadMentionTrigger();
     }).on('keydown', function(e) {
+        if ($('#icw-thread-mention-popup').hasClass('show') && state.threadMentionMatches.length) {
+            if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                state.threadMentionActiveIdx = (state.threadMentionActiveIdx + 1) % state.threadMentionMatches.length;
+                renderThreadMentionPopup();
+                return;
+            }
+            if (e.key === 'ArrowUp') {
+                e.preventDefault();
+                state.threadMentionActiveIdx = (state.threadMentionActiveIdx - 1 + state.threadMentionMatches.length) % state.threadMentionMatches.length;
+                renderThreadMentionPopup();
+                return;
+            }
+            if (e.key === 'Enter' || e.key === 'Tab') {
+                e.preventDefault();
+                pickThreadMention(state.threadMentionActiveIdx);
+                return;
+            }
+            if (e.key === 'Escape') {
+                e.preventDefault();
+                hideThreadMentionPopup();
+                return;
+            }
+        }
         if (e.key === 'Enter') {
             if (e.shiftKey || isMobileTouchDevice()) {
                 if (applyListNewlineKeydown(this)) {
@@ -8389,6 +8531,10 @@ body.icw-standalone-app #icw-panel {
                 sendThreadReply();
             }
         }
+    });
+    $('#icw-thread-mention-popup').on('mousedown', '.icw-mention-item', function(e) {
+        e.preventDefault();
+        pickThreadMention(parseInt($(this).data('idx'), 10));
     });
 
     // #7 Konfirmasi Wajib Anggota (Paham / Setuju / Butuh Diskusi)
@@ -8979,6 +9125,10 @@ body.icw-standalone-app #icw-panel {
         $ov.removeClass('open');
         if ($ov.attr('id') === 'icw-modal-preview') {
             $('#icw-prev-iframe').attr('src', 'about:blank');
+        } else if ($ov.attr('id') === 'icw-modal-thread') {
+            state.threadPendingMentions = [];
+            state.threadPendingMentionAll = false;
+            hideThreadMentionPopup();
         }
     });
 

@@ -225,38 +225,100 @@ class Md_tracking_perizinan extends CI_Model
 
             'tp_permintaan_internal' => "CREATE TABLE IF NOT EXISTS `tp_permintaan_internal` (
                 `id` INT(11) UNSIGNED NOT NULL AUTO_INCREMENT,
-                `id_tracking` INT(11) UNSIGNED NOT NULL,
+                `kode_tiket` VARCHAR(60) NULL DEFAULT NULL,
+                `id_tracking` INT(11) UNSIGNED NULL DEFAULT NULL,
                 `id_tracking_dokumen` INT(11) UNSIGNED NULL DEFAULT NULL,
                 `id_master_dokumen` INT(11) UNSIGNED NULL DEFAULT NULL,
+                `tim_tujuan` ENUM('teknisi','visilab','lainnya') NOT NULL DEFAULT 'teknisi',
+                `kategori_dokumen` VARCHAR(120) NULL DEFAULT NULL,
+                `sub_jenis_dokumen` VARCHAR(180) NULL DEFAULT NULL,
                 `nama_dokumen` VARCHAR(255) NOT NULL,
                 `requested_by` INT(11) NULL DEFAULT NULL,
                 `requested_by_nama` VARCHAR(150) NULL DEFAULT NULL,
                 `target_pengguna_id` INT(11) NOT NULL,
                 `target_nama` VARCHAR(150) NULL DEFAULT NULL,
                 `target_jabatan` VARCHAR(150) NULL DEFAULT NULL,
+                `checker_pengguna_id` INT(11) NULL DEFAULT NULL,
+                `checker_nama` VARCHAR(150) NULL DEFAULT NULL,
+                `checker_jabatan` VARCHAR(150) NULL DEFAULT NULL,
+                `checker_status` ENUM('belum','approved','revisi') NOT NULL DEFAULT 'belum',
+                `checker_catatan` TEXT NULL,
+                `checker_at` DATETIME NULL DEFAULT NULL,
                 `tgl_target` DATE NULL DEFAULT NULL,
                 `catatan_regulatory` TEXT NULL,
                 `link_dokumen` VARCHAR(500) NULL DEFAULT NULL,
                 `catatan_internal` TEXT NULL,
                 `catatan_diskusi` TEXT NULL,
-                `status_permintaan` ENUM('diminta','proses','diserahkan','revisi','diterima') NOT NULL DEFAULT 'diminta',
+                `status_permintaan` ENUM('diminta','proses','menunggu_checker','revisi_checker','menunggu_regulatory','diserahkan','revisi','diterima') NOT NULL DEFAULT 'diminta',
                 `responded_by` INT(11) NULL DEFAULT NULL,
                 `responded_at` DATETIME NULL DEFAULT NULL,
                 `reviewed_by` INT(11) NULL DEFAULT NULL,
                 `reviewed_at` DATETIME NULL DEFAULT NULL,
+                `diterima_by` INT(11) NULL DEFAULT NULL,
+                `diterima_at` DATETIME NULL DEFAULT NULL,
                 `created_at` DATETIME NULL DEFAULT NULL,
                 `updated_at` DATETIME NULL DEFAULT NULL,
                 `is_deleted` TINYINT(1) NOT NULL DEFAULT 0,
                 PRIMARY KEY (`id`),
+                KEY `idx_tp_req_kode` (`kode_tiket`),
                 KEY `idx_tp_req_tracking` (`id_tracking`, `is_deleted`),
                 KEY `idx_tp_req_target` (`target_pengguna_id`, `status_permintaan`, `is_deleted`),
+                KEY `idx_tp_req_checker` (`checker_pengguna_id`, `status_permintaan`, `is_deleted`),
                 KEY `idx_tp_req_dok` (`id_tracking_dokumen`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;",
+
+            'tp_permintaan_histori' => "CREATE TABLE IF NOT EXISTS `tp_permintaan_histori` (
+                `id` INT(11) UNSIGNED NOT NULL AUTO_INCREMENT,
+                `id_permintaan` INT(11) UNSIGNED NOT NULL,
+                `tahap` VARCHAR(50) NOT NULL,
+                `status_sesudah` VARCHAR(40) NULL DEFAULT NULL,
+                `link_dokumen` VARCHAR(500) NULL DEFAULT NULL,
+                `catatan` TEXT NULL,
+                `actor_id` INT(11) NULL DEFAULT NULL,
+                `actor_nama` VARCHAR(150) NULL DEFAULT NULL,
+                `created_at` DATETIME NOT NULL,
+                PRIMARY KEY (`id`),
+                KEY `idx_tp_req_hist_req` (`id_permintaan`, `created_at`)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;",
         ];
 
         foreach ($ddls as $tbl => $sql) {
             if (!$this->_tableExists($tbl)) {
                 $this->_runCreate($sql);
+            }
+        }
+
+        // Auto-migrasi kolom baru pada tp_permintaan_internal (REQ-IT-202612-006: tiket standalone & pengecekan berlapis)
+        if ($this->_tableExists('tp_permintaan_internal')) {
+            $qTrk = @$db->query("SHOW COLUMNS FROM `tp_permintaan_internal` LIKE 'id_tracking'");
+            $colTrk = (is_object($qTrk) && method_exists($qTrk, 'row')) ? $qTrk->row() : null;
+            if ($colTrk && strtoupper((string) ($colTrk->Null ?? '')) === 'NO') {
+                @$db->query("ALTER TABLE `tp_permintaan_internal` MODIFY COLUMN `id_tracking` INT(11) UNSIGNED NULL DEFAULT NULL");
+            }
+            $qReqSt = @$db->query("SHOW COLUMNS FROM `tp_permintaan_internal` LIKE 'status_permintaan'");
+            $colReqSt = (is_object($qReqSt) && method_exists($qReqSt, 'row')) ? $qReqSt->row() : null;
+            if ($colReqSt && stripos((string) ($colReqSt->Type ?? ''), 'menunggu_checker') === false) {
+                @$db->query("ALTER TABLE `tp_permintaan_internal` MODIFY COLUMN `status_permintaan` ENUM('diminta','proses','menunggu_checker','revisi_checker','menunggu_regulatory','diserahkan','revisi','diterima') NOT NULL DEFAULT 'diminta'");
+            }
+            $reqNewCols = [
+                'kode_tiket'          => "ALTER TABLE `tp_permintaan_internal` ADD COLUMN `kode_tiket` VARCHAR(60) NULL DEFAULT NULL AFTER `id`",
+                'tim_tujuan'          => "ALTER TABLE `tp_permintaan_internal` ADD COLUMN `tim_tujuan` ENUM('teknisi','visilab','lainnya') NOT NULL DEFAULT 'teknisi' AFTER `id_master_dokumen`",
+                'kategori_dokumen'    => "ALTER TABLE `tp_permintaan_internal` ADD COLUMN `kategori_dokumen` VARCHAR(120) NULL DEFAULT NULL AFTER `tim_tujuan`",
+                'sub_jenis_dokumen'   => "ALTER TABLE `tp_permintaan_internal` ADD COLUMN `sub_jenis_dokumen` VARCHAR(180) NULL DEFAULT NULL AFTER `kategori_dokumen`",
+                'checker_pengguna_id' => "ALTER TABLE `tp_permintaan_internal` ADD COLUMN `checker_pengguna_id` INT(11) NULL DEFAULT NULL AFTER `target_jabatan`",
+                'checker_nama'        => "ALTER TABLE `tp_permintaan_internal` ADD COLUMN `checker_nama` VARCHAR(150) NULL DEFAULT NULL AFTER `checker_pengguna_id`",
+                'checker_jabatan'     => "ALTER TABLE `tp_permintaan_internal` ADD COLUMN `checker_jabatan` VARCHAR(150) NULL DEFAULT NULL AFTER `checker_nama`",
+                'checker_status'      => "ALTER TABLE `tp_permintaan_internal` ADD COLUMN `checker_status` ENUM('belum','approved','revisi') NOT NULL DEFAULT 'belum' AFTER `checker_jabatan`",
+                'checker_catatan'     => "ALTER TABLE `tp_permintaan_internal` ADD COLUMN `checker_catatan` TEXT NULL AFTER `checker_status`",
+                'checker_at'          => "ALTER TABLE `tp_permintaan_internal` ADD COLUMN `checker_at` DATETIME NULL DEFAULT NULL AFTER `checker_catatan`",
+                'diterima_by'         => "ALTER TABLE `tp_permintaan_internal` ADD COLUMN `diterima_by` INT(11) NULL DEFAULT NULL AFTER `reviewed_at`",
+                'diterima_at'         => "ALTER TABLE `tp_permintaan_internal` ADD COLUMN `diterima_at` DATETIME NULL DEFAULT NULL AFTER `diterima_by`",
+            ];
+            foreach ($reqNewCols as $colName => $alterSql) {
+                $qC = @$db->query("SHOW COLUMNS FROM `tp_permintaan_internal` LIKE " . $db->escape($colName));
+                if (!is_object($qC) || !method_exists($qC, 'num_rows') || $qC->num_rows() === 0) {
+                    @$db->query($alterSql);
+                }
             }
         }
 
@@ -764,21 +826,29 @@ class Md_tracking_perizinan extends CI_Model
             $lines[] = trim((string) $sk->detail_data);
         }
 
+        $hasilText  = trim((string) ($sk->hasil_kunjungan ?? ''));
+        $tindakText = trim((string) ($sk->tindak_lanjut ?? ''));
+        $normLine   = static function ($s) {
+            return preg_replace("/\r\n?/", "\n", $s);
+        };
+
         $lines[] = '';
         $lines[] = '*Hasil Kunjungan / Konsultasi (' . $instansi . '):*';
-        $lines[] = trim((string) ($sk->hasil_kunjungan ?? '-'));
+        $lines[] = $hasilText !== '' ? $hasilText : ($tindakText !== '' ? $tindakText : '-');
 
-        if (!empty($sk->tindak_lanjut)) {
+        if ($tindakText !== '' && $normLine($tindakText) !== $normLine($hasilText)) {
             $lines[] = '';
             $lines[] = '*Tindak Lanjut:*';
-            $lines[] = trim((string) $sk->tindak_lanjut);
+            $lines[] = $tindakText;
         }
         $links = self::parseLinks($sk->link_dokumen ?? '');
         if (!empty($links)) {
             $lines[] = '';
-            $lines[] = '*Link Drive Surat Kontrol:*';
+            $lines[] = '*Link Drive Bukti Konsultasi:*';
             foreach ($links as $i => $lk) {
-                $prefix = $lk['label'] !== '' ? ($lk['label'] . ': ') : ('Link ' . ($i + 1) . ': ');
+                $prefix = $lk['label'] !== ''
+                    ? ($lk['label'] . ': ')
+                    : (count($links) === 1 ? '' : ('Link ' . ($i + 1) . ': '));
                 $lines[] = '• ' . $prefix . $lk['url'];
             }
         }
@@ -876,12 +946,48 @@ class Md_tracking_perizinan extends CI_Model
     }
 
     /**
-     * Ringkasan status permintaan dokumen internal.
+     * Master pilihan kategori & sub-jenis dokumen permintaan perizinan (REQ-IT-202612-006).
+     */
+    public static function getJenisDokumenPermintaanOptions()
+    {
+        return [
+            'Dokumen SOP' => [
+                'SOP instalasi',
+                'SOP kebocoran tabung',
+                'SOP pengoperasian',
+                'SOP uji paparan radiasi',
+                'SOP QC',
+                'SOP uji fungsi',
+                'SOP acceptance test',
+                'SOP Pengukuran Radiasi Pada Gedung Bertingkat',
+            ],
+            'Dokumen program proteksi dan keselamatan radiasi' => [],
+            'Dokumen bangunan utilitas'                        => [],
+            'Dokumen rencana teknis'                           => [],
+            'Dokumen Kajian'                                   => [],
+        ];
+    }
+
+    public static function getTimTujuanLabel($tim)
+    {
+        $map = [
+            'teknisi' => 'Teknisi',
+            'visilab' => 'Visilab',
+            'lainnya' => 'Lainnya',
+        ];
+        $k = strtolower(trim((string) $tim));
+        return $map[$k] ?? 'Teknisi';
+    }
+
+    /**
+     * Ringkasan status permintaan dokumen internal (mendukung alur 2 tahap).
      */
     public static function summarizePermintaanInternal(array $requests)
     {
         $total = count($requests);
         $menunggu = 0;
+        $menungguChecker = 0;
+        $menungguRegulatory = 0;
         $diserahkan = 0;
         $revisi = 0;
         $diterima = 0;
@@ -890,9 +996,12 @@ class Md_tracking_perizinan extends CI_Model
             $st = is_array($r) ? ($r['status_permintaan'] ?? 'diminta') : ($r->status_permintaan ?? 'diminta');
             if ($st === 'diterima') {
                 $diterima++;
-            } elseif ($st === 'diserahkan') {
+            } elseif ($st === 'menunggu_checker') {
+                $menungguChecker++;
+            } elseif ($st === 'menunggu_regulatory' || $st === 'diserahkan') {
+                $menungguRegulatory++;
                 $diserahkan++;
-            } elseif ($st === 'revisi') {
+            } elseif ($st === 'revisi' || $st === 'revisi_checker') {
                 $revisi++;
             } else {
                 $menunggu++;
@@ -900,48 +1009,73 @@ class Md_tracking_perizinan extends CI_Model
         }
 
         return [
-            'total'      => $total,
-            'menunggu'   => $menunggu,
-            'diserahkan' => $diserahkan,
-            'revisi'     => $revisi,
-            'diterima'   => $diterima,
-            'open'       => $menunggu + $revisi,
+            'total'               => $total,
+            'menunggu'            => $menunggu,
+            'menunggu_checker'    => $menungguChecker,
+            'menunggu_regulatory' => $menungguRegulatory,
+            'diserahkan'          => $diserahkan,
+            'revisi'              => $revisi,
+            'diterima'            => $diterima,
+            'open'                => $menunggu + $revisi,
         ];
     }
 
     /**
-     * Susun pesan WA permintaan dokumen dari Regulatory ke pihak internal perusahaan.
+     * Susun pesan WA permintaan dokumen (atau revisi) ke PIC pembuat dokumen.
      */
     public static function buildPermintaanInternalWaMessage($tracking, $req, $detailUrl, $petunjuk = '')
     {
-        $isRevisi = (($req->status_permintaan ?? 'diminta') === 'revisi');
+        $st = (string) ($req->status_permintaan ?? 'diminta');
+        $isRevisi = in_array($st, ['revisi', 'revisi_checker'], true);
+        $isRevisiTim = ($st === 'revisi_checker');
         $header   = $isRevisi
-            ? '*REVISI PERMINTAAN DOKUMEN PERIZINAN (INTERNAL)*'
+            ? ($isRevisiTim
+                ? '*REVISI DOKUMEN PERIZINAN (CEK TIM TERKAIT)*'
+                : '*REVISI PERMINTAAN DOKUMEN PERIZINAN (INTERNAL)*')
             : '*PERMINTAAN DOKUMEN PERIZINAN KE PIHAK INTERNAL*';
 
         $targetNama = trim((string) ($req->target_nama ?? 'Rekan Internal'));
         $reqBy      = trim((string) ($req->requested_by_nama ?? 'Tim Regulatory'));
+        $timLabel   = self::getTimTujuanLabel($req->tim_tujuan ?? 'teknisi');
 
         $lines = [
             $header,
             '',
             'Halo *' . $targetNama . '*,',
-            ($isRevisi
-                ? 'Tim Regulatory meminta revisi/kelengkapan ulang atas dokumen perizinan berikut:'
-                : 'Tim Regulatory meminta bantuan penyediaan dokumen perizinan berikut:'),
+            ($isRevisiTim
+                ? 'Reviewer/Checker tim terkait (*' . trim((string) ($req->checker_nama ?? 'Tim Terkait')) . '*) meminta revisi atas dokumen perizinan berikut:'
+                : ($isRevisi
+                    ? 'Tim Regulatory meminta revisi/kelengkapan ulang atas dokumen perizinan berikut:'
+                    : 'Tim Regulatory mengajukan permintaan dokumen perizinan berikut:')),
             '',
-            '• Kode Tracking : ' . ($tracking->kode_tracking ?? '-'),
-            '• Instansi / Jenis : ' . ($tracking->nama_instansi ?? '-') . ' — *' . ($tracking->nama_jenis ?? '-') . '*',
-            '• Produk / Perizinan : *' . ($tracking->nama_produk ?? '-') . '*',
-            '• Nama Dokumen : *' . ($req->nama_dokumen ?? '-') . '*',
-            '• Diminta Oleh : ' . $reqBy,
         ];
 
-        if (!empty($req->tgl_target)) {
-            $lines[] = '• Target Tanggal : *' . date('d-M-Y', strtotime((string) $req->tgl_target)) . '*';
+        if (!empty($req->kode_tiket)) {
+            $lines[] = '• No. Tiket : *' . $req->kode_tiket . '*';
+        }
+        if ($tracking && !empty($tracking->kode_tracking)) {
+            $lines[] = '• Kode Tracking : ' . $tracking->kode_tracking;
+            $lines[] = '• Instansi / Jenis : ' . ($tracking->nama_instansi ?? '-') . ' — *' . ($tracking->nama_jenis ?? '-') . '*';
+            $lines[] = '• Produk / Perizinan : *' . ($tracking->nama_produk ?? '-') . '*';
+        }
+        if (!empty($req->tim_tujuan)) {
+            $lines[] = '• Tim Tujuan : *' . $timLabel . '*';
+        }
+        $lines[] = '• Nama Dokumen : *' . ($req->nama_dokumen ?? '-') . '*';
+        $lines[] = '• Diminta Oleh : ' . $reqBy;
+        if (!empty($req->checker_nama)) {
+            $lines[] = '• Reviewer/Checker Tahap 1 : ' . $req->checker_nama;
         }
 
-        if (!empty($req->catatan_regulatory)) {
+        if (!empty($req->tgl_target)) {
+            $lines[] = '• Deadline : *' . date('d-M-Y', strtotime((string) $req->tgl_target)) . '*';
+        }
+
+        if ($isRevisiTim && !empty($req->checker_catatan)) {
+            $lines[] = '';
+            $lines[] = '*Catatan Revisi dari Tim Terkait / Checker:*';
+            $lines[] = trim((string) $req->checker_catatan);
+        } elseif (!empty($req->catatan_regulatory)) {
             $lines[] = '';
             $lines[] = '*Catatan Permintaan dari Regulatory:*';
             $lines[] = trim((string) $req->catatan_regulatory);
@@ -962,29 +1096,125 @@ class Md_tracking_perizinan extends CI_Model
         }
 
         $lines[] = '';
-        $lines[] = 'Silakan input link dokumen dan catatan melalui portal berikut:';
+        $lines[] = 'Silakan input link Google Drive dokumen dan catatan melalui portal berikut:';
         $lines[] = $detailUrl;
 
         return implode("\n", $lines);
     }
 
     /**
-     * Susun pesan WA notifikasi balik dari pihak internal ke Regulatory saat link dokumen sudah diinput.
+     * Pesan WA ke Grup Visi Yosindo Medikal saat tiket permintaan dokumen perizinan dibuat.
+     */
+    public static function buildPermintaanGroupWaMessage($req, $tracking, $portalUrl)
+    {
+        $timLabel = self::getTimTujuanLabel($req->tim_tujuan ?? 'teknisi');
+        $lines = [
+            '*PERMINTAAN DOKUMEN PERIZINAN BARU*',
+            '',
+            'Tim Regulatory mengajukan permintaan dokumen perizinan kepada Tim *' . $timLabel . '*:',
+            '',
+        ];
+        if (!empty($req->kode_tiket)) {
+            $lines[] = '• No. Tiket : *' . $req->kode_tiket . '*';
+        }
+        if ($tracking && !empty($tracking->kode_tracking)) {
+            $lines[] = '• Tracking : ' . $tracking->kode_tracking . ' (' . ($tracking->nama_produk ?? '-') . ')';
+        }
+        $lines[] = '• Tim Tujuan : *' . $timLabel . '*';
+        $lines[] = '• Jenis / Nama Dokumen : *' . ($req->nama_dokumen ?? '-') . '*';
+        $lines[] = '• PIC Pembuat : *' . trim((string) ($req->target_nama ?? '-')) . '*';
+        if (!empty($req->checker_nama)) {
+            $lines[] = '• Checker Tahap 1 : ' . trim((string) $req->checker_nama);
+        }
+        if (!empty($req->tgl_target)) {
+            $lines[] = '• Deadline : *' . date('d-M-Y', strtotime((string) $req->tgl_target)) . '*';
+        }
+        $lines[] = '• Pemohon : ' . trim((string) ($req->requested_by_nama ?? 'Tim Regulatory'));
+        if (!empty($req->catatan_regulatory)) {
+            $lines[] = '';
+            $lines[] = '*Catatan:* ' . trim((string) $req->catatan_regulatory);
+        }
+        $lines[] = '';
+        $lines[] = 'Detail & upload link Google Drive: ' . $portalUrl;
+
+        return implode("\n", $lines);
+    }
+
+    /**
+     * Pesan WA ke Checker Tahap 1 (Head of Technician / Tim Visilab / Checker Ahli) saat PIC upload link dokumen.
+     */
+    public static function buildCheckerNotifWaMessage($req, $tracking, $portalUrl)
+    {
+        $checkerNama = trim((string) ($req->checker_nama ?? 'Reviewer'));
+        $picNama     = trim((string) ($req->target_nama ?? 'PIC'));
+        $timLabel    = self::getTimTujuanLabel($req->tim_tujuan ?? 'teknisi');
+
+        $lines = [
+            '*PENGECEKAN DOKUMEN PERIZINAN (TAHAP 1)*',
+            '',
+            'Halo *' . $checkerNama . '*,',
+            'PIC (*' . $picNama . '*) telah menyerahkan dokumen perizinan dan menunggu pengecekan/approval Anda:',
+            '',
+        ];
+        if (!empty($req->kode_tiket)) {
+            $lines[] = '• No. Tiket : *' . $req->kode_tiket . '*';
+        }
+        if ($tracking && !empty($tracking->kode_tracking)) {
+            $lines[] = '• Tracking : ' . $tracking->kode_tracking . ' — ' . ($tracking->nama_produk ?? '-');
+        }
+        $lines[] = '• Tim : ' . $timLabel;
+        $lines[] = '• Dokumen : *' . ($req->nama_dokumen ?? '-') . '*';
+        if (!empty($req->tgl_target)) {
+            $lines[] = '• Deadline : *' . date('d-M-Y', strtotime((string) $req->tgl_target)) . '*';
+        }
+        if (!empty($req->link_dokumen)) {
+            $lines[] = '• Link Google Drive : ' . trim((string) $req->link_dokumen);
+        }
+        if (!empty($req->catatan_internal)) {
+            $lines[] = '';
+            $lines[] = '*Catatan PIC:* ' . trim((string) $req->catatan_internal);
+        }
+        $lines[] = '';
+        $lines[] = 'Silakan cek (Approved / Revisi) melalui portal:';
+        $lines[] = $portalUrl;
+
+        return implode("\n", $lines);
+    }
+
+    /**
+     * Susun pesan WA notifikasi ke Regulatory saat dokumen sudah diserahkan / di-approve Tahap 1.
      */
     public static function buildResponInternalWaMessage($tracking, $req, $detailUrl)
     {
-        $targetNama = trim((string) ($req->target_nama ?? 'Pihak Internal'));
+        $targetNama  = trim((string) ($req->target_nama ?? 'Pihak Internal'));
+        $isFromCheck = (($req->checker_status ?? '') === 'approved' && !empty($req->checker_nama));
+        $header      = $isFromCheck
+            ? '*DOKUMEN PERIZINAN APPROVED TIM — SIAP CEK REGULATORY*'
+            : '*DOKUMEN INTERNAL TELAH DISERAHKAN*';
+
         $lines = [
-            '*DOKUMEN INTERNAL TELAH DISERAHKAN*',
+            $header,
             '',
-            'Pihak internal (*' . $targetNama . '*) telah menginput link dokumen yang diminta:',
+            ($isFromCheck
+                ? 'Dokumen dari *' . $targetNama . '* telah *APPROVED* oleh Checker Tahap 1 (*' . trim((string) $req->checker_nama) . '*) dan siap diperiksa oleh Regulatory:'
+                : 'Pihak internal (*' . $targetNama . '*) telah menginput link dokumen yang diminta:'),
             '',
-            '• Kode Tracking : ' . ($tracking->kode_tracking ?? '-'),
-            '• Produk / Perizinan : *' . ($tracking->nama_produk ?? '-') . '*',
-            '• Nama Dokumen : *' . ($req->nama_dokumen ?? '-') . '*',
         ];
+        if (!empty($req->kode_tiket)) {
+            $lines[] = '• No. Tiket : *' . $req->kode_tiket . '*';
+        }
+        if ($tracking && !empty($tracking->kode_tracking)) {
+            $lines[] = '• Kode Tracking : ' . ($tracking->kode_tracking ?? '-');
+            $lines[] = '• Produk / Perizinan : *' . ($tracking->nama_produk ?? '-') . '*';
+        }
+        $lines[] = '• Nama Dokumen : *' . ($req->nama_dokumen ?? '-') . '*';
         if (!empty($req->link_dokumen)) {
             $lines[] = '• Link Dokumen : ' . trim((string) $req->link_dokumen);
+        }
+        if ($isFromCheck && !empty($req->checker_catatan)) {
+            $lines[] = '';
+            $lines[] = '*Catatan Approval Tim / Checker:*';
+            $lines[] = trim((string) $req->checker_catatan);
         }
         if (!empty($req->catatan_internal)) {
             $lines[] = '';
@@ -997,7 +1227,39 @@ class Md_tracking_perizinan extends CI_Model
             $lines[] = trim((string) $req->catatan_diskusi);
         }
         $lines[] = '';
-        $lines[] = 'Silakan review dan verifikasi di: ' . $detailUrl;
+        $lines[] = 'Silakan review dan konfirmasi diterima / revisi di: ' . $detailUrl;
+
+        return implode("\n", $lines);
+    }
+
+    /**
+     * Pesan WA ke Grup Perizinan saat dokumen sudah sesuai & dikonfirmasi diterima oleh Regulatory.
+     */
+    public static function buildApprovedGroupPerizinanWaMessage($req, $tracking, $portalUrl)
+    {
+        $timLabel = self::getTimTujuanLabel($req->tim_tujuan ?? 'teknisi');
+        $lines = [
+            '*DOKUMEN PERIZINAN DISETUJUI & DITERIMA REGULATORY*',
+            '',
+            'Dokumen perizinan berikut telah selesai diperiksa dan dinyatakan *SESUAI / DITERIMA*:',
+            '',
+        ];
+        if (!empty($req->kode_tiket)) {
+            $lines[] = '• No. Tiket : *' . $req->kode_tiket . '*';
+        }
+        if ($tracking && !empty($tracking->kode_tracking)) {
+            $lines[] = '• Tracking : ' . $tracking->kode_tracking . ' — *' . ($tracking->nama_produk ?? '-') . '*';
+        }
+        $lines[] = '• Tim Penyusun : ' . $timLabel . ' (*' . trim((string) ($req->target_nama ?? '-')) . '*)';
+        if (!empty($req->checker_nama)) {
+            $lines[] = '• Checker Tahap 1 : ' . trim((string) $req->checker_nama);
+        }
+        $lines[] = '• Dokumen : *' . ($req->nama_dokumen ?? '-') . '*';
+        if (!empty($req->link_dokumen)) {
+            $lines[] = '• Link Download (Drive) : ' . trim((string) $req->link_dokumen);
+        }
+        $lines[] = '';
+        $lines[] = 'Riwayat lengkap: ' . $portalUrl;
 
         return implode("\n", $lines);
     }
@@ -1800,20 +2062,32 @@ class Md_tracking_perizinan extends CI_Model
     {
         $this->db->select('r.*, t.kode_tracking, t.nama_produk, t.id_instansi, i.nama AS nama_instansi, i.kode AS kode_instansi, j.nama AS nama_jenis, m.petunjuk AS master_petunjuk')
             ->from('tp_permintaan_internal r')
-            ->join('tp_tracking t', 't.id = r.id_tracking AND t.is_deleted = 0', 'inner')
-            ->join('tp_instansi i', 'i.id = t.id_instansi', 'inner')
-            ->join('tp_jenis_perizinan j', 'j.id = t.id_jenis', 'inner')
+            ->join('tp_tracking t', 't.id = r.id_tracking AND t.is_deleted = 0', 'left')
+            ->join('tp_instansi i', 'i.id = t.id_instansi', 'left')
+            ->join('tp_jenis_perizinan j', 'j.id = t.id_jenis', 'left')
             ->join('tp_master_dokumen m', 'm.id = r.id_master_dokumen', 'left')
-            ->where('r.is_deleted', 0);
+            ->where('r.is_deleted', 0)
+            ->where('(r.id_tracking IS NULL OR r.id_tracking = 0 OR t.id IS NOT NULL)', null, false);
 
-        if (!empty($filters['target_pengguna_id'])) {
+        if (!empty($filters['my_user_id'])) {
+            $uid = (int) $filters['my_user_id'];
+            $this->db->where('(r.target_pengguna_id = ' . $uid . ' OR r.checker_pengguna_id = ' . $uid . ')', null, false);
+        } elseif (!empty($filters['target_pengguna_id'])) {
             $this->db->where('r.target_pengguna_id', (int) $filters['target_pengguna_id']);
         }
         if (!empty($filters['id_tracking'])) {
             $this->db->where('r.id_tracking', (int) $filters['id_tracking']);
         }
-        if (!empty($filters['status']) && in_array($filters['status'], ['diminta', 'proses', 'diserahkan', 'revisi', 'diterima'], true)) {
-            $this->db->where('r.status_permintaan', $filters['status']);
+        if (!empty($filters['tim_tujuan']) && in_array($filters['tim_tujuan'], ['teknisi', 'visilab', 'lainnya'], true)) {
+            $this->db->where('r.tim_tujuan', $filters['tim_tujuan']);
+        }
+        $allValidStatuses = ['diminta', 'proses', 'menunggu_checker', 'revisi_checker', 'menunggu_regulatory', 'diserahkan', 'revisi', 'diterima'];
+        if (!empty($filters['status']) && in_array($filters['status'], $allValidStatuses, true)) {
+            if ($filters['status'] === 'menunggu_regulatory') {
+                $this->db->where_in('r.status_permintaan', ['menunggu_regulatory', 'diserahkan']);
+            } else {
+                $this->db->where('r.status_permintaan', $filters['status']);
+            }
         }
 
         $rows = $this->db->order_by('r.id', 'DESC')->get()->result();
@@ -1824,9 +2098,9 @@ class Md_tracking_perizinan extends CI_Model
     {
         $row = $this->db->select('r.*, t.kode_tracking, t.nama_produk, i.nama AS nama_instansi, i.kode AS kode_instansi, j.nama AS nama_jenis, m.petunjuk AS master_petunjuk')
             ->from('tp_permintaan_internal r')
-            ->join('tp_tracking t', 't.id = r.id_tracking AND t.is_deleted = 0', 'inner')
-            ->join('tp_instansi i', 'i.id = t.id_instansi', 'inner')
-            ->join('tp_jenis_perizinan j', 'j.id = t.id_jenis', 'inner')
+            ->join('tp_tracking t', 't.id = r.id_tracking AND t.is_deleted = 0', 'left')
+            ->join('tp_instansi i', 'i.id = t.id_instansi', 'left')
+            ->join('tp_jenis_perizinan j', 'j.id = t.id_jenis', 'left')
             ->join('tp_master_dokumen m', 'm.id = r.id_master_dokumen', 'left')
             ->where('r.id', (int) $idReq)
             ->where('r.is_deleted', 0)
@@ -1842,20 +2116,65 @@ class Md_tracking_perizinan extends CI_Model
 
     public function countOpenPermintaanForUser($penggunaId)
     {
-        if ((int) $penggunaId <= 0) {
+        $uid = (int) $penggunaId;
+        if ($uid <= 0) {
             return 0;
         }
         return (int) $this->db->from('tp_permintaan_internal r')
-            ->join('tp_tracking t', 't.id = r.id_tracking AND t.is_deleted = 0', 'inner')
-            ->where('r.target_pengguna_id', (int) $penggunaId)
+            ->join('tp_tracking t', 't.id = r.id_tracking AND t.is_deleted = 0', 'left')
             ->where('r.is_deleted', 0)
-            ->where_in('r.status_permintaan', ['diminta', 'proses', 'revisi'])
+            ->where('(r.id_tracking IS NULL OR r.id_tracking = 0 OR t.id IS NOT NULL)', null, false)
+            ->where("((r.target_pengguna_id = {$uid} AND r.status_permintaan IN ('diminta','proses','revisi','revisi_checker')) OR (r.checker_pengguna_id = {$uid} AND r.status_permintaan = 'menunggu_checker'))", null, false)
             ->count_all_results();
+    }
+
+    public function generateKodeTiketPermintaan()
+    {
+        $prefix = 'REQ-DOK-' . date('Ym') . '-';
+        $row = $this->db->select('kode_tiket')
+            ->from('tp_permintaan_internal')
+            ->like('kode_tiket', $prefix, 'after')
+            ->order_by('id', 'DESC')
+            ->limit(1)
+            ->get()
+            ->row();
+        $seq = 1;
+        if ($row && preg_match('/(\d+)$/', (string) $row->kode_tiket, $m)) {
+            $seq = ((int) $m[1]) + 1;
+        }
+        return $prefix . str_pad((string) $seq, 3, '0', STR_PAD_LEFT);
+    }
+
+    public function logPermintaanHistori($idPermintaan, $tahap, $statusSesudah, $catatan, $linkDokumen, $actorId, $actorNama)
+    {
+        if ((int) $idPermintaan <= 0) {
+            return false;
+        }
+        return $this->db->insert('tp_permintaan_histori', [
+            'id_permintaan'  => (int) $idPermintaan,
+            'tahap'          => (string) $tahap,
+            'status_sesudah' => $statusSesudah ? (string) $statusSesudah : null,
+            'link_dokumen'   => trim((string) $linkDokumen) ?: null,
+            'catatan'        => trim((string) $catatan) ?: null,
+            'actor_id'       => (int) $actorId ?: null,
+            'actor_nama'     => trim((string) $actorNama) ?: null,
+            'created_at'     => date('Y-m-d H:i:s'),
+        ]);
+    }
+
+    public function getPermintaanHistori($idPermintaan)
+    {
+        return $this->db->from('tp_permintaan_histori')
+            ->where('id_permintaan', (int) $idPermintaan)
+            ->order_by('id', 'DESC')
+            ->get()
+            ->result();
     }
 
     public function savePermintaanInternal($idTracking, array $data, $userId, $idReq = 0)
     {
         $now = date('Y-m-d H:i:s');
+        $idTrackingInt = (int) $idTracking;
         $tglTarget = trim((string) ($data['tgl_target'] ?? ''));
         if ($tglTarget === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $tglTarget)) {
             $tglTarget = null;
@@ -1863,13 +2182,15 @@ class Md_tracking_perizinan extends CI_Model
 
         $idTrackingDok = !empty($data['id_tracking_dokumen']) ? (int) $data['id_tracking_dokumen'] : null;
         $idMasterDok   = !empty($data['id_master_dokumen']) ? (int) $data['id_master_dokumen'] : null;
+        $kategoriDok   = trim((string) ($data['kategori_dokumen'] ?? ''));
+        $subJenisDok   = trim((string) ($data['sub_jenis_dokumen'] ?? ''));
         $namaDokumen   = trim((string) ($data['nama_dokumen'] ?? ''));
 
         // Jika terkait dokumen checklist, ambil nama & id_master_dokumen otomatis
-        if ($idTrackingDok > 0) {
+        if ($idTrackingInt > 0 && $idTrackingDok > 0) {
             $td = $this->db->get_where('tp_tracking_dokumen', [
                 'id'          => $idTrackingDok,
-                'id_tracking' => (int) $idTracking,
+                'id_tracking' => $idTrackingInt,
             ])->row();
             if ($td) {
                 if ($namaDokumen === '') {
@@ -1881,6 +2202,19 @@ class Md_tracking_perizinan extends CI_Model
             }
         }
 
+        if ($namaDokumen === '') {
+            if ($subJenisDok !== '') {
+                $namaDokumen = ($kategoriDok !== '' ? ($kategoriDok . ' — ') : '') . $subJenisDok;
+            } elseif ($kategoriDok !== '') {
+                $namaDokumen = $kategoriDok;
+            }
+        }
+
+        $timTujuan = strtolower(trim((string) ($data['tim_tujuan'] ?? 'teknisi')));
+        if (!in_array($timTujuan, ['teknisi', 'visilab', 'lainnya'], true)) {
+            $timTujuan = 'teknisi';
+        }
+
         $targetUserId  = (int) ($data['target_pengguna_id'] ?? 0);
         $targetUser    = $this->getUserByIdWithDivisi($targetUserId);
         $targetNama    = $targetUser ? trim((string) $targetUser->nama) : trim((string) ($data['target_nama'] ?? ''));
@@ -1888,18 +2222,32 @@ class Md_tracking_perizinan extends CI_Model
             ? trim((string) ($targetUser->jabatan ?: $targetUser->nama_divisi ?: ''))
             : trim((string) ($data['target_jabatan'] ?? ''));
 
-        $validStatus = ['diminta', 'proses', 'diserahkan', 'revisi', 'diterima'];
+        $checkerUserId  = !empty($data['checker_pengguna_id']) ? (int) $data['checker_pengguna_id'] : null;
+        $checkerUser    = $checkerUserId ? $this->getUserByIdWithDivisi($checkerUserId) : null;
+        $checkerNama    = $checkerUser ? trim((string) $checkerUser->nama) : (trim((string) ($data['checker_nama'] ?? '')) ?: null);
+        $checkerJabatan = $checkerUser
+            ? (trim((string) ($checkerUser->jabatan ?: $checkerUser->nama_divisi ?: '')) ?: null)
+            : (trim((string) ($data['checker_jabatan'] ?? '')) ?: null);
+
+        $validStatus = ['diminta', 'proses', 'menunggu_checker', 'revisi_checker', 'menunggu_regulatory', 'diserahkan', 'revisi', 'diterima'];
         $statusReq   = in_array($data['status_permintaan'] ?? '', $validStatus, true)
             ? $data['status_permintaan']
             : 'diminta';
 
         $payload = [
+            'id_tracking'         => $idTrackingInt > 0 ? $idTrackingInt : null,
             'id_tracking_dokumen' => $idTrackingDok ?: null,
             'id_master_dokumen'   => $idMasterDok ?: null,
+            'tim_tujuan'          => $timTujuan,
+            'kategori_dokumen'    => $kategoriDok !== '' ? $kategoriDok : null,
+            'sub_jenis_dokumen'   => $subJenisDok !== '' ? $subJenisDok : null,
             'nama_dokumen'        => $namaDokumen,
             'target_pengguna_id'  => $targetUserId,
             'target_nama'         => $targetNama ?: null,
             'target_jabatan'      => $targetJabatan ?: null,
+            'checker_pengguna_id' => $checkerUserId,
+            'checker_nama'        => $checkerNama,
+            'checker_jabatan'     => $checkerJabatan,
             'tgl_target'          => $tglTarget,
             'catatan_regulatory'  => trim((string) ($data['catatan_regulatory'] ?? '')) ?: null,
             'catatan_diskusi'     => trim((string) ($data['catatan_diskusi'] ?? '')) ?: null,
@@ -1916,25 +2264,44 @@ class Md_tracking_perizinan extends CI_Model
             if (array_key_exists('catatan_internal', $data)) {
                 $payload['catatan_internal'] = trim((string) $data['catatan_internal']) ?: null;
             }
-            $this->db->where('id', (int) $idReq)
-                ->where('id_tracking', (int) $idTracking)
-                ->update('tp_permintaan_internal', $payload);
+            $this->db->where('id', (int) $idReq);
+            if ($idTrackingInt > 0) {
+                $this->db->where('id_tracking', $idTrackingInt);
+            }
+            $this->db->update('tp_permintaan_internal', $payload);
             return (int) $idReq;
         }
 
-        $payload['id_tracking']       = (int) $idTracking;
+        $payload['kode_tiket']        = $this->generateKodeTiketPermintaan();
         $payload['requested_by']      = (int) $userId;
         $payload['requested_by_nama'] = trim((string) ($data['requested_by_nama'] ?? '')) ?: null;
+        $payload['checker_status']    = 'belum';
         $payload['status_permintaan'] = $statusReq;
         $payload['created_at']        = $now;
         $payload['is_deleted']        = 0;
 
         $this->db->insert('tp_permintaan_internal', $payload);
-        return (int) $this->db->insert_id();
+        $newId = (int) $this->db->insert_id();
+
+        $this->logPermintaanHistori(
+            $newId,
+            'buat_tiket',
+            $statusReq,
+            trim((string) ($data['catatan_regulatory'] ?? '')) ?: 'Tiket permintaan dokumen dibuat untuk ' . ($targetNama ?: 'PIC'),
+            '',
+            $userId,
+            $payload['requested_by_nama'] ?: 'Regulatory'
+        );
+
+        return $newId;
     }
 
-    public function submitResponInternal($idReq, array $data, $userId)
+    public function submitResponInternal($idReq, array $data, $userId, $actorNama = '')
     {
+        $req = $this->getPermintaanInternalById($idReq);
+        if (!$req) {
+            return false;
+        }
         $now  = date('Y-m-d H:i:s');
         $link = trim((string) ($data['link_dokumen'] ?? ''));
 
@@ -1948,20 +2315,77 @@ class Md_tracking_perizinan extends CI_Model
         ];
 
         $reqStatus = trim((string) ($data['status_permintaan'] ?? ''));
-        if (in_array($reqStatus, ['proses', 'diserahkan'], true)) {
-            $payload['status_permintaan'] = $reqStatus;
+        $hasChecker = !empty($req->checker_pengguna_id);
+
+        if ($reqStatus === 'proses') {
+            $payload['status_permintaan'] = 'proses';
+        } elseif ($link !== '') {
+            if ($hasChecker) {
+                $payload['status_permintaan'] = 'menunggu_checker';
+                $payload['checker_status']    = 'belum';
+            } else {
+                $payload['status_permintaan'] = 'menunggu_regulatory';
+            }
         } else {
-            $payload['status_permintaan'] = $link !== '' ? 'diserahkan' : 'proses';
+            $payload['status_permintaan'] = 'proses';
         }
 
-        return $this->db->where('id', (int) $idReq)
+        $ok = $this->db->where('id', (int) $idReq)
             ->where('is_deleted', 0)
             ->update('tp_permintaan_internal', $payload);
+
+        $this->logPermintaanHistori(
+            $idReq,
+            'upload_pic',
+            $payload['status_permintaan'],
+            trim((string) ($data['catatan_internal'] ?? '')) ?: 'PIC menyerahkan link dokumen',
+            $link,
+            $userId,
+            $actorNama ?: ($req->target_nama ?: 'PIC')
+        );
+
+        return $ok;
     }
 
-    public function reviewPermintaanInternal($idReq, $status, $catatanRegulatory, $catatanDiskusi, $syncToChecklist, $userId)
+    /**
+     * Pengecekan Tahap 1 oleh Checker Tim Terkait (Head of Technician / Tim Visilab / Checker Ahli).
+     */
+    public function checkerReviewPermintaanInternal($idReq, $keputusan, $catatanChecker, $userId, $actorNama = '')
     {
-        $valid = ['diminta', 'proses', 'diserahkan', 'revisi', 'diterima'];
+        if (!in_array($keputusan, ['approved', 'revisi'], true)) {
+            return false;
+        }
+        $req = $this->getPermintaanInternalById($idReq);
+        if (!$req) {
+            return false;
+        }
+        $now = date('Y-m-d H:i:s');
+        $nextStatus = ($keputusan === 'approved') ? 'menunggu_regulatory' : 'revisi_checker';
+
+        $this->db->where('id', (int) $idReq)->update('tp_permintaan_internal', [
+            'checker_status'    => $keputusan,
+            'checker_catatan'   => trim((string) $catatanChecker) ?: null,
+            'checker_at'        => $now,
+            'status_permintaan' => $nextStatus,
+            'updated_at'        => $now,
+        ]);
+
+        $this->logPermintaanHistori(
+            $idReq,
+            $keputusan === 'approved' ? 'cek_tim_approved' : 'cek_tim_revisi',
+            $nextStatus,
+            trim((string) $catatanChecker) ?: ($keputusan === 'approved' ? 'Approved Tahap 1, diteruskan ke Regulatory' : 'Dikembalikan ke PIC untuk revisi'),
+            (string) ($req->link_dokumen ?? ''),
+            $userId,
+            $actorNama ?: ($req->checker_nama ?: 'Checker Tim')
+        );
+
+        return true;
+    }
+
+    public function reviewPermintaanInternal($idReq, $status, $catatanRegulatory, $catatanDiskusi, $syncToChecklist, $userId, $actorNama = '')
+    {
+        $valid = ['diminta', 'proses', 'menunggu_checker', 'revisi_checker', 'menunggu_regulatory', 'diserahkan', 'revisi', 'diterima'];
         if (!in_array($status, $valid, true)) {
             return false;
         }
@@ -1970,17 +2394,36 @@ class Md_tracking_perizinan extends CI_Model
             return false;
         }
         $now = date('Y-m-d H:i:s');
-        $this->db->where('id', (int) $idReq)->update('tp_permintaan_internal', [
+        $upd = [
             'status_permintaan'  => $status,
             'catatan_regulatory' => trim((string) $catatanRegulatory) ?: null,
             'catatan_diskusi'    => trim((string) $catatanDiskusi) ?: null,
             'reviewed_by'        => (int) $userId,
             'reviewed_at'        => $now,
             'updated_at'         => $now,
-        ]);
+        ];
+        if ($status === 'diterima') {
+            $upd['diterima_by'] = (int) $userId;
+            $upd['diterima_at'] = $now;
+        } elseif ($status === 'revisi') {
+            $upd['checker_status'] = 'belum';
+        }
+
+        $this->db->where('id', (int) $idReq)->update('tp_permintaan_internal', $upd);
+
+        $tahap = $status === 'diterima' ? 'cek_reg_diterima' : ($status === 'revisi' ? 'cek_reg_revisi' : 'review_reg');
+        $this->logPermintaanHistori(
+            $idReq,
+            $tahap,
+            $status,
+            trim((string) $catatanRegulatory) ?: ($status === 'diterima' ? 'Disetujui & dikonfirmasi diterima oleh Regulatory' : 'Status diubah menjadi ' . $status),
+            (string) ($req->link_dokumen ?? ''),
+            $userId,
+            $actorNama ?: 'Regulatory'
+        );
 
         // Jika diterima & opsi sinkronkan ke checklist aktif & punya link_dokumen + id_tracking_dokumen
-        if ($status === 'diterima' && $syncToChecklist && !empty($req->id_tracking_dokumen) && !empty($req->link_dokumen)) {
+        if ($status === 'diterima' && $syncToChecklist && !empty($req->id_tracking) && !empty($req->id_tracking_dokumen) && !empty($req->link_dokumen)) {
             $this->db->where('id', (int) $req->id_tracking_dokumen)
                 ->where('id_tracking', (int) $req->id_tracking)
                 ->update('tp_tracking_dokumen', [

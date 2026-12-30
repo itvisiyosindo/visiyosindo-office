@@ -45,6 +45,7 @@ $perwakilan  = $sk
 $statusVal     = $sk ? (string) ($sk->status_kontrol ?? 'disetujui') : 'disetujui';
 $statusLainVal = $sk ? trim((string) ($sk->status_lainnya ?? '')) : '';
 $tindakVal     = $sk ? (trim((string) ($sk->tindak_lanjut ?? '')) ?: trim((string) ($sk->hasil_kunjungan ?? ''))) : '';
+$buktiLinkVal  = !empty($sk_links) ? (string) ($sk_links[0]['url'] ?? '') : '';
 
 $ts = strtotime($tglVal) ?: time();
 $hariMap = [
@@ -516,6 +517,28 @@ $activeSignerId = (int) ($activeSigner['pengguna_id'] ?? 0);
                         <div class="mt-1"><?= $tindakVal !== '' ? nl2br(htmlspecialchars($tindakVal, ENT_QUOTES, 'UTF-8')) : '-' ?></div>
                     <?php else: ?>
                         <textarea name="tindak_lanjut" id="sk_tindak_input" class="sk-inline-ctrl mt-1" rows="3" placeholder="Contoh: Dokumen perizinan sudah sesuai dan dapat dilanjutkan unggah di sistem..." required><?= htmlspecialchars($tindakVal, ENT_QUOTES, 'UTF-8') ?></textarea>
+                    <?php endif; ?>
+                </td>
+            </tr>
+            <tr>
+                <td>
+                    <strong>Link Drive Bukti Konsultasi:</strong>
+                    <?php if ($isView): ?>
+                        <div class="mt-1" style="word-break:break-all;">
+                            <?php if (!empty($sk_links)): ?>
+                                <?php foreach ($sk_links as $li => $lk): ?>
+                                    <div>
+                                        <a href="<?= htmlspecialchars($lk['url'], ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener" style="color:#0d4d7f;">
+                                            <i class="fab fa-google-drive"></i> <?= htmlspecialchars($lk['label'] ?: $lk['url'], ENT_QUOTES, 'UTF-8') ?> <i class="fas fa-external-link-alt fa-xs"></i>
+                                        </a>
+                                    </div>
+                                <?php endforeach; ?>
+                            <?php else: ?>
+                                -
+                            <?php endif; ?>
+                        </div>
+                    <?php else: ?>
+                        <input type="url" name="link_dokumen" id="sk_bukti_link_input" class="sk-inline-ctrl mt-1" value="<?= htmlspecialchars($buktiLinkVal, ENT_QUOTES, 'UTF-8') ?>" placeholder="https://drive.google.com/... (opsional, link bukti konsultasi)">
                     <?php endif; ?>
                 </td>
             </tr>

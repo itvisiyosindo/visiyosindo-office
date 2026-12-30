@@ -114,7 +114,7 @@ class Reminder extends CI_Controller {
     }
 
     // ==========================================
-    // LOGIKA 4: CRON / REMINDER LAPORAN MINGGUAN
+    // LOGIKA 4: CRON / REMINDER LAPORAN MINGGUAN (DINONAKTIFKAN)
     // ==========================================
     public function remind_laporan_mingguan($secret_key = '') {
         $my_key = 'vysi_medikal_2026';
@@ -123,61 +123,11 @@ class Reminder extends CI_Controller {
             return;
         }
 
-        $this->load->model('md_laporan');
-
-        $monday     = date('Y-m-d', strtotime('monday this week'));
-        $friday     = date('Y-m-d', strtotime('friday this week'));
-        $tglMulai   = date('d-m-Y', strtotime($monday));
-        $tglSelesai = date('d-m-Y', strtotime($friday));
-
-        $list = $this->md_laporan->getKaryawanBelumIsiLaporanMingguan($monday, $friday);
-
-        if (empty($list)) {
-            $msg = 'Seluruh karyawan sudah mengisi laporan mingguan.';
-            if (is_cli()) {
-                echo $msg . "\n";
-            } else {
-                echo json_encode(['status' => true, 'total' => 0, 'msg' => $msg]);
-            }
-            return;
-        }
-
-        $terkirim = 0;
-        $gagal    = 0;
-        $linkLaporan = 'https://office.visiyosindo.id/laporan/show/list/rev2';
-
-        foreach ($list as $karyawan) {
-            if (empty($karyawan->no_hp)) {
-                $gagal++;
-                continue;
-            }
-
-            $pesan = "*PENGINGAT LAPORAN MINGGUAN* 📝" .
-                "%0A%0AHalo *" . $karyawan->nama . "*," .
-                "%0A%0AIni adalah pengingat bahwa Anda *belum mengisi Laporan Mingguan* untuk minggu ini (periode " . $tglMulai . " s/d " . $tglSelesai . ")." .
-                "%0A%0AMohon segera mengisi laporan mingguan Anda melalui link berikut:" .
-                "%0A🔗 " . $linkLaporan .
-                "%0A%0ATerima Kasih." .
-                "%0A_Sistem Office PT Visi Yosindo Medikal_";
-
-            $dataSend = [
-                'devId'    => hostWa('1'),
-                'penerima' => $karyawan->no_hp,
-                'pesan'    => $pesan
-            ];
-
-            if (sendWa($dataSend)) {
-                $terkirim++;
-            } else {
-                $gagal++;
-            }
-        }
-
-        $msg = "Pengingat Laporan Mingguan selesai. Terkirim: $terkirim, Gagal/No HP Kosong: $gagal";
+        $msg = 'Pengingat Laporan Mingguan telah dinonaktifkan.';
         if (is_cli()) {
             echo $msg . "\n";
         } else {
-            echo json_encode(['status' => true, 'terkirim' => $terkirim, 'gagal' => $gagal, 'msg' => $msg]);
+            echo json_encode(['status' => false, 'terkirim' => 0, 'gagal' => 0, 'msg' => $msg]);
         }
     }
 

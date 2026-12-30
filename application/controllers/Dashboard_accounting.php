@@ -323,6 +323,7 @@ class Dashboard_accounting extends CI_Controller
 
             $sql_po = "
                 SELECT 
+                    p.id_po,
                     p.tanggal_po AS tgl,
                     {$po_nom_expr} AS nominal,
                     p.no_po AS kode_dok,
@@ -527,11 +528,29 @@ class Dashboard_accounting extends CI_Controller
             }
         }
 
+        // Deduplikasi PO dengan no_po sama (ambil id_po terbaru) agar tidak terhitung ganda pada omset/inflow
+        $dedup_po_rows = [];
+        $po_idx_by_no  = [];
+        foreach ($po_rows as $r) {
+            $norm_po = strtolower(preg_replace('/\s+/', ' ', trim((string)($r['kode_dok'] ?? ''))));
+            if ($norm_po === '' || $norm_po === '-') {
+                $dedup_po_rows[] = $r;
+                continue;
+            }
+            $row_id = (int)($r['id_po'] ?? 0);
+            if (!isset($po_idx_by_no[$norm_po])) {
+                $po_idx_by_no[$norm_po] = count($dedup_po_rows);
+                $dedup_po_rows[] = $r;
+            } elseif ($row_id > (int)($dedup_po_rows[$po_idx_by_no[$norm_po]]['id_po'] ?? 0)) {
+                $dedup_po_rows[$po_idx_by_no[$norm_po]] = $r;
+            }
+        }
+
         // Masukkan data PO ke dalam bucket & catat daftar no_po untuk mencegah double-counting dengan Invoice
         $total_po_nominal = 0.0;
         $total_po_count   = 0;
         $po_no_set        = [];
-        foreach ($po_rows as $r) {
+        foreach ($dedup_po_rows as $r) {
             $k = $getBucketDate($r['tgl']);
             if (!$k) continue;
             $val = max(0, (float)$r['nominal']);

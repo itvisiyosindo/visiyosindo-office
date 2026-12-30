@@ -132,4 +132,22 @@ assertSameVal('Rp 6x.xxx.xxx',  maskPoNominalLeadingDigit(69007207),  '69.007.20
 assertSameVal('Rp xxxx',        maskPoNominalForGroup(150000000, [], $poKantorBob), 'Penjualan Kantor in WA group -> Rp xxxx');
 assertSameVal('Rp 5.xxx.xxx',   maskPoNominalForGroup(5000000,   ['id_sales' => 745, 'nama_sales' => 'Nurdiansyah Visilab', 'is_visilab' => 1]), 'Nurdiansyah Visilab in WA group -> Rp 5.xxx.xxx');
 
+// 8. Deduplikasi PO dengan no_po sama agar omset tidak terhitung ganda (ambil id_po terbaru)
+$dupRows = [
+    ['ref_id' => 101, 'no_po' => 'PO/001/XII/2026',     'nominal_dpp' => 10000000],
+    ['ref_id' => 105, 'no_po' => '  po/001/xii/2026  ', 'nominal_dpp' => 12000000],
+    ['ref_id' => 102, 'no_po' => 'PO/002/XII/2026',     'nominal_dpp' => 5000000],
+    ['ref_id' => 103, 'no_po' => '-',                   'nominal_dpp' => 2000000],
+    ['ref_id' => 104, 'no_po' => '',                    'nominal_dpp' => 3000000],
+];
+$deduped = Md_omset_marketing::deduplicatePoRows($dupRows);
+assertSameVal(4, count($deduped), 'Duplicate no_po collapsed to 1, empty/- preserved');
+assertSameVal(105, $deduped[0]['ref_id'], 'Latest ref_id wins for duplicate no_po');
+assertSameVal(12000000, $deduped[0]['nominal_dpp'], 'Latest nominal wins for duplicate no_po');
+
+// Order independence: newer row first, older row second still keeps newer row
+$dedupedRev = Md_omset_marketing::deduplicatePoRows([$dupRows[1], $dupRows[0]]);
+assertSameVal(1, count($dedupedRev), 'Reverse order duplicate no_po collapsed to 1');
+assertSameVal(105, $dedupedRev[0]['ref_id'], 'Reverse order still keeps highest ref_id');
+
 echo "ALL TESTS PASSED (REQ-IT-202612-003 Marketing Omset & Activity Achievement)\n";
