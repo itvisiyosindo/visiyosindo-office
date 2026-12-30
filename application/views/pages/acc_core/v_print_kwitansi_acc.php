@@ -45,6 +45,13 @@
     $bankText = $isNonPpn
         ? trim((string) ($pengaturan->bank_info_non_ppn ?? ''))
         : trim((string) ($pengaturan->bank_info_idr ?? ''));
+    $comboMateraiUrl = '';
+    foreach (['assets/img/ttd_cap_materai_dirangga.png', 'assets/img/ttd_cap_materai.png'] as $cp) {
+        if (file_exists(FCPATH . $cp)) {
+            $comboMateraiUrl = base_url($cp);
+            break;
+        }
+    }
     $materaiUrl = '';
     foreach (['assets/img/materai_10000.png', 'assets/img/materai.png', 'assets/img/emeterai.png', 'assets/img/materai.jpg'] as $mp) {
         if (file_exists(FCPATH . $mp)) {
@@ -81,7 +88,8 @@
         .kwt-bank-tbl { width: 100%; border-collapse: collapse; font-size: 10.5px; }
         .kwt-bank-tbl td { padding: 1px 0; font-weight: 700; }
         .sig-box { width: 245px; text-align: center; }
-        .sig-stage { position: relative; height: 84px; display: flex; align-items: center; justify-content: center; margin: 4px 0; }
+        .sig-stage { position: relative; height: 92px; display: flex; align-items: center; justify-content: center; margin: 4px 0; }
+        .sig-combo { height: 98px; width: auto; max-width: 235px; object-fit: contain; mix-blend-mode: multiply; position: relative; z-index: 2; }
         .sig-materai-img { position: absolute; left: 26%; top: 50%; transform: translate(-50%, -50%); height: 64px; width: auto; z-index: 1; opacity: 0.95; }
         .sig-materai-box { position: absolute; left: 26%; top: 50%; transform: translate(-50%, -50%); width: 62px; height: 62px; border: 1.5px dashed #475569; border-radius: 3px; background: #f8fafc; z-index: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 8.5px; font-weight: 800; color: #475569; line-height: 1.25; text-align: center; }
         .sig-ttd { max-height: 74px; max-width: 170px; object-fit: contain; position: relative; z-index: 2; }
@@ -188,18 +196,22 @@
                 <div><?= htmlspecialchars($tglIndoLong) ?></div>
                 <div style="font-size:11px; font-weight:600;"><?= htmlspecialchars($companyName) ?></div>
                 <div class="sig-stage">
-                    <?php if ($showMaterai): ?>
-                        <?php if ($materaiUrl): ?>
-                            <img src="<?= htmlspecialchars($materaiUrl) ?>" class="sig-materai-img" alt="Materai 10000">
-                        <?php else: ?>
-                            <div class="sig-materai-box"><span>METERAI</span><span>TEMPEL</span><span style="font-size:10px;color:#1e3a8a;">Rp 10.000</span></div>
+                    <?php if ($showMaterai && $comboMateraiUrl): ?>
+                        <img src="<?= htmlspecialchars($comboMateraiUrl) ?>" class="sig-combo" alt="TTD + Cap + Materai">
+                    <?php else: ?>
+                        <?php if ($showMaterai): ?>
+                            <?php if ($materaiUrl): ?>
+                                <img src="<?= htmlspecialchars($materaiUrl) ?>" class="sig-materai-img" alt="Materai 10000">
+                            <?php else: ?>
+                                <div class="sig-materai-box"><span>METERAI</span><span>TEMPEL</span><span style="font-size:10px;color:#1e3a8a;">Rp 10.000</span></div>
+                            <?php endif; ?>
                         <?php endif; ?>
-                    <?php endif; ?>
-                    <?php if ($show_cap && $capUrl): ?>
-                        <img src="<?= htmlspecialchars($capUrl) ?>" class="sig-cap" alt="Cap Perusahaan">
-                    <?php endif; ?>
-                    <?php if ($show_ttd && $ttdUrl): ?>
-                        <img src="<?= htmlspecialchars($ttdUrl) ?>" class="sig-ttd" alt="Tanda Tangan">
+                        <?php if ($show_cap && $capUrl): ?>
+                            <img src="<?= htmlspecialchars($capUrl) ?>" class="sig-cap" alt="Cap Perusahaan">
+                        <?php endif; ?>
+                        <?php if ($show_ttd && $ttdUrl): ?>
+                            <img src="<?= htmlspecialchars($ttdUrl) ?>" class="sig-ttd" alt="Tanda Tangan">
+                        <?php endif; ?>
                     <?php endif; ?>
                 </div>
                 <div class="sig-line"><strong><?= htmlspecialchars($signerName) ?></strong></div>
