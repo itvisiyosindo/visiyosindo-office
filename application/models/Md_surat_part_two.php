@@ -585,7 +585,7 @@ class Md_surat_part_two extends CI_Model
 	/**
 	 * Susun tanda tangan backup dan atasan menjadi baris berisi 3 kolom.
 	 * Atasan selalu di kanan baris pertama, backup mengisi kolom lainnya.
-	 * Backup yang juga HR atau GM dilewati, karena sudah tanda tangan di kolom Diverifikasi/Disetujui.
+	 * Backup atau atasan yang juga HR atau GM dilewati, karena sudah tanda tangan di kolom Diverifikasi/Disetujui.
 	 */
 	public static function susunTtdPendukung(array $backup, $atasan, $atasanSetuju)
 	{
@@ -595,7 +595,7 @@ class Md_surat_part_two extends CI_Model
 				$sel[] = ['label' => 'Penerima Backup Pekerjaan,', 'id' => (int)$b->id_pengguna, 'nama' => $b->nama, 'jabatan' => $b->jabatan ?? '-', 'setuju' => !empty($b->disetujui)];
 			}
 		}
-		if (!empty($atasan)) {
+		if (!empty($atasan) && self::kolomTtdUtama($atasan->pengguna_id) === '') {
 			$kanan = ['label' => 'Mengetahui (Atasan),', 'id' => (int)$atasan->pengguna_id, 'nama' => $atasan->nama, 'jabatan' => $atasan->jabatan ?? '-', 'setuju' => (bool)$atasanSetuju];
 			array_splice($sel, min(2, count($sel)), 0, [$kanan]);
 			if (count($sel) < 3) {
@@ -1350,6 +1350,7 @@ class Md_surat_part_two extends CI_Model
 	}
 
 	//Cuti Tahunan
+	// HR/GM yang menjadi atasan dianggap mengetahui begitu menyetujui surat di tahapnya sendiri
 	function getCutiById($id)
 	{
 		foreach (['id_backup', 'id_atasan', 'ttd_backup', 'ttd_atasan'] as $kolom) {
@@ -1380,7 +1381,14 @@ class Md_surat_part_two extends CI_Model
 			->from('surat_cuti_tahunan f')
 			->join('pengguna p', 'f.id_pengaju=p.pengguna_id')
 			->where('f.id', $id);
-		return $this->db->get()->result();
+		$rows = $this->db->get()->result();
+		foreach ($rows as $row) {
+			$kolom = self::kolomTtdUtama($row->id_atasan ?? 0);
+			if ($kolom !== '' && empty($row->ttd_atasan) && (string)$row->$kolom === '1') {
+				$row->ttd_atasan = 1;
+			}
+		}
+		return $rows;
 	}
 
 

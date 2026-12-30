@@ -73,5 +73,8 @@ assert(Md_surat_part_two::kolomTtdUtama(771) === '' && Md_surat_part_two::kolomT
 assert($susun([$backup(33)], null) === []);
 assert($susun([$backup(744), $backup(1)], $atasan) === [[1, null, 9]]);
 assert($susun([$backup(1), $backup(33), $backup(2)], $atasan) === [[1, 2, 9]]);
+$gm = (object)['pengguna_id' => '33', 'nama' => 'GM', 'jabatan' => 'GM'];
+assert($susun([], $gm) === []);
+assert($susun([$backup(1), $backup(744)], $gm) === [[1, null, null]]);
 
 echo "OK\n";
