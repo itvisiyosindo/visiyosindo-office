@@ -23,6 +23,7 @@ $funnelBadges = [
 $pendingTransfers = array_filter($transfers, function ($t) { return $t['status'] === 'Pending'; });
 $prevPlans   = $carryover['previous_plans'] ?? [];
 $reschedActs = $carryover['rescheduled'] ?? [];
+$holdOpps    = $carryover['hold_opportunities'] ?? [];
 ?>
 
 <!-- FILTER BAR -->
@@ -184,6 +185,14 @@ $reschedActs = $carryover['rescheduled'] ?? [];
                                 </span>
                             </td>
                             <td style="min-width: 180px;">
+                                <?php if (!empty($pl['is_reopen_hold'])): ?>
+                                    <div class="mb-1">
+                                        <span class="badge badge-warning"><i class="fas fa-unlock mr-1"></i>REOPEN FUNNEL HOLD &rarr; <?= htmlspecialchars($pl['reopen_target_status'] ?: 'WARM') ?></span>
+                                    </div>
+                                    <?php if (!empty($pl['reopen_reason'])): ?>
+                                        <div class="small text-danger mb-1"><strong>Alasan Reopen:</strong> <?= htmlspecialchars($pl['reopen_reason']) ?></div>
+                                    <?php endif; ?>
+                                <?php endif; ?>
                                 <div class="small"><strong>Tujuan:</strong> <?= htmlspecialchars($pl['objective']) ?></div>
                                 <?php if (!empty($pl['expected_output'])): ?>
                                     <div class="small text-muted mt-1"><strong>Expected:</strong> <?= htmlspecialchars($pl['expected_output']) ?></div>
@@ -233,7 +242,13 @@ $reschedActs = $carryover['rescheduled'] ?? [];
                                         <button type="button" class="btn btn-xs btn-outline-info btn-edit-approved mb-1" data-id="<?= (int)$pl['id'] ?>" data-code="<?= htmlspecialchars($pl['plan_code']) ?>" data-date="<?= htmlspecialchars($pl['planned_date']) ?>" data-prospect="<?= (int)$pl['prospect_id'] ?>" data-pic="<?= (int)$pl['pic_id'] ?>"><i class="fas fa-calendar-alt"></i> Ubah Tgl/PIC</button>
                                     <?php endif; ?>
 
-                                    <button type="button" class="btn btn-xs btn-outline-secondary btn-clone-plan mb-1" data-plan='<?= htmlspecialchars(json_encode($pl), ENT_QUOTES, 'UTF-8') ?>' title="Lanjutkan ke minggu berikutnya"><i class="fas fa-copy"></i> Follow-up Lagi</button>
+                                    <?php
+                                        $rowOppStatus = strtoupper((string)($pl['funnel_status'] ?? ''));
+                                        $canFollowupAgain = !(in_array($rowOppStatus, ['CLOSED-LOST', 'CLOSED-WON', 'HOLD'], true) && count($plItems) <= 1);
+                                    ?>
+                                    <?php if ($canFollowupAgain): ?>
+                                        <button type="button" class="btn btn-xs btn-outline-secondary btn-clone-plan mb-1" data-plan='<?= htmlspecialchars(json_encode($pl), ENT_QUOTES, 'UTF-8') ?>' title="Lanjutkan ke minggu berikutnya"><i class="fas fa-copy"></i> Follow-up Lagi</button>
+                                    <?php endif; ?>
                                     <button type="button" class="btn btn-xs btn-light border btn-plan-history mb-1" data-id="<?= (int)$pl['id'] ?>" data-code="<?= htmlspecialchars($pl['plan_code']) ?>"><i class="fas fa-history"></i> Log</button>
                                     <?php if (!$hasDailyAct && ((int)$pl['marketing_id'] === (int)sessPenggunaId() || $is_manager)): ?>
                                         <button type="button" class="btn btn-xs btn-outline-danger btn-delete-plan" data-id="<?= (int)$pl['id'] ?>" data-code="<?= htmlspecialchars($pl['plan_code']) ?>"><i class="fas fa-trash"></i> Hapus</button>
@@ -320,8 +335,10 @@ $reschedActs = $carryover['rescheduled'] ?? [];
                     <input type="hidden" name="id" id="planId">
                     <input type="hidden" name="source_plan_id" id="planSourcePlanId">
                     <input type="hidden" name="source_activity_id" id="planSourceActId">
+                    <input type="hidden" name="is_reopen_hold" id="planIsReopenHold" value="0">
+                    <input type="hidden" name="reopen_opportunity_id" id="planReopenOppId" value="">
 
-                    <!-- Mode Carry-over / Tarik dari Minggu Sebelumnya atau Reschedule -->
+                    <!-- Mode Carry-over / Tarik dari Minggu Sebelumnya, Reschedule, atau Reopen Funnel HOLD -->
                     <div class="alert alert-light border py-2 mb-3" id="planCarryoverBox">
                         <div class="row align-items-center">
                             <div class="col-md-4">
@@ -330,11 +347,26 @@ $reschedActs = $carryover['rescheduled'] ?? [];
                                     <option value="new">Buat Aktivitas Baru</option>
                                     <option value="reschedule">Ambil dari Daftar Reschedule (<?= count($reschedActs) ?>)</option>
                                     <option value="prev_plan">Lanjutkan dari Weekly Plan Sebelumnya (<?= count($prevPlans) ?>)</option>
+                                    <option value="reopen_hold">Reopen Funnel HOLD (<?= count($holdOpps) ?>)</option>
                                 </select>
                             </div>
                             <div class="col-md-8 d-none" id="planSourcePickerWrap">
                                 <label class="small font-weight-bold mb-1" id="planSourcePickerLabel">Pilih Aktivitas Referensi</label>
                                 <select id="planSourcePicker" class="form-control form-control-sm"></select>
+                            </div>
+                        </div>
+                        <div class="row mt-2 pt-2 border-top d-none" id="planReopenHoldWrap">
+                            <div class="col-md-3 mb-2 mb-md-0">
+                                <label class="small font-weight-bold text-warning mb-1"><i class="fas fa-unlock mr-1"></i> Target Status Reopen</label>
+                                <select name="reopen_target_status" id="planReopenTarget" class="form-control form-control-sm">
+                                    <option value="WARM">WARM (Active Pipeline)</option>
+                                    <option value="HOT">HOT (Active Pipeline)</option>
+                                    <option value="COOL">COOL</option>
+                                </select>
+                            </div>
+                            <div class="col-md-9">
+                                <label class="small font-weight-bold text-danger mb-1">Alasan Reopen Funnel HOLD <span class="text-danger">*</span> <small class="text-muted font-weight-normal">(wajib diisi untuk approval GM)</small></label>
+                                <input type="text" name="reopen_reason" id="planReopenReason" class="form-control form-control-sm border-warning" placeholder="Contoh: Anggaran RS sudah disetujui kembali / PIC meminta penawaran ulang">
                             </div>
                         </div>
                     </div>
@@ -538,6 +570,7 @@ document.addEventListener('DOMContentLoaded', function() {
     }, $products), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
     const prevPlans   = <?= json_encode($prevPlans, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
     const reschedActs = <?= json_encode($reschedActs, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+    const holdOpps    = <?= json_encode($holdOpps, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
 
     let currentProspectOpps = [];
 
@@ -587,6 +620,12 @@ document.addEventListener('DOMContentLoaded', function() {
         if (match) {
             if (!match.is_mine) {
                 Swal.fire('Perhatian Produk Bentrok', `Produk "${match.nama_produk}" di customer ini sedang digarap oleh ${match.owner_nama} (${match.funnel_status}). Silakan pilih produk lain atau minta GM melakukan Transfer Funnel.`, 'warning');
+                $(this).val('').trigger('change.select2');
+                $tr.find('.plan-item-nama').val('');
+                return;
+            }
+            if (String(match.funnel_status || '').toUpperCase() === 'HOLD' && $('#planIsReopenHold').val() !== '1') {
+                Swal.fire('Funnel Berstatus HOLD', `Produk "${match.nama_produk}" pada customer ini sedang berstatus HOLD. Pilih Sumber Perencanaan "Reopen Funnel HOLD" (isi alasan & ajukan approval GM) untuk membukanya kembali.`, 'info');
                 $(this).val('').trigger('change.select2');
                 $tr.find('.plan-item-nama').val('');
                 return;
@@ -642,7 +681,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 }).join('');
                 $('#planExistingOppsHint').removeClass('d-none').html('<strong>Opportunity eksisting customer ini:</strong> ' + pills);
                 if (autoPopulateIfEmpty && $('#planItemsBody tr').length === 0 && !$('#chkSearchingNeed').is(':checked')) {
-                    const myOpps = currentProspectOpps.filter(o => o.is_mine);
+                    const myOpps = currentProspectOpps.filter(o => o.is_mine && ['COOL', 'WARM', 'HOT'].includes(String(o.funnel_status || '').toUpperCase()));
                     if (myOpps.length) {
                         myOpps.forEach(o => addPlanItemRow({
                             opportunity_id: o.id,
@@ -726,7 +765,11 @@ document.addEventListener('DOMContentLoaded', function() {
 
     function openNewPlanModal(defaultSourceMode) {
         $('#formPlan')[0].reset();
-        $('#planId, #planSourcePlanId, #planSourceActId').val('');
+        $('#planId, #planSourcePlanId, #planSourceActId, #planReopenOppId, #planReopenReason').val('');
+        $('#planIsReopenHold').val('0');
+        $('#planReopenTarget').val('WARM');
+        $('#planReopenHoldWrap').addClass('d-none');
+        $('#planReopenReason').prop('required', false);
         $('#planCustCode, #planCustProv').text('-');
         $('#planPic').html('<option value="">-- Pilih Customer dulu --</option>');
         $('#planItemsBody').empty();
@@ -751,6 +794,14 @@ document.addEventListener('DOMContentLoaded', function() {
         if ($sp.hasClass('select2-hidden-accessible')) {
             $sp.select2('destroy');
         }
+        const isReopenMode = (mode === 'reopen_hold');
+        $('#planIsReopenHold').val(isReopenMode ? '1' : '0');
+        $('#planReopenHoldWrap').toggleClass('d-none', !isReopenMode);
+        $('#planReopenReason').prop('required', isReopenMode);
+        if (!isReopenMode) {
+            $('#planReopenOppId').val('');
+            $('#planReopenReason').val('');
+        }
         if (mode === 'new') {
             $sp.empty();
             $('#planSourcePickerWrap').addClass('d-none');
@@ -765,6 +816,14 @@ document.addEventListener('DOMContentLoaded', function() {
             reschedActs.forEach(r => {
                 const mktTag = r.marketing_nama ? ` [${r.marketing_nama}]` : '';
                 h += `<option value="${r.id}">${escHtml(r.reschedule_date || r.actual_date)} | ${escHtml(r.prospect_nama)} (${escHtml(r.nama_provinsi || '-')})${escHtml(mktTag)} — ${escHtml(r.produk_topik || '-')}</option>`;
+            });
+        } else if (mode === 'reopen_hold') {
+            $('#planSourcePickerLabel').text('Pilih / Cari Funnel HOLD yang Akan Di-Reopen');
+            ph = '-- Ketik nama RS / prospek / produk HOLD --';
+            holdOpps.forEach(o => {
+                const mktTag = o.owner_nama ? ` [${o.owner_nama}]` : '';
+                const valTag = Number(o.opportunity_value || 0) > 0 ? (' • Rp ' + Math.round(Number(o.opportunity_value)).toLocaleString('id-ID')) : '';
+                h += `<option value="${o.id}">${escHtml(o.opportunity_code)} | ${escHtml(o.prospect_nama)} (${escHtml(o.nama_provinsi || '-')})${escHtml(mktTag)} — ${escHtml(o.nama_produk || o.title)} [HOLD${valTag}]</option>`;
             });
         } else {
             $('#planSourcePickerLabel').text('Pilih / Cari dari Weekly Plan Minggu Sebelumnya');
@@ -785,6 +844,13 @@ document.addEventListener('DOMContentLoaded', function() {
             $('#modalPlanTitle').html('<i class="fas fa-edit mr-1"></i> Edit Weekly Plan ' + escHtml(pl.plan_code || ''));
             if (pl.marketing_id) {
                 setPlanMarketingValue(pl.marketing_id, pl.marketing_nama);
+            }
+            if (parseInt(pl.is_reopen_hold || 0) === 1) {
+                $('#planIsReopenHold').val('1');
+                $('#planReopenOppId').val(pl.opportunity_id || '');
+                $('#planReopenTarget').val(pl.reopen_target_status || 'WARM');
+                $('#planReopenReason').val(pl.reopen_reason || '').prop('required', true);
+                $('#planReopenHoldWrap').removeClass('d-none');
             }
         } else {
             $('#planId').val('');
@@ -830,6 +896,29 @@ document.addEventListener('DOMContentLoaded', function() {
                 opportunity_value: it.opportunity_value
             }));
             loadProspectContext(r.prospect_id, r.actual_pic_id, false);
+        } else if (mode === 'reopen_hold') {
+            const o = holdOpps.find(x => parseInt(x.id) === id);
+            if (!o) return;
+            $('#planIsReopenHold').val('1');
+            $('#planReopenOppId').val(o.id);
+            $('#modalPlanTitle').html('<i class="fas fa-unlock mr-1"></i> Pengajuan Reopen Funnel HOLD — ' + escHtml(o.opportunity_code || ''));
+            if (o.marketing_owner_id && $('#planMarketing').length) {
+                setPlanMarketingValue(o.marketing_owner_id, o.owner_nama);
+            }
+            setPlanProspect(o.prospect_id, o.prospect_nama, o.nama_provinsi, o.prospect_code);
+            $('#planDate').val('<?= date('Y-m-d', strtotime('+1 day')) ?>');
+            $('#planObjective').val('Reopen Funnel HOLD: ' + (o.nama_produk || o.title || ''));
+            $('#planItemsBody').empty();
+            $('#chkSearchingNeed').prop('checked', false).trigger('change');
+            addPlanItemRow({
+                opportunity_id: o.id,
+                id_barang: o.id_barang,
+                nama_produk: o.nama_produk || o.title,
+                current_funnel_status: 'HOLD',
+                opportunity_value: o.opportunity_value || 0
+            });
+            loadProspectContext(o.prospect_id, o.pic_id, false);
+            $('#planReopenReason').focus();
         } else {
             const p = prevPlans.find(x => parseInt(x.id) === id);
             if (p) populateFromPlanObj(p, false);

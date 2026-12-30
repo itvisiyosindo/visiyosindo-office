@@ -11,7 +11,7 @@ class Md_marketing_system extends CI_Model
     private static $schemaChecked       = false;
     private static $configCache         = null;
     private static $marketingUsersCache = null;
-    private const  SCHEMA_VERSION       = '20261228_crm_v2';
+    private const  SCHEMA_VERSION       = '20261230_crm_v3';
 
     public const ACTIVITY_TYPES = [
         'FU BY PHONE',
@@ -451,10 +451,13 @@ class Md_marketing_system extends CI_Model
         $this->_ensureLegacyColumn($db, 'mkt_opportunities', 'last_output', 'VARCHAR(255) NULL DEFAULT NULL');
         $this->_ensureLegacyColumn($db, 'mkt_opportunities', 'last_gdrive_link', 'VARCHAR(500) NULL DEFAULT NULL');
 
-        // Weekly Plan carry-over / reschedule linkage
+        // Weekly Plan carry-over / reschedule / reopen HOLD linkage
         $this->_ensureLegacyColumn($db, 'mkt_weekly_plans', 'source_plan_id', 'INT(11) NULL DEFAULT NULL');
         $this->_ensureLegacyColumn($db, 'mkt_weekly_plans', 'source_activity_id', 'INT(11) NULL DEFAULT NULL');
         $this->_ensureLegacyColumn($db, 'mkt_weekly_plans', 'is_searching_need', 'TINYINT(1) NOT NULL DEFAULT 0');
+        $this->_ensureLegacyColumn($db, 'mkt_weekly_plans', 'is_reopen_hold', 'TINYINT(1) NOT NULL DEFAULT 0');
+        $this->_ensureLegacyColumn($db, 'mkt_weekly_plans', 'reopen_reason', 'TEXT NULL');
+        $this->_ensureLegacyColumn($db, 'mkt_weekly_plans', 'reopen_target_status', 'VARCHAR(20) NULL DEFAULT NULL');
 
         // Daily Activity reschedule, output, competitor, modality & GDrive link
         $this->_ensureLegacyColumn($db, 'mkt_daily_activities', 'lead_status', 'VARCHAR(20) NULL DEFAULT NULL');
@@ -1295,7 +1298,7 @@ class Md_marketing_system extends CI_Model
                     (SELECT COUNT(*) FROM mkt_weekly_plans WHERE deleted = 0 AND status = 'Submitted') AS pending_plans,
                     (SELECT COUNT(*) FROM mkt_daily_activities WHERE deleted = 0 AND verification_status = 'Submitted') AS pending_verif,
                     (SELECT COUNT(*) FROM mkt_transfer_requests WHERE status = 'Pending') AS pending_transfer,
-                    (SELECT COUNT(*) FROM mkt_opportunities WHERE deleted = 0 AND reopen_status = 'PENDING') AS pending_reopen
+                    (SELECT COUNT(*) FROM mkt_weekly_plans WHERE deleted = 0 AND status = 'Submitted' AND is_reopen_hold = 1) AS pending_reopen
             ")->row();
             if ($cntRow) {
                 $pendingPlans    = (int)$cntRow->pending_plans;
@@ -1329,7 +1332,7 @@ class Md_marketing_system extends CI_Model
         }
 
         $totalBadge = $isMgr
-            ? ($pendingPlans + $pendingVerif + $pendingTransfer + $pendingReopen)
+            ? ($pendingPlans + $pendingVerif + $pendingTransfer)
             : count($myGmNotes);
 
         return [
@@ -1614,7 +1617,7 @@ class Md_marketing_system extends CI_Model
         $this->_sendWaSafe([(int)$a->activity_owner_id], $msg, base_url('marketing_plan/daily?verification_status=' . urlencode($decision)));
     }
 
-    /** 4B. Reopen LOST Opportunity Notification */
+    /** 4B. Reopen Funnel HOLD Notification (via Weekly Plan) */
     public function notifyReopenRequested(int $oppId, string $reason, string $requesterName): void
     {
         if (!$this->isWaNotifEnabled()) return;
@@ -1624,13 +1627,13 @@ class Md_marketing_system extends CI_Model
             ->where('o.id', $oppId)->get()->row();
         if (!$o) return;
 
-        $msg = "*🔓 PENGAJUAN REOPEN OPPORTUNITY LOST*\n"
+        $msg = "*🔓 PENGAJUAN REOPEN FUNNEL HOLD*\n"
             . "• *Opportunity*: {$o->opportunity_code} — " . ($o->nama_produk ?: $o->title) . "\n"
             . "• *Customer*: " . ($o->prospect_nama ?: '-') . "\n"
             . "• *Pemohon*: {$requesterName}\n"
-            . "• *Alasan Buka Kembali*: {$reason}\n\n"
-            . "Mohon review & persetujuan GM di menu Opportunity & Pipeline.";
-        $this->_sendWaSafe($this->_resolveGmUserIds(), $msg, base_url('marketing_pipeline?funnel_status=CLOSED-LOST'));
+            . "• *Alasan Reopen HOLD*: {$reason}\n\n"
+            . "Mohon review & persetujuan GM di menu Weekly Plan.";
+        $this->_sendWaSafe($this->_resolveGmUserIds(), $msg, base_url('marketing_plan?status=Submitted'));
     }
 
     public function notifyReopenDecision(int $oppId, string $decision, string $notes, string $gmName): void

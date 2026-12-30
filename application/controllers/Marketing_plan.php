@@ -187,7 +187,11 @@ class Marketing_plan extends CI_Controller
         if ($res['status'] === 'success') {
             addLog('Weekly Plan Marketing', $res['message']);
             if ($submitNow && !empty($res['plan_id'])) {
-                $this->mkt_sys->notifyWeeklyPlanSubmitted((int)$res['plan_id']);
+                if (!empty($res['is_reopen_hold']) && !empty($res['opportunity_id'])) {
+                    $this->mkt_sys->notifyReopenRequested((int)$res['opportunity_id'], trim((string)($post['reopen_reason'] ?? '')), sessNama() ?: 'Marketing');
+                } else {
+                    $this->mkt_sys->notifyWeeklyPlanSubmitted((int)$res['plan_id']);
+                }
             }
             if (!empty($res['transfer_id'])) {
                 $this->mkt_sys->notifyTransferRequested((int)$res['transfer_id']);
@@ -218,8 +222,18 @@ class Marketing_plan extends CI_Controller
             'submitted_at' => date('Y-m-d H:i:s'),
             'updated_by'   => (int)sessPenggunaId(),
         ]);
+        if (!empty($plan->is_reopen_hold) && !empty($plan->opportunity_id)) {
+            $this->db->where('id', (int)$plan->opportunity_id)->update('mkt_opportunities', [
+                'reopen_status'        => 'PENDING',
+                'reopen_reason'        => $plan->reopen_reason,
+                'reopen_target_status' => $plan->reopen_target_status ?: 'WARM',
+                'updated_by'           => (int)sessPenggunaId(),
+            ]);
+            $this->mkt_sys->notifyReopenRequested((int)$plan->opportunity_id, (string)($plan->reopen_reason ?: ''), sessNama() ?: 'Marketing');
+        } else {
+            $this->mkt_sys->notifyWeeklyPlanSubmitted($planId);
+        }
         $this->mkt_sys->logHistory('plan', $planId, 'plan_submitted', 'status', $plan->status, 'Submitted', ['plan_code' => $plan->plan_code], null, (int)sessPenggunaId(), $plan->opportunity_id ? (int)$plan->opportunity_id : null, (int)$plan->prospect_id);
-        $this->mkt_sys->notifyWeeklyPlanSubmitted($planId);
         $this->_json(['status' => 'success', 'message' => "Weekly Plan {$plan->plan_code} berhasil dikirim untuk approval GM."]);
     }
 

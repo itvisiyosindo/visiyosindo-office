@@ -16,7 +16,9 @@ $badgeMap = [
     'COOL' => 'badge-info', 'WARM' => 'badge-warning', 'HOT' => 'badge-danger',
     'CLOSED-WON' => 'badge-success', 'CLOSED-LOST' => 'badge-secondary'
 ];
-$isClosedWon = ($opp['funnel_status'] === 'CLOSED-WON' && $opp['closing_validation_status'] === 'VALIDATED');
+$isClosedWon  = ($opp['funnel_status'] === 'CLOSED-WON' && $opp['closing_validation_status'] === 'VALIDATED');
+$isClosedLost = ($opp['funnel_status'] === 'CLOSED-LOST');
+$isLocked     = ($isClosedWon || $isClosedLost);
 ?>
 
 <?php if (!empty($opp['is_overdue'])): ?>
@@ -53,10 +55,12 @@ $isClosedWon = ($opp['funnel_status'] === 'CLOSED-WON' && $opp['closing_validati
                 <div class="small text-muted">Gross Opportunity Value</div>
                 <h3 class="font-weight-bold text-dark mb-0">Rp <?= rupiah($opp['opportunity_value']) ?: '0' ?></h3>
                 <div class="small text-primary font-weight-bold mb-2">Weighted Value: Rp <?= rupiah($opp['weighted_value']) ?: '0' ?></div>
-                <?php if ($is_owner_or_mgr && !$isClosedWon): ?>
+                <?php if ($is_owner_or_mgr && !$isLocked): ?>
                     <button type="button" class="btn btn-sm btn-warning" data-toggle="modal" data-target="#modalFunnel"><i class="fas fa-exchange-alt mr-1"></i> Update Funnel</button>
                     <button type="button" class="btn btn-sm btn-info" data-toggle="modal" data-target="#modalShiftClosing"><i class="fas fa-calendar-alt mr-1"></i> Geser Closing</button>
                     <button type="button" class="btn btn-sm btn-success" data-toggle="modal" data-target="#modalSubmitClosing"><i class="fas fa-trophy mr-1"></i> Ajukan Closing</button>
+                <?php elseif ($isClosedLost): ?>
+                    <span class="badge badge-secondary px-2 py-1"><i class="fas fa-lock mr-1"></i> CLOSED-LOST (Final — buat aktivitas baru jika ada kebutuhan lagi)</span>
                 <?php endif; ?>
             </div>
         </div>

@@ -647,9 +647,9 @@ $statusPillClass = function ($st) {
                             <span>Transfer Request Pending</span>
                             <span class="badge badge-primary"><?= (int)$notif['pending_transfer'] ?></span>
                         </a>
-                        <a href="<?= base_url('marketing_pipeline?funnel_status=CLOSED-LOST') ?>" class="dropdown-item px-2 py-1 small d-flex justify-content-between rounded">
-                            <span>Pengajuan Reopen LOST</span>
-                            <span class="badge badge-danger"><?= (int)$notif['pending_reopen'] ?></span>
+                        <a href="<?= base_url('marketing_plan?status=Submitted') ?>" class="dropdown-item px-2 py-1 small d-flex justify-content-between rounded">
+                            <span>Pengajuan Reopen Funnel HOLD</span>
+                            <span class="badge badge-warning"><?= (int)$notif['pending_reopen'] ?></span>
                         </a>
                     <?php else: ?>
                         <?php if (empty($notif['gm_notes'])): ?>

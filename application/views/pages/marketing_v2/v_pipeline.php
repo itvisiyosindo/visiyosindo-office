@@ -20,7 +20,6 @@ $pipeBadges = [
 ];
 $pm = $pipeline_metrics;
 $stagnanCount = count(array_filter($opportunities, function ($o) { return !empty($o['is_stagnan']); }));
-$pendingReopenCount = count(array_filter($opportunities, function ($o) { return ($o['reopen_status'] ?? '') === 'PENDING'; }));
 ?>
 
 <!-- SUMMARY CARDS: ACTIVE PIPELINE (WARM+HOT), WON, LOST & HOLD -->
@@ -61,9 +60,6 @@ $pendingReopenCount = count(array_filter($opportunities, function ($o) { return 
             <div class="mkt-stat-sub">
                 <strong><?= (int)$pm['by_status']['CLOSED-LOST']['count'] ?></strong> Lost &bull;
                 HOLD: <strong><?= (int)($pm['by_status']['HOLD']['count'] ?? 0) ?></strong> (non-aktif)
-                <?php if ($pendingReopenCount > 0): ?>
-                    &bull; <span class="text-warning font-weight-bold"><?= $pendingReopenCount ?> Reopen Pending</span>
-                <?php endif; ?>
             </div>
         </div>
     </div>
@@ -271,7 +267,7 @@ $pendingReopenCount = count(array_filter($opportunities, function ($o) { return 
                         </td>
                         <td class="text-nowrap">
                             <a href="<?= base_url('marketing_pipeline/detail/' . (int)$o['id']) ?>" class="btn btn-xs btn-primary mb-1 d-block"><i class="fas fa-eye"></i> Detail</a>
-                            <?php if (!($isWon && $o['closing_validation_status'] === 'VALIDATED') && ((int)$o['marketing_owner_id'] === (int)sessPenggunaId() || $is_manager)): ?>
+                            <?php if (!($isWon && $o['closing_validation_status'] === 'VALIDATED') && !$isLost && ((int)$o['marketing_owner_id'] === (int)sessPenggunaId() || $is_manager)): ?>
                                 <button type="button" class="btn btn-xs btn-outline-success btn-edit-opp-val mb-1 d-block"
                                     data-id="<?= (int)$o['id'] ?>"
                                     data-code="<?= htmlspecialchars($o['opportunity_code']) ?>"
@@ -280,16 +276,6 @@ $pendingReopenCount = count(array_filter($opportunities, function ($o) { return 
                                     data-qty="<?= (float)$o['qty'] ?>"
                                     data-prob="<?= (float)$o['closing_probability'] ?>"
                                     data-exp="<?= htmlspecialchars($o['expected_closing_month'] ?: date('Y-m')) ?>"><i class="fas fa-edit"></i> Edit Nilai</button>
-                            <?php endif; ?>
-                            <?php if ($isLost): ?>
-                                <?php if (($o['reopen_status'] ?? '') === 'PENDING' && $can_approve): ?>
-                                    <button type="button" class="btn btn-xs btn-success btn-decide-reopen mb-1 d-block" data-id="<?= (int)$o['id'] ?>" data-code="<?= htmlspecialchars($o['opportunity_code']) ?>" data-reason="<?= htmlspecialchars($o['reopen_reason'] ?? '') ?>" data-decision="APPROVED"><i class="fas fa-unlock"></i> Approve Reopen</button>
-                                    <button type="button" class="btn btn-xs btn-outline-danger btn-decide-reopen d-block" data-id="<?= (int)$o['id'] ?>" data-code="<?= htmlspecialchars($o['opportunity_code']) ?>" data-reason="<?= htmlspecialchars($o['reopen_reason'] ?? '') ?>" data-decision="REJECTED"><i class="fas fa-times"></i> Tolak Reopen</button>
-                                <?php elseif (($o['reopen_status'] ?? '') === 'PENDING'): ?>
-                                    <span class="badge badge-warning">Reopen Pending GM</span>
-                                <?php else: ?>
-                                    <button type="button" class="btn btn-xs btn-outline-info btn-req-reopen d-block" data-id="<?= (int)$o['id'] ?>" data-code="<?= htmlspecialchars($o['opportunity_code']) ?>"><i class="fas fa-redo"></i> Reopen</button>
-                                <?php endif; ?>
                             <?php endif; ?>
                         </td>
                     </tr>
@@ -354,63 +340,6 @@ document.addEventListener('DOMContentLoaded', function() {
         }).then(r => {
             if (!r.isConfirmed && !r.value) return;
             $.post('<?= base_url('marketing_pipeline/update_value') ?>', Object.assign({ opportunity_id: id }, r.value), function(res) {
-                Swal.fire(res.status === 'success' ? 'Berhasil' : 'Gagal', res.message, res.status === 'success' ? 'success' : 'error').then(() => {
-                    if (res.status === 'success') location.reload();
-                });
-            }, 'json');
-        });
-    });
-
-    $(document).on('click', '.btn-req-reopen', function() {
-        const id = $(this).data('id'), code = $(this).data('code');
-        Swal.fire({
-            title: `Buka Kembali (Reopen) ${code}?`,
-            html: `<div class="text-left small text-muted mb-2">Histori LOST sebelumnya tetap tersimpan permanen.</div>
-                <label class="small font-weight-bold d-block text-left">Target Status:</label>
-                <select id="swalReopenTarget" class="form-control form-control-sm mb-2">
-                    <option value="WARM">WARM (Active Pipeline)</option>
-                    <option value="HOT">HOT (Active Pipeline)</option>
-                    <option value="COOL">COOL</option>
-                </select>
-                <label class="small font-weight-bold d-block text-left">Alasan Pembukaan Kembali <span class="text-danger">*</span>:</label>
-                <textarea id="swalReopenReason" class="form-control form-control-sm" rows="2" placeholder="Contoh: Budget RS disetujui kembali di kuartal berikutnya"></textarea>`,
-            showCancelButton: true,
-            confirmButtonText: 'Kirim / Reopen',
-            preConfirm: () => {
-                const reason = ($('#swalReopenReason').val() || '').trim();
-                if (!reason) { Swal.showValidationMessage('Alasan pembukaan kembali wajib diisi!'); return false; }
-                return { reason: reason, target_status: $('#swalReopenTarget').val() };
-            }
-        }).then(r => {
-            if (!r.isConfirmed && !r.value) return;
-            $.post('<?= base_url('marketing_pipeline/request_reopen') ?>', {
-                opportunity_id: id,
-                reason: r.value.reason,
-                target_status: r.value.target_status
-            }, function(res) {
-                Swal.fire(res.status === 'success' ? 'Berhasil' : 'Gagal', res.message, res.status === 'success' ? 'success' : 'error').then(() => {
-                    if (res.status === 'success') location.reload();
-                });
-            }, 'json');
-        });
-    });
-
-    $(document).on('click', '.btn-decide-reopen', function() {
-        const id = $(this).data('id'), code = $(this).data('code'), decision = $(this).data('decision'), reason = $(this).data('reason');
-        Swal.fire({
-            title: `${decision} Reopen ${code}?`,
-            text: reason ? ('Alasan pemohon: ' + reason) : '',
-            input: 'text',
-            inputPlaceholder: 'Catatan GM (opsional)',
-            showCancelButton: true,
-            confirmButtonText: decision
-        }).then(r => {
-            if (!r.isConfirmed && r.dismiss) return;
-            $.post('<?= base_url('marketing_pipeline/decide_reopen') ?>', {
-                opportunity_id: id,
-                decision: decision,
-                notes: r.value || ''
-            }, function(res) {
                 Swal.fire(res.status === 'success' ? 'Berhasil' : 'Gagal', res.message, res.status === 'success' ? 'success' : 'error').then(() => {
                     if (res.status === 'success') location.reload();
                 });

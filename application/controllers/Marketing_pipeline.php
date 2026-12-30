@@ -68,7 +68,7 @@ class Marketing_pipeline extends CI_Controller
         $page_data['switch']              = 'marketing';
         $page_data['page_name']           = 'marketing_v2/v_pipeline';
         $page_data['page_title']          = 'Data Pipeline & Opportunity';
-        $page_data['page_desc']           = 'Dynamic Pipeline (WARM & HOT Aktif), Lost Management, Won Sales Report, Reopen GM & Forecast Stok Seluruh Gudang';
+        $page_data['page_desc']           = 'Dynamic Pipeline (WARM & HOT Aktif), Lost Management, Won Sales Report & Forecast Stok Seluruh Gudang';
         $page_data['opportunities']       = $opportunities;
         $page_data['pipeline_metrics']    = $metrics;
         $page_data['snapshot_month']      = $snapshotMonth;
@@ -141,42 +141,19 @@ class Marketing_pipeline extends CI_Controller
     public function request_reopen()
     {
         grantAccessFor('all');
-        $uid          = (int)sessPenggunaId();
-        $oppId        = (int)$this->input->post('opportunity_id');
-        $reason       = trim((string)$this->input->post('reason', true));
-        $targetStatus = trim((string)$this->input->post('target_status', true)) ?: 'WARM';
-        if (!$this->_canEditOpp($oppId, $uid)) {
-            $this->_json(['status' => 'error', 'message' => 'Anda tidak berwenang mengajukan Reopen untuk Opportunity ini.']);
-            return;
-        }
-        $isGm = $this->mkt_sys->canApproveWeeklyPlan($uid);
-        $res  = $this->mkt_ops->requestReopenLost($oppId, $reason, $targetStatus, $uid, $isGm);
-        if ($res['status'] === 'success') {
-            addLog('Reopen Opportunity LOST', $res['message']);
-            if (!$isGm) {
-                $this->mkt_sys->notifyReopenRequested($oppId, $reason, sessNama() ?: 'Marketing');
-            }
-        }
-        $this->_json($res);
+        $this->_json([
+            'status'  => 'error',
+            'message' => 'Reopen pada menu Pipeline dinonaktifkan. Status CLOSED-LOST tidak dapat di-reopen (buat aktivitas baru di Weekly Plan jika ada kebutuhan baru). Untuk Funnel berstatus HOLD, ajukan Reopen melalui Weekly Plan → Sumber Perencanaan "Reopen Funnel HOLD".',
+        ]);
     }
 
     public function decide_reopen()
     {
         grantAccessFor('all');
-        $uid = (int)sessPenggunaId();
-        if (!$this->mkt_sys->canApproveWeeklyPlan($uid)) {
-            $this->_json(['status' => 'error', 'message' => 'Hanya GM / Eksekutif / Admin yang berwenang memutuskan Reopen Opportunity LOST.']);
-            return;
-        }
-        $oppId    = (int)$this->input->post('opportunity_id');
-        $decision = trim((string)$this->input->post('decision', true));
-        $notes    = trim((string)$this->input->post('notes', true));
-        $res      = $this->mkt_ops->decideReopenLost($oppId, $decision, $notes, $uid);
-        if ($res['status'] === 'success') {
-            addLog('Keputusan Reopen Opportunity LOST', $res['message']);
-            $this->mkt_sys->notifyReopenDecision($oppId, strtoupper($decision), $notes, sessNama() ?: 'General Manager');
-        }
-        $this->_json($res);
+        $this->_json([
+            'status'  => 'error',
+            'message' => 'Approval Reopen Funnel HOLD dilakukan langsung oleh GM pada menu Weekly Plan.',
+        ]);
     }
 
     public function detail($opportunityId)

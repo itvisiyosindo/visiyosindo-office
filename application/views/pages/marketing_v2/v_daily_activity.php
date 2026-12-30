@@ -681,7 +681,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 $('#actExistingModInfo').text(`${d.modalities.length} modality tercatat di Master Customer`);
             }
             if (autoPopulateItems && $('#actItemsContainer .act-item-card').length === 0) {
-                const mine = currentProspectOpps.filter(o => o.is_mine);
+                const mine = currentProspectOpps.filter(o => o.is_mine && ['COOL', 'WARM', 'HOT'].includes(String(o.funnel_status || '').toUpperCase()));
                 if (mine.length) {
                     mine.forEach(o => addActItemCard({
                         opportunity_id: o.id,
