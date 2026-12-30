@@ -265,16 +265,13 @@ $statusPillClass = function ($st) {
 .crm-banner-nav a:hover { background: rgba(255, 255, 255, 0.2); color: #fff; }
 .crm-banner-nav a.active { background: #fff; color: #0f2d5c; border-color: #fff; }
 
-/* 7 KPI Cards Row */
+/* 8 KPI Cards Grid (4 x 2 on desktop, 2 x 4 on mobile) */
 .crm-kpi-grid {
     display: grid;
-    grid-template-columns: repeat(7, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 10px;
     margin-bottom: 14px;
     max-width: 100%;
-}
-@media (max-width: 1520px) {
-    .crm-kpi-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 @media (max-width: 768px) {
     .crm-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -300,6 +297,7 @@ $statusPillClass = function ($st) {
 .crm-kpi-card.bg-soft-amber  { background: linear-gradient(180deg, #fffbeb 0%, #ffffff 100%); border-color: #fde68a; }
 .crm-kpi-card.bg-soft-cool   { background: linear-gradient(180deg, #eff6ff 0%, #ffffff 100%); border-color: #bae6fd; }
 .crm-kpi-card.bg-soft-purple { background: linear-gradient(180deg, #faf5ff 0%, #ffffff 100%); border-color: #e9d5ff; }
+.crm-kpi-card.bg-soft-lost   { background: linear-gradient(180deg, #fff1f2 0%, #ffffff 100%); border-color: #fecdd3; cursor: pointer; }
 .crm-kpi-ic {
     width: 34px;
     height: 34px;
@@ -701,7 +699,7 @@ $statusPillClass = function ($st) {
     </div>
     <?php endif; ?>
 
-    <!-- 7 KPI SUMMARY CARDS -->
+    <!-- 8 KPI SUMMARY CARDS -->
     <div class="crm-kpi-grid">
         <div class="crm-kpi-card bg-soft-blue">
             <span class="crm-kpi-ic" style="background: #dbeafe; color: #1d4ed8;"><i class="fas fa-users"></i></span>
@@ -764,6 +762,14 @@ $statusPillClass = function ($st) {
                 <div class="crm-kpi-lbl" style="color: #6d28d9;">Closing (<?= ucfirst($f['period_mode']) ?>)</div>
                 <div class="crm-kpi-val" style="color: #6d28d9;"><?= (int)$kpi['closing']['count'] ?></div>
                 <div class="small font-weight-bold text-dark mt-1" style="font-size: 10.5px;"><?= $fmtRp($kpi['closing']['value']) ?></div>
+            </div>
+        </div>
+        <div class="crm-kpi-card bg-soft-lost" id="crmKpiLostCard" title="Klik untuk melihat daftar Lost Opportunity">
+            <span class="crm-kpi-ic" style="background: #ffe4e6; color: #be123c;"><i class="fas fa-times-circle"></i></span>
+            <div>
+                <div class="crm-kpi-lbl" style="color: #be123c;">Lost Opportunity</div>
+                <div class="crm-kpi-val" style="color: #be123c;"><?= (int)($kpi['lost']['count'] ?? 0) ?></div>
+                <div class="small font-weight-bold text-dark mt-1" style="font-size: 10.5px;"><?= $fmtRp($kpi['lost']['value'] ?? 0) ?></div>
             </div>
         </div>
     </div>
@@ -900,6 +906,9 @@ $statusPillClass = function ($st) {
                 </button>
                 <button type="button" class="crm-tab-btn" data-tab="closing">
                     <i class="fas fa-check-circle text-success"></i> Closing (<?= (int)$counts['closing'] ?>)
+                </button>
+                <button type="button" class="crm-tab-btn" data-tab="lost">
+                    <i class="fas fa-times-circle text-danger"></i> Lost (<?= (int)($counts['lost'] ?? 0) ?>)
                 </button>
             </div>
 
@@ -1153,6 +1162,10 @@ document.addEventListener('DOMContentLoaded', function() {
                     : `<span class="crm-stock-no" title="Kebutuhan ${o.qty} > Stok ${sr.available_stock || 0}">Tidak Ready</span>`)
                 : '';
             const stagBadge = o.is_stagnan ? ` <span class="badge badge-danger" style="font-size:10px;">Stagnan ${o.days_since_contact} hr</span>` : '';
+            const lostReasonHtml = (st === 'CLOSED-LOST' && o.lost_reason_code)
+                ? `<div class="small text-danger mt-1" style="font-size:10.5px;line-height:1.2;">${esc(o.lost_reason_code)}</div>`
+                : '';
+            const dispVal = (st === 'CLOSED-LOST' && Number(o.lost_value || 0) > 0) ? Number(o.lost_value) : Number(o.opportunity_value || 0);
             const lastActDate = o.last_activity_date || o.last_actual_contact_date || '';
             const lastActTxt  = o.last_activity_summary || o.last_output || '-';
             html += `<tr class="crm-pipe-row" data-prospect-id="${parseInt(o.prospect_id)}" data-opp-id="${parseInt(o.id)}">
@@ -1173,13 +1186,13 @@ document.addEventListener('DOMContentLoaded', function() {
                 </td>
                 <td>${esc(o.owner_nama || '-')}</td>
                 <td class="text-center">
-                    <span class="crm-pill ${pillCls(st)}">${esc(st)}</span>${stagBadge}
+                    <span class="crm-pill ${pillCls(st)}">${esc(st)}</span>${stagBadge}${lostReasonHtml}
                 </td>
                 <td class="text-center font-weight-bold">${Math.round(Number(o.closing_probability || 0))}%</td>
                 <td class="text-right font-weight-bold text-nowrap" onclick="event.stopPropagation()">
-                    ${fmtRp(o.opportunity_value)}
+                    ${fmtRp(dispVal)}
                     ${(!(st === 'CLOSED-WON' && o.closing_validation_status === 'VALIDATED') && (isManager || parseInt(o.marketing_owner_id) === currUserId))
-                        ? ` <button type="button" class="btn btn-xs btn-link p-0 ml-1 text-success btn-dash-edit-val" title="Edit Nilai Opportunity" data-id="${parseInt(o.id)}" data-code="${esc(o.opportunity_code || '')}" data-produk="${esc(o.nama_produk || o.title || '')}" data-val="${Number(o.opportunity_value || 0)}" data-qty="${Number(o.qty || 1)}" data-prob="${Number(o.closing_probability || 0)}" data-exp="${esc(o.expected_closing_month || '')}"><i class="fas fa-pen" style="font-size:10px;"></i></button>`
+                        ? ` <button type="button" class="btn btn-xs btn-link p-0 ml-1 text-success btn-dash-edit-val" title="Edit Nilai Opportunity" data-id="${parseInt(o.id)}" data-code="${esc(o.opportunity_code || '')}" data-produk="${esc(o.nama_produk || o.title || '')}" data-val="${dispVal}" data-qty="${Number(o.qty || 1)}" data-prob="${Number(o.closing_probability || 0)}" data-exp="${esc(o.expected_closing_month || '')}"><i class="fas fa-pen" style="font-size:10px;"></i></button>`
                         : ''}
                 </td>
                 <td class="text-nowrap">${fmtTgl(o.expected_closing_date)}</td>
@@ -1214,6 +1227,13 @@ document.addEventListener('DOMContentLoaded', function() {
         $('#crmPipelineTabs .crm-tab-btn').removeClass('active');
         $(this).addClass('active');
         renderPipelineTable($(this).data('tab'));
+    });
+    $('#crmKpiLostCard').on('click', function() {
+        const $btn = $('#crmPipelineTabs .crm-tab-btn[data-tab="lost"]');
+        if ($btn.length) {
+            $btn.trigger('click');
+            document.getElementById('crmPipelineTabs').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
     });
     renderPipelineTable('pipeline_aktif');
 

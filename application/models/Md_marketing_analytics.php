@@ -965,6 +965,7 @@ class Md_marketing_analytics extends CI_Model
             'stagnan'        => [],
             'next_action'    => [],
             'closing'        => [],
+            'lost'           => [],
         ];
         $activeProspectSet = [];
         $closingPeriodCount = 0;
@@ -1009,6 +1010,9 @@ class Md_marketing_analytics extends CI_Model
                     $closingPeriodCount++;
                     $closingPeriodValue += (float)($o['closing_validated_value'] > 0 ? $o['closing_validated_value'] : $o['opportunity_value']);
                 }
+            }
+            if ($st === 'CLOSED-LOST') {
+                $buckets['lost'][] = $o;
             }
         }
 
@@ -1181,6 +1185,10 @@ class Md_marketing_analytics extends CI_Model
                     'count' => $closingPeriodCount,
                     'value' => round($closingPeriodValue, 2),
                 ],
+                'lost' => [
+                    'count' => count($buckets['lost']),
+                    'value' => round((float)($pm['lost_value'] ?? 0), 2),
+                ],
             ],
             'sales_funnel' => [
                 'hot'                    => ['count' => $hotCnt,  'pct' => $funnelTotal > 0 ? round(($hotCnt / $funnelTotal) * 100) : 0,  'value' => round((float)($pm['by_status']['HOT']['gross'] ?? 0), 2)],
@@ -1189,6 +1197,7 @@ class Md_marketing_analytics extends CI_Model
                 'total_pipeline_value'   => $pm['gross_pipeline'],
                 'weighted_pipeline'      => $pm['weighted_pipeline'],
                 'expected_closing_month' => round($expectedClosingMonth, 2),
+                'lost_count'             => count($buckets['lost']),
                 'lost_value'             => $pm['lost_value'],
             ],
             'funnel_movement'   => $movement,
@@ -1202,6 +1211,7 @@ class Md_marketing_analytics extends CI_Model
                 'stagnan'        => count($buckets['stagnan']),
                 'next_action'    => count($buckets['next_action']),
                 'closing'        => count($buckets['closing']),
+                'lost'           => count($buckets['lost']),
             ],
             'customer_list'     => $custList,
             'selected_customer' => $selectedCustomerDetail,
