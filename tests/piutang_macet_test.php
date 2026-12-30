@@ -120,4 +120,29 @@ $remarkMsgNoJanji = Md_piutang_macet::buildRemarkMarketingNotifMessage(
 assertEq(strpos($remarkMsgNoJanji, 'Tgl Janji Bayar') === false, true, 'remark notif omits empty tgl janji');
 assertEq(strpos($remarkMsgNoJanji, 'Belum Jatuh Tempo') !== false, true, 'remark notif not yet due');
 
+// 8. computeSummaryPercentages
+$sumCalc = Md_piutang_macet::computeSummaryPercentages([
+    'total_piutang_count'   => 10,
+    'total_piutang_nominal' => 100000000.0,
+    'total_macet_count'     => 4,
+    'total_macet_nominal'   => 35000000.0,
+    'kritis_90_count'       => 1,
+    'kritis_90_nominal'     => 12500000.0,
+]);
+assertEq($sumCalc['macet_pct'], 40.0, 'macet invoice percentage');
+assertEq($sumCalc['kritis_90_pct'], 10.0, 'kritis >90d invoice percentage');
+assertEq($sumCalc['macet_nominal_pct'], 35.0, 'macet nominal percentage');
+assertEq($sumCalc['kritis_90_nominal_pct'], 12.5, 'kritis >90d nominal percentage');
+
+$sumZero = Md_piutang_macet::computeSummaryPercentages([
+    'total_piutang_count'   => 0,
+    'total_piutang_nominal' => 0.0,
+    'total_macet_count'     => 0,
+    'total_macet_nominal'   => 0.0,
+    'kritis_90_count'       => 0,
+    'kritis_90_nominal'     => 0.0,
+]);
+assertEq($sumZero['macet_pct'], 0.0, 'zero active safe macet pct');
+assertEq($sumZero['kritis_90_pct'], 0.0, 'zero active safe kritis pct');
+
 echo "ALL TESTS PASSED\n";

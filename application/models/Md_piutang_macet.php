@@ -619,11 +619,13 @@ class Md_piutang_macet extends CI_Model
                 $summary['lunas_count']++;
             } else {
                 $summary['total_piutang_count']++;
+                $summary['total_piutang_nominal'] = round($summary['total_piutang_nominal'] + $sisaIdr, 2);
                 if ($overdueDays > 0) {
                     $summary['total_macet_count']++;
                     $summary['total_macet_nominal'] = round($summary['total_macet_nominal'] + $sisaIdr, 2);
                     if ($overdueDays > 90) {
                         $summary['kritis_90_count']++;
+                        $summary['kritis_90_nominal'] = round($summary['kritis_90_nominal'] + $sisaIdr, 2);
                     }
                 }
             }
@@ -728,7 +730,7 @@ class Md_piutang_macet extends CI_Model
             return $b->overdue_days <=> $a->overdue_days;
         });
 
-        return ['rows' => $out, 'summary' => $summary];
+        return ['rows' => $out, 'summary' => self::computeSummaryPercentages($summary)];
     }
 
     public function getPiutangById($idPiutang)
@@ -956,15 +958,37 @@ class Md_piutang_macet extends CI_Model
         return (int) $this->db->insert_id();
     }
 
+    public static function computeSummaryPercentages(array $summary)
+    {
+        $aktifCount   = (int) ($summary['total_piutang_count'] ?? 0);
+        $aktifNominal = (float) ($summary['total_piutang_nominal'] ?? 0);
+        $macetCount   = (int) ($summary['total_macet_count'] ?? 0);
+        $macetNominal = (float) ($summary['total_macet_nominal'] ?? 0);
+        $kritisCount  = (int) ($summary['kritis_90_count'] ?? 0);
+        $kritisNom    = (float) ($summary['kritis_90_nominal'] ?? 0);
+
+        $summary['macet_pct']             = $aktifCount > 0 ? round(($macetCount / $aktifCount) * 100, 1) : 0.0;
+        $summary['kritis_90_pct']         = $aktifCount > 0 ? round(($kritisCount / $aktifCount) * 100, 1) : 0.0;
+        $summary['macet_nominal_pct']     = $aktifNominal > 0 ? round(($macetNominal / $aktifNominal) * 100, 1) : 0.0;
+        $summary['kritis_90_nominal_pct'] = $aktifNominal > 0 ? round(($kritisNom / $aktifNominal) * 100, 1) : 0.0;
+        return $summary;
+    }
+
     private function _emptySummary()
     {
         return [
-            'total_macet_count'   => 0,
-            'total_macet_nominal' => 0.0,
-            'kritis_90_count'     => 0,
-            'pending_acc_count'   => 0,
-            'total_piutang_count' => 0,
-            'lunas_count'         => 0,
+            'total_macet_count'     => 0,
+            'total_macet_nominal'   => 0.0,
+            'kritis_90_count'       => 0,
+            'kritis_90_nominal'     => 0.0,
+            'pending_acc_count'     => 0,
+            'total_piutang_count'   => 0,
+            'total_piutang_nominal' => 0.0,
+            'lunas_count'           => 0,
+            'macet_pct'             => 0.0,
+            'kritis_90_pct'         => 0.0,
+            'macet_nominal_pct'     => 0.0,
+            'kritis_90_nominal_pct' => 0.0,
         ];
     }
 }

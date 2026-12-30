@@ -24,13 +24,21 @@
         <div class="pm-kpi-grid">
             <div class="pm-kpi">
                 <span class="pm-kpi-label">Lewat Jatuh Tempo (Macet)</span>
-                <span class="pm-kpi-val text-danger" id="kpiMacetCount">-</span>
+                <span class="pm-kpi-val text-danger">
+                    <span id="kpiMacetCount">-</span>
+                    <span class="badge badge-danger align-middle ml-1" id="kpiMacetPct" style="font-size:12px;">0%</span>
+                </span>
                 <span class="pm-kpi-sub" id="kpiMacetNominal">Rp 0</span>
+                <span class="pm-kpi-sub" id="kpiMacetPctSub">0% dari 0 piutang aktif</span>
             </div>
             <div class="pm-kpi">
                 <span class="pm-kpi-label">Kritis (&gt; 90 Hari)</span>
-                <span class="pm-kpi-val text-warning" id="kpiKritisCount">-</span>
-                <span class="pm-kpi-sub">Prioritas penagihan / legal</span>
+                <span class="pm-kpi-val text-warning">
+                    <span id="kpiKritisCount">-</span>
+                    <span class="badge badge-warning align-middle ml-1" id="kpiKritisPct" style="font-size:12px;">0%</span>
+                </span>
+                <span class="pm-kpi-sub" id="kpiKritisNominal">Rp 0</span>
+                <span class="pm-kpi-sub" id="kpiKritisPctSub">0% dari 0 piutang aktif</span>
             </div>
             <div class="pm-kpi">
                 <span class="pm-kpi-label">Bukti Menunggu ACC</span>
@@ -572,11 +580,24 @@ document.addEventListener('DOMContentLoaded', function() {
             }
             var d = res.data || {};
             var s = d.summary || {};
+            var aktifCount = parseInt(s.total_piutang_count || 0, 10);
+            var macetPct = parseFloat(s.macet_pct || 0);
+            var kritisPct = parseFloat(s.kritis_90_pct || 0);
+            var macetNomPct = parseFloat(s.macet_nominal_pct || 0);
+            var kritisNomPct = parseFloat(s.kritis_90_nominal_pct || 0);
+
             $('#kpiMacetCount').text((s.total_macet_count || 0) + ' Invoice');
-            $('#kpiMacetNominal').text(fmtRp(s.total_macet_nominal || 0));
+            $('#kpiMacetPct').text(macetPct + '%');
+            $('#kpiMacetNominal').text(fmtRp(s.total_macet_nominal || 0) + ' (' + macetNomPct + '% nominal)');
+            $('#kpiMacetPctSub').text(macetPct + '% dari ' + aktifCount + ' piutang aktif');
+
             $('#kpiKritisCount').text((s.kritis_90_count || 0) + ' Invoice');
+            $('#kpiKritisPct').text(kritisPct + '%');
+            $('#kpiKritisNominal').text(fmtRp(s.kritis_90_nominal || 0) + ' (' + kritisNomPct + '% nominal)');
+            $('#kpiKritisPctSub').text(kritisPct + '% dari ' + aktifCount + ' piutang aktif');
+
             $('#kpiPendingAcc').text((s.pending_acc_count || 0) + ' Bukti');
-            $('#badgeTabAktif').text(s.total_piutang_count || 0);
+            $('#badgeTabAktif').text(aktifCount);
             $('#badgeTabLunas').text(s.lunas_count || 0);
 
             var rows = d.rows || [];
