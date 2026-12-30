@@ -43,7 +43,7 @@
                 <div class="acc-table-wrap border rounded">
                     <table class="acc-table">
                         <thead>
-                            <tr><th>Tanggal</th><th>No. Bukti</th><th>Customer</th><th>Masuk Ke Rekening</th><th class="text-right">Diterima (IDR)</th><th class="text-right">Potongan PPh</th><th>Jurnal</th><th class="text-center">Status</th><th class="text-center">Aksi</th></tr>
+                            <tr><th>Tanggal</th><th>No. Bukti</th><th>Customer</th><th>Masuk Ke Rekening</th><th class="text-right">Diterima (IDR)</th><th class="text-right">Potongan PPh/PPN</th><th>Jurnal</th><th class="text-center">Status</th><th class="text-center">Aksi</th></tr>
                         </thead>
                         <tbody id="tbodyArList"><tr><td colspan="9" class="text-center py-4 text-muted">Memuat...</td></tr></tbody>
                     </table>
@@ -103,10 +103,10 @@
                         </div>
                         <div class="col-md-2 mb-3"><label class="acc-form-label">Kurs (IDR)</label><input type="number" step="0.01" class="form-control text-right" name="kurs" id="ar_kurs" value="1"></div>
                         <div class="col-md-2 mb-3">
-                            <label class="acc-form-label">Potongan PPh</label>
-                            <select class="form-control" name="jenis_pph" id="ar_jenis_pph"><option value="">-- Tanpa PPh --</option><option value="PPH22">PPh 22</option><option value="PPH23">PPh 23</option></select>
+                            <label class="acc-form-label">Potongan PPh/PPN</label>
+                            <select class="form-control" name="jenis_pph" id="ar_jenis_pph"><option value="">-- Tanpa PPh/PPN --</option><option value="PPH22">PPh 22</option><option value="PPH23">PPh 23</option></select>
                         </div>
-                        <div class="col-md-2 mb-3"><label class="acc-form-label">Nominal PPh (IDR)</label><input type="number" step="0.01" min="0" class="form-control text-right ar-ded bg-light" name="total_potongan_pph_idr" id="ar_pph" value="0" readonly></div>
+                        <div class="col-md-2 mb-3"><label class="acc-form-label">Nominal PPh/PPN (IDR)</label><input type="number" step="0.01" min="0" class="form-control text-right ar-ded bg-light" name="total_potongan_pph_idr" id="ar_pph" value="0" readonly></div>
                         <div class="col-md-2 mb-3"><label class="acc-form-label">Biaya Bank (IDR)</label><input type="number" step="0.01" min="0" class="form-control text-right ar-ded" name="biaya_bank_idr" id="ar_bankfee" value="0"></div>
                         <div class="col-md-2 mb-3"><label class="acc-form-label">Potongan Penjualan (IDR)</label><input type="number" step="0.01" min="0" class="form-control text-right ar-ded" name="potongan_penjualan_idr" id="ar_potongan" value="0"></div>
                         <div class="col-md-12 mb-3"><label class="acc-form-label">Keterangan</label><input type="text" class="form-control" name="keterangan" placeholder="Catatan"></div>
