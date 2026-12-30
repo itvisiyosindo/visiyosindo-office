@@ -310,7 +310,7 @@ function get_info_hari_libur($date)
 		}
 	}
 
-	// Daftar Hari Libur Nasional & Cuti Bersama Indonesia (2024 - 2026)
+	// Daftar Hari Libur Nasional & Cuti Bersama Indonesia (2024 - 2027)
 	static $holidays = [
 		// 2024
 		'2024-01-01' => 'Tahun Baru 2024 Masehi',
@@ -396,6 +396,34 @@ function get_info_hari_libur($date)
 		'2026-08-25' => 'Maulid Nabi Muhammad SAW',
 		'2026-12-24' => 'Cuti Bersama Natal',
 		'2026-12-25' => 'Hari Raya Natal',
+
+		// 2027
+		'2027-01-01' => 'Tahun Baru 2027 Masehi',
+		'2027-01-05' => 'Isra Mikraj Nabi Muhammad SAW 1448 H',
+		'2027-02-05' => 'Cuti Bersama Imlek',
+		'2027-02-06' => 'Tahun Baru Imlek 2578 Kongzili',
+		'2027-03-08' => 'Hari Suci Nyepi 1949',
+		'2027-03-09' => 'Cuti Bersama Idul Fitri 1448 H',
+		'2027-03-10' => 'Hari Raya Idul Fitri 1448 H',
+		'2027-03-11' => 'Hari Raya Idul Fitri 1448 H',
+		'2027-03-12' => 'Cuti Bersama Idul Fitri 1448 H',
+		'2027-03-15' => 'Cuti Bersama Idul Fitri 1448 H',
+		'2027-03-25' => 'Cuti Bersama Wafat Yesus Kristus',
+		'2027-03-26' => 'Wafat Yesus Kristus',
+		'2027-03-28' => 'Hari Paskah',
+		'2027-05-01' => 'Hari Buruh Internasional',
+		'2027-05-06' => 'Kenaikan Yesus Kristus',
+		'2027-05-17' => 'Hari Raya Idul Adha 1448 H',
+		'2027-05-18' => 'Cuti Bersama Idul Adha 1448 H',
+		'2027-05-19' => 'Cuti Bersama Waisak',
+		'2027-05-20' => 'Hari Raya Waisak 2571 BE',
+		'2027-06-01' => 'Hari Lahir Pancasila',
+		'2027-06-06' => 'Tahun Baru Islam 1449 H',
+		'2027-08-15' => 'Maulid Nabi Muhammad SAW',
+		'2027-08-17' => 'Hari Kemerdekaan RI',
+		'2027-12-24' => 'Cuti Bersama Natal',
+		'2027-12-25' => 'Hari Raya Natal',
+		'2027-12-26' => 'Isra Mikraj Nabi Muhammad SAW 1449 H',
 	];
 
 	// Cek apakah tanggal merah / libur nasional

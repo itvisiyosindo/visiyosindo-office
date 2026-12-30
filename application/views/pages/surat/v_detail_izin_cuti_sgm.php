@@ -59,7 +59,11 @@
 
 		<div class="text-right">
 			<?php
-			if ($data_sijk[0]->ttd_1 == 0) {
+			if ($data_sijk[0]->status == 5) {
+				echo '<span class="btn btn-secondary">Dibatalkan</span>';
+			} else if (in_array((string)$data_sijk[0]->status, ['6', '7'], true)) {
+				echo '<span class="btn btn-danger">Ditolak</span>';
+			} else if ($data_sijk[0]->ttd_1 == 0) {
 				echo '<span class="btn btn-warning">Baru Diajukan</span>';
 			} else if ($data_sijk[0]->ttd_1 == 1) {
 				echo '<span class="btn btn-success">Disetujui GA</span>';
@@ -75,12 +79,7 @@
 			</h2>
 		</div>
 		<?php
-		$ttd = "ttd_1";
-		if ((in_array((string)sessPenggunaId(), ['58', (string)GA_USER_ID]))) {
-			$ttd = 'ttd_1';
-		} else if ((sessPenggunaId() == '69' || sessPenggunaId() == '744')) {
-			$ttd = 'ttd_2';
-		}
+		$ttd = Md_surat_part_two::levelCutiUntukUser($data_sijk[0]->status, sessPenggunaId(), true);
 		?>
 		<input type="hidden" id="level_ttd" value="<?= $ttd ?>">
 		<?php $id = $data_sijk[0]->id_Sijk ?>
@@ -214,11 +213,11 @@
 		<?= form_close(); ?>
 		<br><br>
 		<div width="100%">
-			<?php if (sessPenggunaId() == '1' || in_array((string)sessPenggunaId(), ['58', (string)GA_USER_ID]) || sessPenggunaId() == '69' || sessPenggunaId() == '744' || sessPenggunaId() == '33') { ?>
+			<?php if ($ttd !== '') { ?>
 				<button type="button" class="btn btn-success float-right btn-approval" style="margin-left:12px; margin-top:12px;" id-Sijk="<?= encrypt($data_sijk[0]->id_Sijk) ?>"> <i class="fas fa-check"></i> Setujui </button>
 				<button type="button" class="btn btn-secondary float-right btn-denial" style="margin-left:12px; margin-top:12px;" id-Sijk="<?= encrypt($data_sijk[0]->id_Sijk) ?>"> <i class="fas fa-times"></i> Tolak </button>
 			<?php } ?>
-			<?php if ((sessPenggunaId() == $data_sijk[0]->idPengaju || sessPenggunaId() == $data_sijk[0]->id_pengaju || isAdmin()) && $data_sijk[0]->status != '3' && $data_sijk[0]->status != '5'): ?>
+			<?php if ((sessPenggunaId() == $data_sijk[0]->idPengaju || sessPenggunaId() == $data_sijk[0]->id_pengaju || isAdmin()) && !in_array((string)$data_sijk[0]->status, ['3', '4', '5', '6', '7'], true)): ?>
 				<button type="button" class="btn btn-danger float-right btn-batal-cuti-sgm-detail" style="margin-left:12px; margin-top:12px;" data-id="<?= $data_sijk[0]->id_Sijk ?>" data-kode="<?= $data_sijk[0]->kode ?>">
 					<i class="fas fa-ban"></i> Batalkan Pengajuan
 				</button>
