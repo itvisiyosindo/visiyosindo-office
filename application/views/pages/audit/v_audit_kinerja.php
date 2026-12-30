@@ -516,6 +516,11 @@
 					</div>
 				</div>
 				<div class="d-flex align-items-center" style="gap: 8px;">
+					<?php if ($can_edit): $jmlTemuan = $temuan_belum_validasi[strtolower(trim($selected_pegawai['posisi']))] ?? 0; ?>
+					<button type="button" class="btn btn-sm btn-warning font-weight-bold" data-pegawai-id="<?= htmlspecialchars($selected_pegawai['pengguna_id']) ?>" data-nama="<?= htmlspecialchars($selected_pegawai['nama']) ?>" onclick="kirimNotifTemuan(this)" title="Kirim notifikasi ke akun Office karyawan untuk temuan yang belum divalidasi">
+						<i class="fas fa-bell mr-1"></i> Kirim Notif Temuan<?php if ($jmlTemuan > 0): ?> <span class="badge badge-danger ml-1"><?= $jmlTemuan ?></span><?php endif; ?>
+					</button>
+					<?php endif; ?>
 					<a href="<?= base_url('audit/kinerja?tahun=' . $selected_year) ?>" class="btn btn-sm btn-light font-weight-bold">
 						<i class="fas fa-users mr-1"></i> Pilih Pegawai Lain
 					</a>
@@ -667,6 +672,11 @@
 									</div>
 								</div>
 							</a>
+							<?php $jmlTemuan = $temuan_belum_validasi[strtolower(trim($peg['posisi']))] ?? 0; if ($jmlTemuan > 0): ?>
+							<button type="button" class="btn btn-xs btn-warning font-weight-bold" style="position: absolute; top: 6px; right: 21px;" data-pegawai-id="<?= htmlspecialchars($peg['pengguna_id']) ?>" data-nama="<?= htmlspecialchars($peg['nama']) ?>" onclick="kirimNotifTemuan(this)" title="<?= $jmlTemuan ?> temuan belum divalidasi. Klik untuk kirim notifikasi ke akun Office karyawan">
+								<i class="fas fa-bell"></i> <?= $jmlTemuan ?>
+							</button>
+							<?php endif; ?>
 						</div>
 					<?php endforeach; ?>
 				</div>
@@ -1814,6 +1824,27 @@
 			}
 			alert('Terjadi kesalahan saat memproses sinkronisasi massal.');
 		});
+	}
+
+	function kirimNotifTemuan(btn) {
+		if (!confirm('Kirim notifikasi temuan yang belum divalidasi ke akun Office ' + btn.dataset.nama + '?')) return;
+
+		const fd = new FormData();
+		fd.append('pegawai_id', btn.dataset.pegawaiId);
+		fd.append('year', '<?= (int)$selected_year ?>');
+		btn.disabled = true;
+
+		fetch('<?= base_url('audit/kirim_notif_temuan') ?>', { method: 'POST', body: fd })
+			.then(res => res.json())
+			.then(res => {
+				if (typeof Swal !== 'undefined') {
+					Swal.fire({ icon: res.success ? 'success' : 'info', title: res.success ? 'Terkirim!' : 'Belum Terkirim', text: res.message });
+				} else {
+					alert(res.message);
+				}
+			})
+			.catch(() => alert('Terjadi kesalahan koneksi.'))
+			.finally(() => { btn.disabled = false; });
 	}
 
 	function saveKinerjaData(e) {
