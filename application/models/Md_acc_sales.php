@@ -265,6 +265,22 @@ class Md_acc_sales extends CI_Model
             'jenis_rekening' => "ENUM('PPN','NON_PPN') NOT NULL DEFAULT 'PPN' AFTER `kategori`",
         ]);
 
+        // 8. acc_invoice_cicilan (Jadwal Jatuh Tempo Bertahap / Cicilan per Invoice)
+        if (!$this->_tableExistsDirect('acc_invoice_cicilan')) {
+            $this->_runDdl("CREATE TABLE IF NOT EXISTS `acc_invoice_cicilan` (
+                `id` INT(11) UNSIGNED NOT NULL AUTO_INCREMENT,
+                `id_invoice` INT(11) NOT NULL,
+                `termin_ke` INT(11) NOT NULL DEFAULT 1,
+                `tgl_jatuh_tempo` DATE NOT NULL,
+                `nominal_orig` DECIMAL(18,2) NOT NULL DEFAULT 0.00,
+                `keterangan` VARCHAR(160) NULL DEFAULT NULL,
+                `created_at` DATETIME NULL DEFAULT NULL,
+                PRIMARY KEY (`id`),
+                KEY `idx_acc_inv_cicil` (`id_invoice`, `termin_ke`),
+                KEY `idx_acc_inv_cicil_jt` (`tgl_jatuh_tempo`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;");
+        }
+
         $db->db_debug        = $origDebug;
         self::$tablesChecked = true;
         return true;
@@ -377,6 +393,83 @@ class Md_acc_sales extends CI_Model
     public static function calculateFxSettlementDiff($amountOrig, $kursInvoice, $kursBayar)
     {
         return round((float) $amountOrig * ((float) $kursBayar - (float) $kursInvoice), 2);
+    }
+
+    /**
+     * Add N months to YYYY-MM-DD while clamping end-of-month (e.g., 2027-01-31 + 1 month -> 2027-02-28).
+     */
+    public static function addMonthsSafe($ymd, $months)
+    {
+        $ts = strtotime((string) $ymd);
+        if (!$ts) {
+            $ts = time();
+        }
+        $y = (int) date('Y', $ts);
+        $m = (int) date('n', $ts);
+        $d = (int) date('j', $ts);
+        $totalMonths = ($y * 12 + ($m - 1)) + (int) $months;
+        $ny = (int) floor($totalMonths / 12);
+        $nm = ($totalMonths % 12) + 1;
+        $maxDay = (int) date('t', strtotime(sprintf('%04d-%02d-01', $ny, $nm)));
+        $nd = min($d, $maxDay);
+        return sprintf('%04d-%02d-%02d', $ny, $nm, $nd);
+    }
+
+    /**
+     * Generate N monthly installment due dates whose sum equals $totalTagih exactly.
+     */
+    public static function buildInstallmentSchedule($totalTagih, $tenor, $tglMulai, $isIdr = true)
+    {
+        $n = max(1, min(60, (int) $tenor));
+        $prec = $isIdr ? 0 : 2;
+        $tot = round(max(0.0, (float) $totalTagih), $prec);
+        $base = $prec === 0 ? floor($tot / $n) : round($tot / $n, 2);
+        $rows = [];
+        $acc = 0.0;
+        for ($i = 1; $i <= $n; $i++) {
+            $amt = ($i === $n) ? round(max(0.0, $tot - $acc), $prec) : $base;
+            $acc = round($acc + $amt, $prec);
+            $rows[] = [
+                'termin_ke'       => $i,
+                'tgl_jatuh_tempo' => self::addMonthsSafe($tglMulai, $i - 1),
+                'nominal_orig'    => $amt,
+                'keterangan'      => 'Cicilan ' . $i . '/' . $n,
+            ];
+        }
+        return $rows;
+    }
+
+    /**
+     * FIFO allocate cumulative invoice payments across installment rows to derive per-termin status.
+     */
+    public static function allocatePaymentsToInstallments(array $installments, $totalTerbayarOrig, $asOfDate = '')
+    {
+        $today = ($asOfDate !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $asOfDate)) ? $asOfDate : date('Y-m-d');
+        $rem = max(0.0, round((float) $totalTerbayarOrig, 2));
+        $out = [];
+        foreach ($installments as $row) {
+            $r = is_object($row) ? (array) $row : (array) $row;
+            $nom = round(max(0.0, (float) ($r['nominal_orig'] ?? 0)), 2);
+            $paid = ($rem > 0.009) ? min($nom, $rem) : 0.0;
+            $paid = round($paid, 2);
+            $rem = round(max(0.0, $rem - $paid), 2);
+            $sisa = round(max(0.0, $nom - $paid), 2);
+            $jt = (string) ($r['tgl_jatuh_tempo'] ?? '');
+            if ($sisa <= 0.009 && $nom > 0) {
+                $st = 'LUNAS';
+            } elseif ($paid > 0.009) {
+                $st = ($jt !== '' && $jt < $today) ? 'JATUH TEMPO' : 'SEBAGIAN';
+            } elseif ($jt !== '' && $jt < $today) {
+                $st = 'JATUH TEMPO';
+            } else {
+                $st = 'BELUM JT';
+            }
+            $r['terbayar_orig'] = $paid;
+            $r['sisa_orig']     = $sisa;
+            $r['status_termin'] = $st;
+            $out[] = $r;
+        }
+        return $out;
     }
 
     /* =========================================================================
@@ -846,6 +939,8 @@ class Md_acc_sales extends CI_Model
     public function getInvoiceList($filters = [])
     {
         $safeLegacyTot = "CASE WHEN REPLACE(REPLACE(TRIM(COALESCE(i.total_keseluruhan, '')), '.', ''), ',', '') REGEXP '^[0-9]+$' THEN CAST(REPLACE(REPLACE(TRIM(i.total_keseluruhan), '.', ''), ',', '') AS DECIMAL(18,2)) ELSE 0 END";
+        $hasCicilTbl = $this->_tableExistsDirect('acc_invoice_cicilan');
+        $cicilCntSql = $hasCicilTbl ? '(SELECT COUNT(1) FROM acc_invoice_cicilan ic WHERE ic.id_invoice = i.id_invoice) AS cicilan_cnt,' : '0 AS cicilan_cnt,';
         $this->db->select("
             i.id_invoice, i.no_invoice, i.tgl_invoice, i.tgl_jatuh_tempo, i.no_po,
             i.id_customer, c.nama_customer, p.nama AS nama_marketing,
@@ -853,6 +948,7 @@ class Md_acc_sales extends CI_Model
             i.jenis_faktur, i.mode_pajak, i.id_faktur_induk, i.dp_potong_dec, i.default_print_template,
             i.status_posting, i.status_bayar, i.status_barang_keluar,
             i.from_pengeluaran_barang, i.id_jurnal, jh.no_jurnal,
+            {$cicilCntSql}
             (SELECT fi.id_invoice FROM invoice fi WHERE fi.id_faktur_induk = i.id_invoice AND fi.status = 1 AND fi.status_posting != 'VOID' ORDER BY fi.id_invoice DESC LIMIT 1) AS final_invoice_id,
             (SELECT fi.no_invoice FROM invoice fi WHERE fi.id_faktur_induk = i.id_invoice AND fi.status = 1 AND fi.status_posting != 'VOID' ORDER BY fi.id_invoice DESC LIMIT 1) AS final_no_invoice,
             CASE WHEN i.grand_total_dec > 0 THEN i.grand_total_dec
@@ -1090,6 +1186,21 @@ class Md_acc_sales extends CI_Model
                 ->result();
         }
 
+        // Jadwal Cicilan / Tanggal Jatuh Tempo Bertahap (otomatis teralokasi FIFO dari total_terbayar_dec)
+        $inv->installments = [];
+        if ($this->_tableExistsDirect('acc_invoice_cicilan')) {
+            $rawInst = $this->db->select('id, id_invoice, termin_ke, tgl_jatuh_tempo, nominal_orig, keterangan')
+                ->from('acc_invoice_cicilan')
+                ->where('id_invoice', (int) $idInvoice)
+                ->order_by('termin_ke', 'ASC')
+                ->order_by('tgl_jatuh_tempo', 'ASC')
+                ->get()
+                ->result_array();
+            if (!empty($rawInst)) {
+                $inv->installments = self::allocatePaymentsToInstallments($rawInst, (float) ($inv->total_terbayar_dec ?? 0));
+            }
+        }
+
         return $inv;
     }
 
@@ -1123,7 +1234,7 @@ class Md_acc_sales extends CI_Model
         return ['ok' => true];
     }
 
-    public function saveInvoice(array $h, array $items, $postNow, $userId, $accEngine)
+    public function saveInvoice(array $h, array $items, $postNow, $userId, $accEngine, $installments = null)
     {
         $idInvoice        = (int) ($h['id_invoice'] ?? 0);
         $old              = null;
@@ -1456,6 +1567,34 @@ class Md_acc_sales extends CI_Model
             $this->db->where('id_pengeluaran_barang', (int) $h['id_pengeluaran_barang'])->update('pengeluaran_barang', [
                 'id_invoice' => $idInvoice,
             ]);
+        }
+
+        // Simpan Jadwal Cicilan / JT Bertahap bila dikirim dari form atau konversi
+        if (is_array($installments) && $this->_tableExistsDirect('acc_invoice_cicilan')) {
+            $this->db->where('id_invoice', $idInvoice)->delete('acc_invoice_cicilan');
+            $cleanCicil = [];
+            $tNo = 1;
+            foreach ($installments as $ci) {
+                $jtStr = trim((string) ($ci['tgl_jatuh_tempo'] ?? ''));
+                $nom   = round((float) ($ci['nominal_orig'] ?? 0), $precision);
+                if ($jtStr === '' || $nom <= 0) {
+                    continue;
+                }
+                $jtValid = date('Y-m-d', strtotime($jtStr));
+                $cleanCicil[] = [
+                    'id_invoice'      => $idInvoice,
+                    'termin_ke'       => $tNo++,
+                    'tgl_jatuh_tempo' => $jtValid,
+                    'nominal_orig'    => $nom,
+                    'keterangan'      => trim((string) ($ci['keterangan'] ?? '')) ?: ('Cicilan ' . ($tNo - 1)),
+                    'created_at'      => date('Y-m-d H:i:s'),
+                ];
+            }
+            if (!empty($cleanCicil)) {
+                $this->db->insert_batch('acc_invoice_cicilan', $cleanCicil);
+                $lastJt = end($cleanCicil)['tgl_jatuh_tempo'];
+                $this->db->where('id_invoice', $idInvoice)->update('invoice', ['tgl_jatuh_tempo' => $lastJt]);
+            }
         }
 
         if ($postNow) {
@@ -1853,7 +1992,8 @@ class Md_acc_sales extends CI_Model
             ];
         }
 
-        return $this->saveInvoice($header, $items, false, $userId, $accEngine);
+        $srcInst = !empty($src->installments) && is_array($src->installments) ? $src->installments : null;
+        return $this->saveInvoice($header, $items, false, $userId, $accEngine, $srcInst);
     }
 
     /* =========================================================================

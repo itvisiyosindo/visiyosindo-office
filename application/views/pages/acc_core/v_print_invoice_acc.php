@@ -309,6 +309,40 @@
             </div>
         </div>
 
+        <?php if (!empty($inv->installments) && is_array($inv->installments)): ?>
+            <?php
+            $instList = $inv->installments;
+            $useTwoCol = count($instList) > 4;
+            $halfCnt = $useTwoCol ? (int) ceil(count($instList) / 2) : count($instList);
+            $chunks = $useTwoCol ? array_chunk($instList, $halfCnt) : [$instList];
+            ?>
+            <div style="margin-top:10px; border:1px solid #111827; padding:6px 8px; font-size:9.5px;">
+                <div style="font-weight:700; margin-bottom:4px;">Jadwal Jatuh Tempo Pembayaran Bertahap (<?= count($instList) ?>x Cicilan):</div>
+                <div style="display:flex; gap:12px; align-items:flex-start;">
+                    <?php foreach ($chunks as $chunk): ?>
+                        <table style="width:<?= $useTwoCol ? '50%' : '100%' ?>; border-collapse:collapse; font-size:9.5px;">
+                            <thead>
+                                <tr style="background:#f8fafc;">
+                                    <th style="border:1px solid #94a3b8; padding:2px 5px; text-align:center; width:38px;">Ke-</th>
+                                    <th style="border:1px solid #94a3b8; padding:2px 5px; text-align:left;">Tgl Jatuh Tempo</th>
+                                    <th style="border:1px solid #94a3b8; padding:2px 5px; text-align:right;">Nominal (<?= htmlspecialchars($currCode) ?>)</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <?php foreach ($chunk as $ic): ?>
+                                    <tr>
+                                        <td style="border:1px solid #cbd5e1; padding:2px 5px; text-align:center;"><?= (int) ($ic['termin_ke'] ?? 0) ?></td>
+                                        <td style="border:1px solid #cbd5e1; padding:2px 5px;"><?= htmlspecialchars($fmtTgl($ic['tgl_jatuh_tempo'] ?? '')) ?><?= !empty($ic['keterangan']) ? ' <span style="color:#475569;">(' . htmlspecialchars((string) $ic['keterangan']) . ')</span>' : '' ?></td>
+                                        <td style="border:1px solid #cbd5e1; padding:2px 5px; text-align:right; font-weight:700;"><?= $fmtAngka($ic['nominal_orig'] ?? 0) ?></td>
+                                    </tr>
+                                <?php endforeach; ?>
+                            </tbody>
+                        </table>
+                    <?php endforeach; ?>
+                </div>
+            </div>
+        <?php endif; ?>
+
         <?php if ($isWebinar): ?>
             <div style="margin-top:16px; padding:6px 8px; border:1px dashed #475569; font-size:9.5px; line-height:1.45; color:#111827;">
                 <div><strong>Invoice ini dipersamakan sebagai Faktur Pajak sesuai dengan PER -16/PJ./2021 Tanggal 01 Agustus 2021</strong></div>

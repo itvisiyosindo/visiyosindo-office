@@ -149,6 +149,7 @@
             <input type="hidden" name="id_po_masuk" id="inv_id_po_masuk" value="0">
             <input type="hidden" name="id_pengeluaran_barang" id="inv_id_pb" value="0">
             <input type="hidden" name="id_faktur_induk" id="inv_id_induk" value="0">
+            <input type="hidden" name="has_cicilan_input" id="inv_has_cicilan_input" value="1">
             <input type="hidden" name="post_now" id="inv_post_now" value="1">
 
             <div class="acc-card" style="overflow:visible;">
@@ -251,6 +252,7 @@
                     <div class="acc-tabs mt-2" id="invFormTabs">
                         <button type="button" class="acc-tab-btn active" data-tab="ftab-items"><i class="fas fa-list"></i> Rincian Barang</button>
                         <button type="button" class="acc-tab-btn" data-tab="ftab-info"><i class="fas fa-info-circle"></i> Info Pajak Coretax & Lainnya</button>
+                        <button type="button" class="acc-tab-btn" data-tab="ftab-cicilan"><i class="fas fa-calendar-alt"></i> Jadwal Cicilan (JT) <span class="badge badge-pill badge-info ml-1" id="badgeInvCicilCnt" style="display:none;">0</span></button>
                         <button type="button" class="acc-tab-btn" data-tab="ftab-history" id="tabBtnInvHistory"><i class="fas fa-history"></i> Info &amp; Riwayat Faktur <span class="badge badge-pill badge-primary ml-1" id="badgeInvHistCnt" style="display:none;">0</span></button>
                     </div>
 
@@ -384,6 +386,43 @@
                                         <div id="invReturnHistoryList"></div>
                                     </div>
                                 </div>
+                            </div>
+                        </div>
+
+                        <div class="acc-tab-pane" id="ftab-cicilan">
+                            <div class="p-2 mb-2 border rounded bg-light d-flex flex-wrap align-items-end" style="gap:10px;">
+                                <div>
+                                    <label class="acc-form-label mb-1">Jumlah Cicilan (Tenor)</label>
+                                    <input type="number" min="1" max="60" class="form-control form-control-sm" id="cicil_tenor" value="12" style="width:110px;">
+                                </div>
+                                <div>
+                                    <label class="acc-form-label mb-1">JT Pertama</label>
+                                    <input type="date" class="form-control form-control-sm" id="cicil_start_tgl" value="<?= date('Y-m-d', strtotime('+1 month')) ?>" style="width:155px;">
+                                </div>
+                                <button type="button" class="btn btn-sm btn-primary" id="btnGenCicilan"><i class="fas fa-magic mr-1"></i>Auto-Generate Jadwal</button>
+                                <button type="button" class="btn btn-sm btn-outline-primary" id="btnAddCicilRow"><i class="fas fa-plus mr-1"></i>Tambah Termin</button>
+                                <button type="button" class="btn btn-sm btn-outline-danger ml-auto" id="btnClearCicilan"><i class="fas fa-trash mr-1"></i>Hapus Jadwal</button>
+                            </div>
+                            <div class="acc-table-wrap border rounded">
+                                <table class="acc-table mb-0">
+                                    <thead>
+                                        <tr>
+                                            <th class="text-center" style="width:70px;">Termin</th>
+                                            <th style="width:170px;">Tgl Jatuh Tempo</th>
+                                            <th class="text-right" style="width:185px;">Nominal Cicilan</th>
+                                            <th>Keterangan</th>
+                                            <th class="text-center" style="width:130px;">Status Bayar</th>
+                                            <th style="width:45px;"></th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="tbodyInvCicilan">
+                                        <tr class="cicil-empty-row"><td colspan="6" class="text-center text-muted py-3">Belum ada jadwal cicilan (1x jatuh tempo normal). Isi tenor misal <strong>12</strong> lalu klik <strong>Auto-Generate Jadwal</strong> untuk JT bertahap.</td></tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                            <div class="d-flex justify-content-between align-items-center mt-2 small px-1">
+                                <span class="text-muted">Saat disimpan, JT bertahap ikut tercetak pada Invoice &amp; status lunas per termin otomatis mengikuti Penerimaan Piutang (FIFO).</span>
+                                <div>Total Jadwal: <strong class="acc-num" id="sumCicilTotal">0</strong> <span id="sumCicilDiffBadge" class="ml-1"></span></div>
                             </div>
                         </div>
                     </div>
@@ -710,6 +749,80 @@ document.addEventListener('DOMContentLoaded', function() {
             $('#invPemungutAlert').hide();
             $('#rowPiutangTagih').attr('style', 'display:none !important;');
         }
+        window.__currentInvTagih = tagih;
+        recalcCicilanSummary();
+    }
+
+    function addMonthsSafeJs(ymd, addM) {
+        var p = String(ymd || '<?= date('Y-m-d') ?>').split('-');
+        var y = parseInt(p[0], 10) || <?= (int) date('Y') ?>;
+        var m = (parseInt(p[1], 10) || 1) - 1;
+        var d = parseInt(p[2], 10) || 1;
+        var totM = y * 12 + m + parseInt(addM || 0, 10);
+        var ny = Math.floor(totM / 12);
+        var nm = ((totM % 12) + 12) % 12;
+        var maxD = new Date(ny, nm + 1, 0).getDate();
+        var nd = Math.min(d, maxD);
+        return ny + '-' + String(nm + 1).padStart(2, '0') + '-' + String(nd).padStart(2, '0');
+    }
+
+    function renderCicilanEmptyIfNeeded() {
+        if ($('#tbodyInvCicilan tr.cicil-row').length === 0) {
+            $('#tbodyInvCicilan').html('<tr class="cicil-empty-row"><td colspan="6" class="text-center text-muted py-3">Belum ada jadwal cicilan (1x jatuh tempo normal). Isi tenor misal <strong>12</strong> lalu klik <strong>Auto-Generate Jadwal</strong> untuk JT bertahap.</td></tr>');
+        }
+    }
+
+    function renumberCicilanRows() {
+        $('#tbodyInvCicilan tr.cicil-row').each(function(idx) {
+            $(this).find('.cicil-no').text('Ke-' + (idx + 1));
+        });
+    }
+
+    function recalcCicilanSummary() {
+        var cnt = 0, sum = 0;
+        $('#tbodyInvCicilan tr.cicil-row').each(function() {
+            cnt++;
+            sum += parseFloat($(this).find('.cicil-nom').val() || 0);
+        });
+        if (cnt > 0) {
+            $('#badgeInvCicilCnt').text(cnt + 'x').show();
+        } else {
+            $('#badgeInvCicilCnt').hide().text('0');
+        }
+        $('#sumCicilTotal').text(fmtNum(sum));
+        var targetTagih = Number(window.__currentInvTagih || 0);
+        if (cnt === 0) {
+            $('#sumCicilDiffBadge').html('');
+        } else if (Math.abs(sum - targetTagih) <= 1) {
+            $('#sumCicilDiffBadge').html('<span class="badge badge-success">Sesuai Tagihan</span>');
+        } else {
+            var diff = sum - targetTagih;
+            $('#sumCicilDiffBadge').html('<span class="badge badge-warning">Selisih ' + (diff > 0 ? '+' : '') + fmtNum(diff) + '</span>');
+        }
+    }
+
+    function addCicilRow(r) {
+        r = r || {};
+        $('#tbodyInvCicilan .cicil-empty-row').remove();
+        var st = String(r.status_termin || '').toUpperCase();
+        var stHtml = '<span class="badge badge-light border text-muted">-</span>';
+        if (st === 'LUNAS') stHtml = '<span class="badge badge-success">LUNAS</span>';
+        else if (st === 'SEBAGIAN') stHtml = '<span class="badge badge-warning">SEBAGIAN (' + fmtNum(r.terbayar_orig || 0) + ')</span>';
+        else if (st === 'JATUH TEMPO') stHtml = '<span class="badge badge-danger">JATUH TEMPO</span>';
+        else if (st === 'BELUM JT') stHtml = '<span class="badge badge-info">BELUM JT</span>';
+        var isIdr = ($('#inv_curr').val() || 'IDR') === 'IDR';
+        var nomVal = r.nominal_orig !== undefined ? (isIdr ? Math.round(Number(r.nominal_orig || 0)) : Number(r.nominal_orig || 0)) : 0;
+        var tr = $('<tr class="cicil-row">' +
+            '<td class="text-center font-weight-bold cicil-no"></td>' +
+            '<td><input type="date" class="form-control form-control-sm cicil-tgl" name="cicilan_tgl[]" value="' + esc(r.tgl_jatuh_tempo || '') + '"></td>' +
+            '<td><input type="number" step="' + (isIdr ? '1' : '0.01') + '" min="0" class="form-control form-control-sm text-right cicil-nom" name="cicilan_nominal[]" value="' + nomVal + '"></td>' +
+            '<td><input type="text" class="form-control form-control-sm cicil-ket" name="cicilan_ket[]" value="' + esc(r.keterangan || '') + '" placeholder="Misal: Cicilan 1/12"></td>' +
+            '<td class="text-center">' + stHtml + '</td>' +
+            '<td><button type="button" class="btn btn-sm btn-outline-danger btn-del-cicil">&times;</button></td>' +
+            '</tr>');
+        $('#tbodyInvCicilan').append(tr);
+        renumberCicilanRows();
+        recalcCicilanSummary();
     }
 
     function renderInvoiceHistory(inv) {
@@ -927,6 +1040,14 @@ document.addEventListener('DOMContentLoaded', function() {
             (inv.items || []).forEach(function(it) {
                 addInvRow({ id_barang: it.id_barang, qty: it.qty, harga: it.harga, discount: it.discount, id_pb: it.id_pengeluaran_barang });
             });
+            $('#tbodyInvCicilan').empty();
+            if (inv.installments && inv.installments.length) {
+                $('#cicil_tenor').val(inv.installments.length);
+                $('#cicil_start_tgl').val(inv.installments[0].tgl_jatuh_tempo || $('#inv_tgl').val());
+                inv.installments.forEach(function(ic) { addCicilRow(ic); });
+            } else {
+                renderCicilanEmptyIfNeeded();
+            }
         } else {
             currentInvCanEdit = true;
             $('#invFormTitle').html(isProformaMenu
@@ -958,6 +1079,10 @@ document.addEventListener('DOMContentLoaded', function() {
             }
             syncDueDateFromTerm(true);
             $('#inv_customer').val('').trigger('change.select2');
+            $('#tbodyInvCicilan').empty();
+            $('#cicil_tenor').val('12');
+            $('#cicil_start_tgl').val(addMonthsSafeJs($('#inv_tgl').val() || '<?= date('Y-m-d') ?>', 1));
+            renderCicilanEmptyIfNeeded();
             addInvRow();
         }
         renderInvoiceHistory(inv);
@@ -1016,6 +1141,9 @@ document.addEventListener('DOMContentLoaded', function() {
                 var jf = (r.jenis_faktur || 'REGULER').toUpperCase();
                 var mp = (r.mode_pajak || 'PPN_EXCLUDE').toUpperCase();
                 var jfTag = (!isProformaMenu && jf === 'PROFORMA') ? ' <span class="badge badge-info">Proforma</span>' : (jf === 'FAKTUR_DIMUKA' ? ' <span class="badge badge-warning">Faktur di Muka</span>' : '');
+                if (parseInt(r.cicilan_cnt || 0, 10) > 1) {
+                    jfTag += ' <span class="badge badge-primary" title="Jadwal jatuh tempo bertahap">' + parseInt(r.cicilan_cnt, 10) + 'x JT</span>';
+                }
                 var pajakBadge = mp === 'NON_PPN' ? '<span class="acc-badge acc-badge-inactive">Non-PPN</span>' :
                     (mp === 'PPN_INCLUDE' ? '<span class="acc-badge acc-badge-system">' + esc(r.kode_trx_pajak || '04') + ' Incl</span>' :
                     '<span class="acc-badge acc-badge-system">' + esc(r.kode_trx_pajak || '04') + '</span>');
@@ -1234,6 +1362,49 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 
     $('#btnAddInvRow').on('click', function() { addInvRow(); });
+    $('#btnGenCicilan').on('click', function() {
+        var tenor = Math.max(1, Math.min(60, parseInt($('#cicil_tenor').val() || '12', 10)));
+        var startTgl = $('#cicil_start_tgl').val() || addMonthsSafeJs($('#inv_tgl').val() || '<?= date('Y-m-d') ?>', 1);
+        var isIdr = ($('#inv_curr').val() || 'IDR') === 'IDR';
+        var total = Number(window.__currentInvTagih || 0);
+        if (total <= 0) {
+            Swal.fire('Info', 'Isi rincian barang & harga terlebih dahulu agar nominal cicilan dapat dihitung otomatis.', 'info');
+            return;
+        }
+        var base = isIdr ? Math.floor(total / tenor) : (Math.floor((total / tenor) * 100) / 100);
+        var acc = 0;
+        $('#tbodyInvCicilan').empty();
+        for (var i = 1; i <= tenor; i++) {
+            var amt = (i === tenor) ? (isIdr ? Math.round(total - acc) : Math.round((total - acc) * 100) / 100) : base;
+            acc += amt;
+            addCicilRow({
+                tgl_jatuh_tempo: addMonthsSafeJs(startTgl, i - 1),
+                nominal_orig: amt,
+                keterangan: 'Cicilan ' + i + '/' + tenor
+            });
+        }
+        $('#inv_jth').val(addMonthsSafeJs(startTgl, tenor - 1));
+    });
+    $('#btnAddCicilRow').on('click', function() {
+        var $last = $('#tbodyInvCicilan tr.cicil-row').last();
+        var nextTgl = $last.length && $last.find('.cicil-tgl').val()
+            ? addMonthsSafeJs($last.find('.cicil-tgl').val(), 1)
+            : ($('#cicil_start_tgl').val() || addMonthsSafeJs($('#inv_tgl').val() || '<?= date('Y-m-d') ?>', 1));
+        var nextNo = $('#tbodyInvCicilan tr.cicil-row').length + 1;
+        addCicilRow({ tgl_jatuh_tempo: nextTgl, nominal_orig: 0, keterangan: 'Cicilan ' + nextNo });
+    });
+    $('#btnClearCicilan').on('click', function() {
+        $('#tbodyInvCicilan').empty();
+        renderCicilanEmptyIfNeeded();
+        recalcCicilanSummary();
+    });
+    $(document).on('click', '.btn-del-cicil', function() {
+        $(this).closest('tr').remove();
+        renumberCicilanRows();
+        renderCicilanEmptyIfNeeded();
+        recalcCicilanSummary();
+    });
+    $(document).on('input change', '.cicil-nom', recalcCicilanSummary);
     $(document).on('input change', '.inv-qty, .inv-harga, .inv-disc, #inv_kode_pajak, #inv_tarif_pajak, #inv_ongkir, #inv_mode_pajak, #inv_jenis_faktur, #inv_dp_potong', recalcInv);
     $('#inv_mode_pajak').on('change', function() {
         var m = $(this).val();

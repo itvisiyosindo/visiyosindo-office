@@ -177,7 +177,22 @@ class Acc_penjualan extends CI_Controller
             ];
         }
 
-        $res = $this->md_acc_sales->saveInvoice($header, $items, $postNow, (int) sessPenggunaId(), $this->acc_engine);
+        $installments = null;
+        if ($this->input->post('has_cicilan_input', true) === '1') {
+            $cTgls = (array) $this->input->post('cicilan_tgl');
+            $cNoms = (array) $this->input->post('cicilan_nominal');
+            $cKets = (array) $this->input->post('cicilan_ket');
+            $installments = [];
+            foreach ($cTgls as $ci => $cTgl) {
+                $installments[] = [
+                    'tgl_jatuh_tempo' => trim((string) $cTgl),
+                    'nominal_orig'    => (float) str_replace(',', '', (string) ($cNoms[$ci] ?? 0)),
+                    'keterangan'      => trim((string) ($cKets[$ci] ?? '')),
+                ];
+            }
+        }
+
+        $res = $this->md_acc_sales->saveInvoice($header, $items, $postNow, (int) sessPenggunaId(), $this->acc_engine, $installments);
         if (!$res['ok']) {
             ajaxReturnDie('error', $res['error']);
         }
