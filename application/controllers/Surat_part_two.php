@@ -5126,6 +5126,14 @@ class Surat_part_two extends CI_Controller
       'data_sijk' => [$row],
     ];
 
+    if ($jenis === 'cuti') {
+      // Rekap ZIP memakai query tanpa kolom backup/atasan, jadi ambil ulang data lengkapnya
+      $row = $this->md_surat_part_two->getCutiById($row->id_Sijk)[0] ?? $row;
+      $dt['data_sijk']   = [$row];
+      $dt['backup_cuti'] = $this->md_surat_part_two->getBackupCuti([$row->id_Sijk])[(int)$row->id_Sijk] ?? null;
+      $dt['atasan_cuti'] = !empty($row->id_atasan) ? ($this->md_pengguna->getById($row->id_atasan)[0] ?? null) : null;
+    }
+
     $tempDir = APPPATH . 'cache/mpdf';
     if (!is_dir($tempDir)) {
       @mkdir($tempDir, 0755, true);
