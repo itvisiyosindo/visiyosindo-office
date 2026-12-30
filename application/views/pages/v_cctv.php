@@ -491,8 +491,10 @@ $curLocIsSnap = ($curLocSnapSpec !== null);
 
 <script>
 document.addEventListener('DOMContentLoaded', function() {
-	var SNAP_GRID_INTERVAL_MS = 3000;
-	var SNAP_ZOOM_INTERVAL_MS = 1500;
+	var SNAP_GRID_INTERVAL_MS = 10000;
+	var SNAP_ZOOM_INTERVAL_MS = 5000;
+	var SNAP_STAGGER_MS = 400;
+	var snapStaggerTimers = [];
 	var zoomModal = window.jQuery ? window.jQuery('#modalCctvZoom') : null;
 	var zoomFrame = document.getElementById('modalCctvZoomFrame');
 	var zoomImg = document.getElementById('modalCctvZoomImg');
@@ -571,13 +573,23 @@ document.addEventListener('DOMContentLoaded', function() {
 	}
 
 	var snapImgs = Array.prototype.slice.call(document.querySelectorAll('.cctv-snap-img'));
+	function clearSnapStaggerTimers() {
+		while (snapStaggerTimers.length) {
+			clearTimeout(snapStaggerTimers.pop());
+		}
+	}
 	function refreshAllSnapshots() {
+		clearSnapStaggerTimers();
 		if (document.hidden || sessionExpired || zoomOpen || historyOpen) return;
-		snapImgs.forEach(function(img) {
-			var wrap = img.closest('.cctv-player-wrap');
-			var badge = wrap ? wrap.querySelector('.cctv-snap-badge') : null;
-			var placeholder = wrap ? wrap.querySelector('.cctv-snap-placeholder') : null;
-			fetchSnapshotInto(img, badge, placeholder);
+		snapImgs.forEach(function(img, idx) {
+			var tid = setTimeout(function() {
+				if (document.hidden || sessionExpired || zoomOpen || historyOpen) return;
+				var wrap = img.closest('.cctv-player-wrap');
+				var badge = wrap ? wrap.querySelector('.cctv-snap-badge') : null;
+				var placeholder = wrap ? wrap.querySelector('.cctv-snap-placeholder') : null;
+				fetchSnapshotInto(img, badge, placeholder);
+			}, idx * SNAP_STAGGER_MS);
+			snapStaggerTimers.push(tid);
 		});
 	}
 
@@ -585,7 +597,8 @@ document.addEventListener('DOMContentLoaded', function() {
 		refreshAllSnapshots();
 		setInterval(refreshAllSnapshots, SNAP_GRID_INTERVAL_MS);
 		document.addEventListener('visibilitychange', function() {
-			if (!document.hidden) refreshAllSnapshots();
+			if (document.hidden) clearSnapStaggerTimers();
+			else refreshAllSnapshots();
 		});
 	}
 
@@ -666,9 +679,9 @@ document.addEventListener('DOMContentLoaded', function() {
 
 	var histState = { metaUrl: '', frameUrl: '', selectedDate: '', frames: [], idx: 0, timer: null, speedIdx: 0 };
 	var histSpeeds = [
-		{ label: '1x', ms: 550 },
-		{ label: '2x', ms: 260 },
-		{ label: '4x', ms: 120 }
+		{ label: '1x', ms: 700 },
+		{ label: '2x', ms: 420 },
+		{ label: '4x', ms: 260 }
 	];
 
 	function stopHistoryPlay() {

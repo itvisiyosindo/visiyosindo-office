@@ -92,6 +92,8 @@ document.addEventListener('DOMContentLoaded', function() {
     loadOnlineUsers();
     $('#btn_refresh_online').on('click', loadOnlineUsers);
     $('#filter_minutes').on('change', loadOnlineUsers);
-    setInterval(loadOnlineUsers, 10000);
+    setInterval(function() {
+        if (!document.hidden) loadOnlineUsers();
+    }, 20000);
 });
 </script>

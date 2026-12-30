@@ -1,5 +1,5 @@
 // Service Worker ringan untuk PWA Chat Internal VYM (network-first, tidak pernah cache API/POST)
-const CACHE_NAME = 'vym-chat-pwa-v4';
+const CACHE_NAME = 'vym-chat-pwa-v5';
 const STATIC_ASSETS = [
   './assets/img/chat_icon_192.png',
   './assets/img/chat_icon_512.png',
@@ -56,17 +56,18 @@ self.addEventListener('fetch', function (event) {
     return;
   }
 
-  // Aset statis: network-first dengan fallback cache
+  // Aset statis: cache-first agar tidak memicu puluhan request ulang setiap pindah halaman
   if (url.pathname.indexOf('/assets/') !== -1) {
     event.respondWith(
-      fetch(req).then(function (resp) {
-        if (resp && resp.status === 200) {
-          var clone = resp.clone();
-          caches.open(CACHE_NAME).then(function (cache) { cache.put(req, clone); });
-        }
-        return resp;
-      }).catch(function () {
-        return caches.match(req);
+      caches.match(req).then(function (cached) {
+        if (cached) return cached;
+        return fetch(req).then(function (resp) {
+          if (resp && resp.status === 200) {
+            var clone = resp.clone();
+            caches.open(CACHE_NAME).then(function (cache) { cache.put(req, clone); });
+          }
+          return resp;
+        });
       })
     );
   }

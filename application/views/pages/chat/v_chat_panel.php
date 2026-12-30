@@ -629,16 +629,16 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     });
 
-    // Background Pollers
+    // Background Pollers (jeda otomatis saat tab tidak aktif)
     pollListTimer = setInterval(function() {
-        loadConversationsSilent();
-    }, 10000); // Poll conversation list setiap 10 detik
+        if (!document.hidden) loadConversationsSilent();
+    }, 20000);
 
     pollChatTimer = setInterval(function() {
-        if (activePhone) {
+        if (!document.hidden && activePhone) {
             pollNewMessages();
         }
-    }, 3500); // Poll pesan aktif setiap 3.5 detik
+    }, 6000);
 });
 
 // Sound notification menggunakan Web Audio API (tidak butuh file eksternal)

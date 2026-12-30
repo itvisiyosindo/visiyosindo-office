@@ -1446,7 +1446,9 @@ document.addEventListener('DOMContentLoaded', function() {
     });
     initCalendar();
     pollSyncState(true);
-    setInterval(function() { pollSyncState(false); }, 10000);
+    setInterval(function() {
+        if (!document.hidden) pollSyncState(false);
+    }, 25000);
     document.addEventListener('visibilitychange', function() {
         if (document.visibilityState === 'visible') pollSyncState(false);
     });

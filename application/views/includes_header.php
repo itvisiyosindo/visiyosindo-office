@@ -391,7 +391,10 @@
         var FAVICON_URL   = safeUrl('<?= base_url('assets/img/favicon.png') ?>');
         var INITIAL_DATA  = <?= $initialPayloadJson ?>;
         var SOUND_KEY     = 'vym_notif_sound_muted';
-        var POLL_MS       = 6000;
+        var POLL_TS_KEY   = 'vym_notif_last_poll_ts';
+        var POLL_MS       = 20000;
+        var POLL_HIDDEN_MS = 60000;
+        var POLL_MIN_GAP_MS = 10000;
         var TOAST_TTL_MS  = 12000;
 
         var toastBox      = document.getElementById('vymToastContainer');
@@ -404,6 +407,7 @@
         var audioCtx      = null;
         var currentUid    = 0;
         var isPolling     = false;
+        var lastPollAt    = 0;
         var pendingHidden = [];
         var pendingIsSA   = false;
         var osNotifSent   = {};
@@ -767,7 +771,7 @@
                 e.stopPropagation();
                 markNotifRead(item.id, false);
                 dismiss();
-                setTimeout(pollNotifications, 400);
+                setTimeout(function() { pollNotifications(true); }, 400);
             });
 
             // Batasi jumlah kartu toast agar tidak menumpuk menutupi layar
@@ -867,8 +871,20 @@
         document.addEventListener('visibilitychange', flushPendingOnVisible);
         window.addEventListener('focus', flushPendingOnVisible);
 
-        function pollNotifications() {
+        function pollNotifications(force) {
             if (isPolling) return;
+            var now = Date.now();
+            if (!force) {
+                var minGap = document.hidden ? POLL_HIDDEN_MS : POLL_MIN_GAP_MS;
+                if (now - lastPollAt < minGap) return;
+                try {
+                    var sharedTs = parseInt(localStorage.getItem(POLL_TS_KEY) || '0', 10) || 0;
+                    var sharedGap = document.hidden ? POLL_HIDDEN_MS : (POLL_MS - 2000);
+                    if (now - sharedTs < sharedGap) return;
+                } catch (e) {}
+            }
+            try { localStorage.setItem(POLL_TS_KEY, String(now)); } catch (e) {}
+            lastPollAt = now;
             isPolling = true;
             fetch(POLL_URL, { credentials: 'same-origin', cache: 'no-store' })
                 .then(function(r) {
@@ -888,7 +904,7 @@
         if (INITIAL_DATA && INITIAL_DATA.ok) {
             setTimeout(function() { handleNotifPayload(INITIAL_DATA); }, 400);
         }
-        // Polling rutin tiap 6 detik untuk notif masuk live tanpa refresh
+        // Polling rutin tiap 20 detik (60 detik jika tab di-background, dikoordinasikan antar-tab)
         setInterval(pollNotifications, POLL_MS);
     }
 

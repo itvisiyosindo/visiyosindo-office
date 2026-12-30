@@ -19,7 +19,7 @@
 <script src="<?= base_url('assets/') ?>vendor/pnotify/pnotify.custom.js"></script>
 <script src="<?= base_url('assets/') ?>vendor/datatables/media/js/jquery.dataTables.min.js"></script>
 <script src="<?= base_url('assets/') ?>vendor/datatables/media/js/dataTables.bootstrap4.min.js"></script>
-<script src="<?= base_url('assets/') ?>js/global.js?v=<?= time() ?>"></script>
+<script src="<?= base_url('assets/') ?>js/global.js?v=<?= @filemtime(FCPATH . 'assets/js/global.js') ?: 1 ?>"></script>
 <script src="<?= base_url('assets/') ?>js/jquery.mask.min.js"></script>
 <script src="<?= base_url('assets/') ?>js/table2excel.min.js"></script>
 <script src="<?= base_url('assets/') ?>/js/sweetalert2/sweetalert2.min.js"></script>

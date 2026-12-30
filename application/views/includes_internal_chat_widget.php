@@ -4546,9 +4546,21 @@ body.icw-standalone-app #icw-panel {
         }
     }
 
-    function fetchUnreadBadge() {
+    var BADGE_POLL_TS_KEY = 'icw_badge_last_poll_ts';
+    function fetchUnreadBadge(force) {
         if (state.pollBadgeBusy) return;
         if (state.isOpen && document.visibilityState === 'visible') return;
+        if (!force) {
+            var now = Date.now();
+            var gap = document.hidden ? 60000 : 20000;
+            try {
+                var sharedTs = parseInt(localStorage.getItem(BADGE_POLL_TS_KEY) || '0', 10) || 0;
+                if (now - sharedTs < gap) return;
+                localStorage.setItem(BADGE_POLL_TS_KEY, String(now));
+            } catch (e) {
+                if (document.hidden) return;
+            }
+        }
         state.pollBadgeBusy = true;
         $.ajax({
             url: API + 'unread_count',
@@ -6706,12 +6718,12 @@ body.icw-standalone-app #icw-panel {
             if (state.isOpen && state.activeRoomId && document.visibilityState !== 'hidden') {
                 fetchMessages(false);
             }
-        }, 3000);
+        }, 6000);
         state.pollRoomTimer = setInterval(function() {
             if (state.isOpen && document.visibilityState !== 'hidden') {
                 loadRooms(true);
             }
-        }, 12000);
+        }, 25000);
     }
 
     function stopOpenPolling() {
@@ -9047,10 +9059,10 @@ body.icw-standalone-app #icw-panel {
         openPanel();
     }
 
-    // Initial lightweight badge & desktop notification polling
-    fetchUnreadBadge();
+    // Initial lightweight badge & desktop notification polling (hemat request, dikoordinasikan antar-tab)
+    fetchUnreadBadge(true);
     state.pollBadgeTimer = setInterval(function() {
-        fetchUnreadBadge();
-    }, 10000);
+        fetchUnreadBadge(false);
+    }, 25000);
 })();
 </script>
