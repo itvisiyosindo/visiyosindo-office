@@ -1,4 +1,18 @@
-<?php if (isset($demo_row)) { $row = $demo_row; } ?>
+<?php
+if (isset($demo_row)) { $row = $demo_row; }
+$mkt_hero_icon  = 'fas fa-chalkboard-teacher';
+$mkt_hero_badge = 'Detail Presentasi & Demo';
+include APPPATH . 'views/pages/marketing_v2/_ui_theme.php';
+$demoStatusBadge = [
+    'menunggu_approval'   => '<span class="badge badge-warning">1. Menunggu Approval</span>',
+    'persiapan_warehouse' => '<span class="badge badge-info">2. Persiapan Warehouse</span>',
+    'siap_serah_terima'   => '<span class="badge badge-primary">3. Siap Serah Terima</span>',
+    'sedang_demo'         => '<span class="badge badge-success">4. Sedang Demo</span>',
+    'proses_pengembalian' => '<span class="badge badge-secondary">5. Proses Pengembalian</span>',
+    'selesai'             => '<span class="badge badge-dark">6. Selesai (Closed)</span>',
+    'ditolak'             => '<span class="badge badge-danger">Ditolak</span>',
+];
+?>
 <div class="row">
     <div class="col-12">
         <?php if ($this->session->flashdata('success')): ?>
@@ -18,8 +32,7 @@
                 </div>
             </header>
             <div class="card-body">
-                <?php if (isset($demo_row)) { $row = $demo_row; } ?>
-<div class="row">
+                <div class="row">
                     <div class="col-md-6">
                         <table class="table table-sm table-borderless">
                             <tr><th width="160">Kegiatan</th><td>: <?= html_escape($row->judul_kegiatan) ?></td></tr>
@@ -34,7 +47,7 @@
                         <table class="table table-sm table-borderless">
                             <tr><th width="160">Jadwal Mulai</th><td>: <?= (!empty($row->tanggal_mulai) && strtotime($row->tanggal_mulai) > 0) ? date('d/m/Y H:i', strtotime($row->tanggal_mulai)) : '-' ?></td></tr>
                             <tr><th>Butuh Unit Demo</th><td>: <strong><?= html_escape($row->butuh_unit) ?></strong></td></tr>
-                            <tr><th>Status Saat Ini</th><td>: <span class="badge badge-primary"><?= html_escape($row->status) ?></span></td></tr>
+                            <tr><th>Status Saat Ini</th><td>: <?= $demoStatusBadge[$row->status] ?? ('<span class="badge badge-primary">' . html_escape($row->status) . '</span>') ?></td></tr>
                             <tr><th>Catatan</th><td>: <?= html_escape($row->catatan_marketing ?: '-') ?></td></tr>
                         </table>
                     </div>
@@ -201,8 +214,7 @@
             <header class="card-header bg-dark text-white"><h2 class="card-title mb-0">6 & 7. Pengembalian Unit & Penyelesaian (Close)</h2></header>
             <form action="<?= base_url('pengajuan_demo/pengembalian/' . $row->id_pengajuan_demo) ?>" method="post" enctype="multipart/form-data" id="form_kembali">
                 <div class="card-body">
-                    <?php if (isset($demo_row)) { $row = $demo_row; } ?>
-<div class="row">
+                    <div class="row">
                         <div class="col-md-4 form-group">
                             <label>Kondisi Unit Saat Kembali</label>
                             <select name="kondisi_kembali" class="form-control">
@@ -238,3 +250,4 @@
         <?php endif; ?>
     </div>
 </div>
+</div><!-- /.mkt-v2 -->

@@ -74,11 +74,33 @@ class Pengajuan_demo extends CI_Controller
             $filter['status'] = $status;
         }
 
-        $page_data['switch']      = $this->id_navbar();
-        $page_data['page_name']   = 'pengajuan_demo/v_index';
-        $page_data['page_title']  = 'Pengajuan Presentasi / Demo Unit';
-        $page_data['page_desc']   = 'Workflow Pengajuan Demo, Approval, Serah Terima Warehouse & Persetujuan Risiko';
-        $page_data['list']        = $this->md_pengajuan_demo->getAll($filter);
+        $allList = $this->md_pengajuan_demo->getAll([]);
+        $statusCounts = [
+            'total'               => count($allList),
+            'menunggu_approval'   => 0,
+            'aktif'               => 0,
+            'selesai'             => 0,
+            'ditolak'             => 0,
+        ];
+        foreach ($allList as $ar) {
+            $st = (string)($ar->status ?? '');
+            if ($st === 'menunggu_approval') {
+                $statusCounts['menunggu_approval']++;
+            } elseif (in_array($st, ['persiapan_warehouse', 'siap_serah_terima', 'sedang_demo', 'proses_pengembalian'], true)) {
+                $statusCounts['aktif']++;
+            } elseif ($st === 'selesai') {
+                $statusCounts['selesai']++;
+            } elseif ($st === 'ditolak') {
+                $statusCounts['ditolak']++;
+            }
+        }
+
+        $page_data['switch']        = $this->id_navbar();
+        $page_data['page_name']     = 'pengajuan_demo/v_index';
+        $page_data['page_title']    = 'Pengajuan Presentasi / Demo Unit';
+        $page_data['page_desc']     = 'Workflow Pengajuan Demo, Approval, Serah Terima Warehouse & Persetujuan Risiko';
+        $page_data['list']          = !empty($filter) ? $this->md_pengajuan_demo->getAll($filter) : $allList;
+        $page_data['status_counts'] = $statusCounts;
         $page_data['filter_status'] = $status;
         $this->load->view('index', $page_data);
     }

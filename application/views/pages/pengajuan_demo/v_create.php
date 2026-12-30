@@ -1,3 +1,8 @@
+<?php
+$mkt_hero_icon  = 'fas fa-chalkboard-teacher';
+$mkt_hero_badge = 'Form Presentasi & Demo';
+include APPPATH . 'views/pages/marketing_v2/_ui_theme.php';
+?>
 <div class="row">
     <div class="col-12">
         <section class="card">
@@ -99,14 +104,15 @@
                         </div>
                     </div>
                 </div>
-                <footer class="card-footer text-right">
-                    <a href="<?= base_url('pengajuan_demo') ?>" class="btn btn-default">Batal</a>
-                    <button type="submit" class="btn btn-primary">Kirim Pengajuan</button>
+                <footer class="card-footer bg-white text-right">
+                    <a href="<?= base_url('pengajuan_demo') ?>" class="btn btn-outline-secondary mr-1">Batal</a>
+                    <button type="submit" class="btn btn-primary"><i class="fas fa-paper-plane mr-1"></i> Kirim Pengajuan</button>
                 </footer>
             </form>
         </section>
     </div>
 </div>
+</div><!-- /.mkt-v2 -->
 
 <script>
 document.addEventListener('DOMContentLoaded', function() {

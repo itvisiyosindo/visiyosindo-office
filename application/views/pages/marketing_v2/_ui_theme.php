@@ -415,6 +415,9 @@ $mktCanConfig = function_exists('isAdmin') && (isAdmin() || isHrd() || isEksekut
             <a href="<?= base_url('marketing_dashboard/kpi') ?>" class="<?= ($mktSeg1 === 'marketing_dashboard' && $mktSeg2 === 'kpi') ? 'active' : '' ?>">
                 <i class="fas fa-award"></i> Target &amp; KPI
             </a>
+            <a href="<?= base_url('pengajuan_demo') ?>" class="<?= $mktSeg1 === 'pengajuan_demo' ? 'active' : '' ?>">
+                <i class="fas fa-chalkboard-teacher"></i> Presentasi / Demo
+            </a>
             <?php if ($mktCanConfig): ?>
             <a href="<?= base_url('marketing_config') ?>" class="<?= $mktSeg1 === 'marketing_config' ? 'active' : '' ?>">
                 <i class="fas fa-sliders-h"></i> Master Konfigurasi
