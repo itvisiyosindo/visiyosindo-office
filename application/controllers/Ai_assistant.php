@@ -24,16 +24,23 @@ class Ai_assistant extends CI_Controller
 
         $ql = mb_strtolower($q, 'UTF-8');
 
+        // Sapaan, terima kasih, dan obrolan santai hanya dijawab otomatis kalau pesannya memang pendek,
+        // supaya "Pagi, sisa cuti saya berapa?" tidak berhenti di sapaan.
+        $kata   = preg_split('/[^\p{L}\p{N}]+/u', $ql, -1, PREG_SPLIT_NO_EMPTY);
+        $pendek = count($kata) <= 4;
+        $sapaan = ['halo','hai','hi','hello','selamat','pagi','siang','sore','malam','assalamualaikum','vision','kak','min'];
+        $hanyaSapaan = !empty($kata) && count(array_diff($kata, $sapaan)) === 0;
+
         // 0. Sapaan & Identitas VISION (0 Token)
-        if (preg_match('/\b(halo|hai|hi|hello|pagi|siang|sore|malam|assalamualaikum)\b/i', $ql)) {
+        if ($hanyaSapaan) {
             $this->_json('local', "Hai <strong>{$nama}</strong>! 👋 Semangat ya kerjaannya hari ini! Ada yang bisa <strong>VISION</strong> bantu?");
             return;
         }
-        if (strpos($ql, 'siapa') !== false || strpos($ql, 'nama kamu') !== false || strpos($ql, 'kamu ini apa') !== false || strpos($ql, 'bisa apa') !== false) {
+        if (preg_match('/\b(siapa (kamu|vision|namamu)|(kamu|vision) (ini )?(siapa|apa)|nama kamu|kamu bisa apa|bisa bantu apa)\b/u', $ql)) {
             $this->_json('local', "Kenalin, aku <strong>VISION</strong> — asisten virtualnya teman-teman VYM! 😊 Kamu bisa tanya aku soal <em>sisa cuti</em>, <em>status CAPA</em>, <em>cara ajukan izin</em>, <em>absen luar radius</em>, <em>job tiket</em>, sampai kontak PIC HRD/GA/IT!");
             return;
         }
-        if (preg_match('/\b(makasih|terima kasih|thanks|thank you|oke|ok|siap)\b/i', $ql)) {
+        if ($pendek && preg_match('/\b(makasih|terima kasih|thanks|thank you|oke|ok|siap)\b/i', $ql)) {
             $this->_json('local', "Sama-sama, <strong>{$nama}</strong>! 🙌 Lancar terus ya kerjaannya. Kalau butuh apa-apa, colek aja aku lagi!");
             return;
         }
@@ -114,7 +121,7 @@ class Ai_assistant extends CI_Controller
 
         // 7. Slip Gaji & Tunjangan (0 Token)
         if (strpos($ql, 'gaji') !== false || strpos($ql, 'slip') !== false || strpos($ql, 'tunjangan') !== false) {
-            $this->_json('local', "Cek slip gaji dan tunjangan kamu di menu <em>Kepegawaian → Salary / Slip Gaji</em> ya. Kalau ada yang dirasa kurang pas, langsung kabari HRD atau GA! 💼");
+            $this->_json('local', "Untuk slip gaji dan tunjangan, hubungi <strong>HRD</strong> atau <strong>GA</strong> ya. Kalau ada yang dirasa kurang pas, langsung kabari mereka! 💼");
             return;
         }
 
@@ -125,25 +132,28 @@ class Ai_assistant extends CI_Controller
         }
 
         // 9. PIC HRD / GA / IT (0 Token)
-        if (strpos($ql, 'pic') !== false || strpos($ql, 'hubungi') !== false || strpos($ql, 'hrd') !== false || strpos($ql, 'ga') !== false) {
+        if (preg_match('/\b(pic|hubungi|hrd|ga)\b/u', $ql)) {
             $this->_json('local', "Ini daftar PIC yang bisa kamu hubungi:<br>• <strong>HR &amp; Legal:</strong> Dian Melati Amelia<br>• <strong>General Affair (GA):</strong> Novemby Ardiansyah P.L.<br>• <strong>IT Support:</strong> Dimas Chandra Winata");
             return;
         }
 
         // 9.5. Obrolan Santai & Pertanyaan Umum di Luar Pekerjaan (0 Token)
-        if (preg_match('/\b(jam berapa|tanggal berapa|hari apa|sekarang)\b/i', $ql)) {
-            $this->_json('local', "Sekarang hari <strong>" . date('l, d-m-Y') . "</strong> pukul <strong>" . date('H:i') . " WIB</strong> ya, {$nama}! ⏰");
+        // Hanya untuk tanya waktu sekarang; "jam masuk kantor jam berapa" adalah pertanyaan aturan, bukan jam.
+        if ($pendek && preg_match('/\b(jam berapa|tanggal berapa|hari apa)\b/i', $ql)
+            && !preg_match('/\b(masuk|pulang|kerja|istirahat|buka|tutup|absen)\b/i', $ql)) {
+            $wib = new DateTime('now', new DateTimeZone('Asia/Jakarta'));
+            $this->_json('local', "Sekarang hari <strong>" . $wib->format('l, d-m-Y') . "</strong> pukul <strong>" . $wib->format('H:i') . " WIB</strong> ya, {$nama}! ⏰");
             return;
         }
-        if (preg_match('/\b(lapar|laper|makan|kopi|ngopi|teh|haus|minum)\b/i', $ql)) {
+        if ($pendek && preg_match('/\b(lapar|laper|makan|kopi|ngopi|teh|haus|minum)\b/i', $ql)) {
             $this->_json('local', "Wah, jangan sampai telat makan atau minum ya {$nama}! 🍱☕ Biar fokus dan energi tetap full sampai sore!");
             return;
         }
-        if (preg_match('/\b(capek|lelah|ngantuk|jenuh|bosan|burnout|pusing|stres)\b/i', $ql)) {
-            $this->_json('local', "Istirahat sebentar yuk {$nama}, tarik napas dalam, minum air putih, atau stretching 2 menit dulu. Semangat, kamu hebat! 💪😊");
+        if ($pendek && preg_match('/\b(capek|lelah|ngantuk|jenuh|bosan|burnout|pusing|stres)\b/i', $ql)) {
+            $this->_json('local', "Istirahat sebentar yuk {$nama}, tarik napas dalam, minum air putih, atau stretching 2 menit dulu. Kalau terasa berat terus, ngobrol sama HRD atau orang yang kamu percaya ya. 😊");
             return;
         }
-        if (preg_match('/\b(joke|lucu|ngakak|hibur|bercanda|pantun)\b/i', $ql)) {
+        if ($pendek && preg_match('/\b(joke|lucu|ngakak|hibur|bercanda|pantun)\b/i', $ql)) {
             $jokes = [
                 "Kenapa komputer nggak pernah masuk angin? Karena dia punya Windows tapi selalu ditutup! 😄",
                 "Ikan apa yang paling sabar? Ikan yang nungguin jam pulang kerja! 🐟⏰",
@@ -152,16 +162,16 @@ class Ai_assistant extends CI_Controller
             $this->_json('local', $jokes[array_rand($jokes)]);
             return;
         }
-        if (preg_match('/\b(libur|weekend|sabtu|minggu|pulang|gajian)\b/i', $ql)) {
+        if ($pendek && preg_match('/\b(libur|weekend|sabtu|minggu|pulang|gajian)\b/i', $ql)) {
             $this->_json('local', "Haha, sabar ya {$nama}! Fokus selesaikan target hari ini dulu, nanti waktu libur/pulangnya pasti terasa lebih lega! 🎉");
             return;
         }
-        if (preg_match('/\b(cuaca|hujan|panas|mendung)\b/i', $ql)) {
+        if ($pendek && preg_match('/\b(cuaca|hujan|panas|mendung)\b/i', $ql)) {
             $this->_json('local', "Apapun cuacanya di luar sana, pastikan tetap jaga kesehatan ya {$nama}! Kalau hujan, hati-hati di jalan nanti. ☔");
             return;
         }
 
-        // 10. Mode AI (Gemini 2.5 Flash) dengan Rate Limit Harian per User
+        // 10. Mode AI (Gemini 3.5 Flash-Lite) dengan Rate Limit Harian per User
         $apiKey = getenv('GEMINI_API_KEY') ?: ($_ENV['GEMINI_API_KEY'] ?? '');
         if ($apiKey === '') {
             $this->_json('local', 'aduh maaf ya, aku belum ngerti maksud kamu, karna aku masih belajar dan dilatih oleh tim IT VYM');
@@ -189,16 +199,25 @@ class Ai_assistant extends CI_Controller
     {
         if (!function_exists('curl_init')) return null;
 
-        $url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=' . urlencode($apiKey);
+        $url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=' . urlencode($apiKey);
+        // Aturan kantor diambil dari buku panduan (folder application/ tidak bisa diakses dari browser)
+        $panduan = @file_get_contents(APPPATH . 'config/vision_panduan.md');
+        if ($panduan === false) {
+            $panduan = 'Panduan kantor tidak tersedia. Untuk aturan kantor, arahkan karyawan ke HRD, GA, atau IT.';
+        }
+
         $payload = [
+            'systemInstruction' => [
+                'parts' => [['text' => "Kamu adalah VISION, asisten virtual karyawan PT Visi Yosindo Medikal. Ikuti panduan berikut.\n\n{$panduan}"]]
+            ],
             'contents' => [[
-                'parts' => [[
-                    'text' => "Kamu adalah VISION, asisten virtual yang cerdas, santai, ramah, dan asik di PT Visi Yosindo Medikal. Kamu bisa menjawab pertanyaan pekerjaan maupun pertanyaan umum/santai di luar pekerjaan (pengetahuan umum, tips, motivasi, teknologi, obrolan ringan) dengan Bahasa Indonesia yang hangat dan ringkas untuk karyawan bernama {$nama}. Pertanyaan: {$question}"
-                ]]
+                'role'  => 'user',
+                'parts' => [['text' => "Nama karyawan: {$nama}\nPertanyaan: {$question}"]]
             ]],
             'generationConfig' => [
-                'maxOutputTokens' => 300,
-                'temperature'     => 0.5,
+                'maxOutputTokens' => 600,
+                'temperature'     => 0.3,
+                'thinkingConfig'  => ['thinkingLevel' => 'minimal'],
             ],
         ];
 
@@ -213,9 +232,15 @@ class Ai_assistant extends CI_Controller
         ]);
         $res  = curl_exec($ch);
         $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $galat = curl_error($ch);
         curl_close($ch);
 
-        if ($res === false || $code >= 400) return null;
+        if ($res === false || $code >= 400) {
+            // Catat penyebabnya di application/logs (tanpa API key)
+            $err = json_decode((string)$res, true);
+            log_message('error', 'Gemini gagal: HTTP ' . $code . ' ' . ($err['error']['message'] ?? $galat));
+            return null;
+        }
         $json = json_decode($res, true);
         return $json['candidates'][0]['content']['parts'][0]['text'] ?? null;
     }

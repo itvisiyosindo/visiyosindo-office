@@ -454,6 +454,39 @@
 		flex-wrap: wrap;
 		gap: 12px;
 	}
+	/* ===== PERBAIKAN CETAK: pas di A4 landscape ===== */
+	@media print {
+		.selected-employee-banner, #icw-root, #visionLauncher, #visionMinimizedPill, #vymAiChatPanel {
+			display: none !important;
+		}
+		#tableAuditKinerja { table-layout: fixed !important; width: 100% !important; }
+		#tableAuditKinerja th, #tableAuditKinerja td {
+			min-width: 0 !important;
+			overflow-wrap: anywhere;
+			padding: 3px 4px !important;
+		}
+		#tableAuditKinerja thead th:nth-child(1)  { width: 3% !important; }
+		#tableAuditKinerja thead th:nth-child(2)  { width: 8% !important; }
+		#tableAuditKinerja thead th:nth-child(3)  { width: 14% !important; }
+		#tableAuditKinerja thead th:nth-child(4)  { width: 14% !important; }
+		#tableAuditKinerja thead th:nth-child(5)  { width: 12% !important; }
+		#tableAuditKinerja thead th:nth-child(6)  { width: 14% !important; }
+		#tableAuditKinerja thead th:nth-child(7)  { width: 9% !important; }
+		#tableAuditKinerja thead th:nth-child(8)  { width: 10% !important; }
+		#tableAuditKinerja thead th:nth-child(9)  { width: 9% !important; }
+		#tableAuditKinerja thead th:nth-child(11) { width: 7% !important; }
+		#tableAuditKinerja .badge {
+			white-space: normal !important;
+			max-width: 100%;
+			line-height: 1.2;
+		}
+		#tableAuditKinerja .badge { text-align: left; }
+		#tableAuditKinerja .checklist-box { white-space: nowrap !important; padding: 2px 3px !important; font-size: 6pt !important; }
+	}
+	.lampiran-capa { margin-top: 16px; font-size: 8pt; color: #000; }
+	.tabel-lampiran { width: 100%; table-layout: fixed; border-collapse: collapse; }
+	.tabel-lampiran th, .tabel-lampiran td { border: 1px solid #000; padding: 4px 6px; vertical-align: top; overflow-wrap: anywhere; }
+	@media print { .lampiran-capa { page-break-before: always; break-before: page; margin-top: 0; } }
 </style>
 
 <div class="row">
@@ -763,6 +796,11 @@
 						<a href="<?= base_url('audit/export_excel?tahun=' . $selected_year . '&divisi=' . urlencode($selected_div) . '&posisi=' . urlencode($selected_pos) . '&status=' . urlencode($selected_status ?? 'all') . (!empty($selected_pegawai_id) ? '&pegawai_id=' . urlencode($selected_pegawai_id) : '')) ?>" class="btn btn-sm btn-outline-success font-weight-bold" title="Unduh data audit kinerja dalam format Excel resmi">
 							<i class="fas fa-file-excel mr-1"></i> Export ke Excel (.xlsx)
 						</a>
+						<?php if (!empty($selected_pegawai)): ?>
+						<a href="<?= base_url('audit/kinerja?' . http_build_query(array_merge((array)$this->input->get(), ['lampiran' => 1]))) ?>" target="_blank" class="btn btn-sm btn-dark" title="Cetak LHA beserta lampiran CAPA">
+							<i class="fas fa-print mr-1"></i> Cetak LHA + Lampiran
+						</a>
+						<?php endif; ?>
 						<a href="<?= base_url('audit/capa?tahun=' . $selected_year) ?>" class="btn btn-sm btn-outline-danger">
 							<i class="fas fa-file-contract mr-1"></i> Lembar CAPA & NCR
 						</a>
@@ -1061,6 +1099,18 @@
 										</td>
 										<td class="small text-secondary" id="cell-catatan-<?= htmlspecialchars($row['id']) ?>">
 											<?= !empty($row['catatan_audit']) ? htmlspecialchars($row['catatan_audit']) : '<span class="text-muted">-</span>' ?>
+											<?php if (!empty($riwayat_temuan[$row['id']])): ?>
+												<div class="riwayat-temuan mt-2 pt-1 border-top" style="font-size: 10px;">
+													<strong>Riwayat Temuan:</strong>
+													<?php foreach ($riwayat_temuan[$row['id']] as $h): ?>
+														<div class="mt-1">
+															<?= date('d/m/Y H:i', strtotime($h['created_at'])) ?> - <strong><?= htmlspecialchars($h['status_audit']) ?></strong>
+															<?php if ($h['catatan'] !== ''): ?><br><?= htmlspecialchars($h['catatan']) ?><?php endif; ?>
+															<br><span class="text-muted">Oleh: <?= htmlspecialchars($h['dicatat_oleh_nm']) ?></span>
+														</div>
+													<?php endforeach; ?>
+												</div>
+											<?php endif; ?>
 										</td>
 										<td class="text-center col-aksi-print">
 											<?php if ($can_edit): ?>
@@ -1217,6 +1267,55 @@
 					<span><em>Formulir FM-VYM-AUD-01 — Sistem Informasi Office (office.visiyosindo.id)</em></span>
 				</div>
 			</div>
+			<?php if (isset($lampiran_capa) && is_array($lampiran_capa)): ?>
+			<!-- Lampiran LHA: rekap NCR & CAPA, mulai di halaman baru -->
+			<div class="lampiran-capa">
+				<div style="text-align: center; font-weight: bold; margin-bottom: 8px;">
+					<div>LAMPIRAN LHA No. <?= htmlspecialchars($no_surat_audit ?? '-') ?></div>
+					<div>REKAP NCR &amp; CAPA &mdash; <?= htmlspecialchars($selected_pegawai['nama']) ?> (Audit Tahun <?= (int)$selected_year ?>)</div>
+				</div>
+				<?php if (empty($lampiran_capa)): ?>
+					<div style="border: 1px solid #000; padding: 10px; text-align: center;">Tidak ada temuan / lembar CAPA untuk item pada LHA ini.</div>
+				<?php else: ?>
+					<table class="tabel-lampiran">
+						<thead>
+							<tr>
+								<th style="width: 4%;">No</th>
+								<th style="width: 18%;">No. CAPA &amp; Item</th>
+								<th style="width: 33%;">Temuan &amp; Akar Masalah (5-Why)</th>
+								<th style="width: 35%;">Tindakan Koreksi &amp; Pencegahan</th>
+								<th style="width: 10%;">Status</th>
+							</tr>
+						</thead>
+						<tbody>
+							<?php foreach ($lampiran_capa as $i => $c): ?>
+							<tr>
+								<td style="text-align: center;"><?= $i + 1 ?></td>
+								<td><strong><?= htmlspecialchars($c['nomor_capa'] ?? '-') ?></strong><br><?= htmlspecialchars($c['jobdesk'] ?? '-') ?></td>
+								<td>
+									<strong>Temuan:</strong> <?= htmlspecialchars(($c['catatan_audit'] ?? '') ?: '-') ?><br>
+									<strong>5-Why:</strong> <?= htmlspecialchars(($c['akar_masalah'] ?? '') ?: '-') ?>
+								</td>
+								<td>
+									<strong>Koreksi:</strong> <?= htmlspecialchars(($c['tindakan_koreksi'] ?? '') ?: '-') ?><br>
+									<strong>Pencegahan:</strong> <?= htmlspecialchars(($c['tindakan_preventif'] ?? '') ?: '-') ?>
+								</td>
+								<td style="text-align: center;"><strong><?= htmlspecialchars(($c['status_capa'] ?? '') ?: 'OPEN') ?></strong></td>
+							</tr>
+							<?php endforeach; ?>
+						</tbody>
+					</table>
+				<?php endif; ?>
+				<table class="tabel-lampiran" style="margin-top: 10px; text-align: center; page-break-inside: avoid;">
+					<tr>
+						<td style="width: 33.33%;"><strong>Auditee</strong><div style="height: 48px;"></div><?= htmlspecialchars($selected_pegawai['nama']) ?></td>
+						<td style="width: 33.33%;"><strong>Lead Auditor Internal</strong><div style="height: 48px;"></div><?= htmlspecialchars($lead_auditor_name ?? '-') ?></td>
+						<td style="width: 33.34%;"><strong>Atasan / Head Divisi</strong><div style="height: 48px;"></div><?= htmlspecialchars($head_name ?? '-') ?></td>
+					</tr>
+				</table>
+			</div>
+			<script>window.addEventListener('load', function() { window.print(); });</script>
+			<?php endif; ?>
 		</div>
 		<?php endif; ?>
 	</div>
@@ -1794,7 +1893,9 @@
 				// Update Catatan DOM
 				const catCell = document.getElementById('cell-catatan-' + itemId);
 				if (catCell) {
+					const riwayat = catCell.querySelector('.riwayat-temuan');
 					catCell.textContent = catatanVal || '-';
+					if (riwayat) catCell.appendChild(riwayat);
 				}
 
 				$('#modalAuditKinerja').modal('hide');

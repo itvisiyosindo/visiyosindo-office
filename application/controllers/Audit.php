@@ -255,6 +255,19 @@ class Audit extends CI_Controller
         $page_data['pegawai_list']          = $pegawaiList;
         $page_data['summary']               = $auditData;
         $page_data['items']                 = $auditData['data'];
+        $page_data['riwayat_temuan']        = $this->md_audit_system->getRiwayatTemuanMap($year);
+        // Lampiran CAPA untuk cetak gabungan LHA (hanya jika diminta lewat ?lampiran=1)
+        $page_data['lampiran_capa'] = null;
+        $boleh_lihat_capa = ($isAuditorOrHead
+            || (!empty($selectedPegawai) && (int)$selectedPegawai['pengguna_id'] === (int)$user_id));
+        if ($this->input->get('lampiran') && !empty($selectedPegawai) && $boleh_lihat_capa) {
+            // Dicocokkan per item yang tampil di LHA, bukan per PIC CAPA
+            $item_ids = array_column($auditData['data'], 'id');
+            $page_data['lampiran_capa'] = array_values(array_filter(
+                $this->md_audit_system->getAllCapaList($year, 'all', null),
+                function($c) use ($item_ids) { return in_array($c['item_id'], $item_ids); }
+            ));
+        }
         $page_data['div_tree']              = $divTree;
         $page_data['current_user_name']     = sessNama();
         $page_data['current_user_id']       = sessPenggunaId();
