@@ -35,6 +35,7 @@ $preselectedPlanId = (int)$this->input->get('plan_id');
             <div class="col-md-1 mb-2 mb-md-0">
                 <label class="small font-weight-bold mb-1">Tahun</label>
                 <select name="tahun" class="form-control form-control-sm">
+                    <option value="0" <?= (int)$tahun === 0 ? 'selected' : '' ?>>Semua</option>
                     <?php for ($y = (int)date('Y') - 1; $y <= (int)date('Y') + 2; $y++): ?>
                         <option value="<?= $y ?>" <?= $y === (int)$tahun ? 'selected' : '' ?>><?= $y ?></option>
                     <?php endfor; ?>

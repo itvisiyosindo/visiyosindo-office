@@ -33,6 +33,7 @@ $holdOpps    = $carryover['hold_opportunities'] ?? [];
             <div class="col-md-1 mb-2 mb-md-0">
                 <label class="small font-weight-bold mb-1">Tahun</label>
                 <select name="tahun" class="form-control form-control-sm">
+                    <option value="0" <?= (int)$tahun === 0 ? 'selected' : '' ?>>Semua</option>
                     <?php for ($y = (int)date('Y') - 1; $y <= (int)date('Y') + 2; $y++): ?>
                         <option value="<?= $y ?>" <?= $y === (int)$tahun ? 'selected' : '' ?>><?= $y ?></option>
                     <?php endfor; ?>
@@ -943,12 +944,7 @@ document.addEventListener('DOMContentLoaded', function() {
         $.post('<?= base_url('marketing_plan/save_plan') ?>', $(this).serialize(), function(res) {
             if (res && res.status === 'success') {
                 Swal.fire('Berhasil', res.message, 'success').then(() => {
-                    if (/^\d{4}-\d{2}-\d{2}$/.test(planDateVal)) {
-                        const parts = planDateVal.split('-');
-                        window.location.href = '<?= base_url('marketing_plan') ?>?tahun=' + parseInt(parts[0], 10) + '&bulan=' + parseInt(parts[1], 10);
-                    } else {
-                        location.reload();
-                    }
+                    window.location.href = '<?= base_url('marketing_plan') ?>';
                 });
             } else {
                 Swal.fire('Gagal', (res && res.message) ? res.message : 'Gagal menyimpan Weekly Plan.', 'error');

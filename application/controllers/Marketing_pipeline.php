@@ -102,7 +102,7 @@ class Marketing_pipeline extends CI_Controller
 
         $uid        = (int)sessPenggunaId();
         $isManager  = $this->mkt_sys->isMarketingManagerOrAdmin();
-        $tahun      = $this->input->get('tahun') !== null && $this->input->get('tahun') !== '' ? (int)$this->input->get('tahun') : (int)date('Y');
+        $tahun      = $this->input->get('tahun') !== null && $this->input->get('tahun') !== '' ? (int)$this->input->get('tahun') : 0;
         $bulan      = $this->input->get('bulan') !== null && $this->input->get('bulan') !== '' ? (int)$this->input->get('bulan') : 0;
         $mktFilter  = $isManager ? (int)$this->input->get('marketing_id') : $uid;
         $prospectId = (int)$this->input->get('prospect_id') ?: null;

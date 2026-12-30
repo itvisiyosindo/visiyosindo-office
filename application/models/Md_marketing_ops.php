@@ -215,7 +215,7 @@ class Md_marketing_ops extends CI_Model
             ->where('wp.deleted', 0);
 
         if (!empty($filters['tahun'])) {
-            $this->db->where('wp.tahun', (int)$filters['tahun']);
+            $this->db->where('YEAR(wp.planned_date)', (int)$filters['tahun']);
         }
         if (!empty($filters['bulan'])) {
             $this->db->where('MONTH(wp.planned_date)', (int)$filters['bulan']);
@@ -700,7 +700,7 @@ class Md_marketing_ops extends CI_Model
             $picId = $firstPic ? (int)$firstPic->id : 0;
         }
 
-        $tahun = (int)$dt->format('o');
+        $tahun = (int)$dt->format('Y');
         $mingguKe = (int)$dt->format('W');
         $weekStart = (clone $dt)->modify('monday this week')->format('Y-m-d');
         $weekEnd   = (clone $dt)->modify('sunday this week')->format('Y-m-d');

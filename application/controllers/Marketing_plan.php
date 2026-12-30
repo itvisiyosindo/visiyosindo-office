@@ -22,14 +22,14 @@ class Marketing_plan extends CI_Controller
 
         $uid       = (int)sessPenggunaId();
         $isManager = $this->mkt_sys->isMarketingManagerOrAdmin();
-        $tahun     = (int)($this->input->get('tahun') ?: date('Y'));
-        $bulan     = $this->input->get('bulan') !== null && $this->input->get('bulan') !== '' ? (int)$this->input->get('bulan') : (int)date('n');
+        $tahun     = ($this->input->get('tahun') !== null && $this->input->get('tahun') !== '') ? (int)$this->input->get('tahun') : 0;
+        $bulan     = ($this->input->get('bulan') !== null && $this->input->get('bulan') !== '') ? (int)$this->input->get('bulan') : 0;
         $status    = trim((string)$this->input->get('status', true));
         $provinsi  = trim((string)$this->input->get('provinsi', true));
         $mktFilter = $isManager ? (int)$this->input->get('marketing_id') : $uid;
 
         $filters = [
-            'tahun'        => $tahun,
+            'tahun'        => $tahun > 0 ? $tahun : null,
             'bulan'        => $bulan > 0 ? $bulan : null,
             'status'       => $status !== '' ? $status : null,
             'provinsi'     => $provinsi !== '' ? $provinsi : null,
@@ -95,8 +95,8 @@ class Marketing_plan extends CI_Controller
         $uid       = (int)sessPenggunaId();
         $isManager = $this->mkt_sys->isMarketingManagerOrAdmin();
         $canVerify = $this->mkt_sys->canVerifyDailyActivity($uid);
-        $tahun     = (int)($this->input->get('tahun') ?: date('Y'));
-        $bulan     = $this->input->get('bulan') !== null && $this->input->get('bulan') !== '' ? (int)$this->input->get('bulan') : (int)date('n');
+        $tahun     = ($this->input->get('tahun') !== null && $this->input->get('tahun') !== '') ? (int)$this->input->get('tahun') : 0;
+        $bulan     = ($this->input->get('bulan') !== null && $this->input->get('bulan') !== '') ? (int)$this->input->get('bulan') : 0;
         $vStatus    = trim((string)$this->input->get('verification_status', true));
         $leadStatus = strtoupper(trim((string)$this->input->get('lead_status', true)));
         if (!in_array($leadStatus, Marketing_kpi_engine::ALL_FUNNEL_STATUSES, true)) {
@@ -105,7 +105,7 @@ class Marketing_plan extends CI_Controller
         $mktFilter  = ($isManager || $canVerify) ? (int)$this->input->get('marketing_id') : $uid;
 
         $filters = [
-            'tahun'               => $tahun,
+            'tahun'               => $tahun > 0 ? $tahun : null,
             'bulan'               => $bulan > 0 ? $bulan : null,
             'verification_status' => $vStatus !== '' ? $vStatus : null,
             'lead_status'         => $leadStatus !== '' ? $leadStatus : null,
