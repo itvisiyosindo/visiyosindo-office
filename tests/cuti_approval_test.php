@@ -66,4 +66,12 @@ assert($susun([$backup(1)], $atasan) === [[1, null, 9]]);
 assert($susun([$backup(1), $backup(2)], $atasan) === [[1, 2, 9]]);
 assert($susun([$backup(1), $backup(2), $backup(3)], $atasan) === [[1, 2, 9], [3, null, null]]);
 
+// 9. HR/GM yang menjadi backup tidak tanda tangan dua kali, backup lain dan atasan tetap
+assert(Md_surat_part_two::kolomTtdUtama(744) === 'ttd_2' && Md_surat_part_two::kolomTtdUtama(69) === 'ttd_2');
+assert(Md_surat_part_two::kolomTtdUtama('33') === 'ttd_3');
+assert(Md_surat_part_two::kolomTtdUtama(771) === '' && Md_surat_part_two::kolomTtdUtama(1) === '');
+assert($susun([$backup(33)], null) === []);
+assert($susun([$backup(744), $backup(1)], $atasan) === [[1, null, 9]]);
+assert($susun([$backup(1), $backup(33), $backup(2)], $atasan) === [[1, 2, 9]]);
+
 echo "OK\n";
