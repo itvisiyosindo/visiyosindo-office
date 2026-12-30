@@ -392,6 +392,20 @@ class Md_surat_part_two extends CI_Model
 	}
 
 	/**
+	 * Kolom tanda tangan utama (ttd_2 = HR, ttd_3 = GM) milik pengguna di surat cuti, atau '' jika tidak punya.
+	 * GA tidak dihitung karena tidak punya kolom tanda tangan di surat.
+	 */
+	public static function kolomTtdUtama($userId)
+	{
+		foreach (['ttd_2', 'ttd_3'] as $level) {
+			if (in_array((int)$userId, self::tahapCuti()[$level]['penyetuju'], true)) {
+				return $level;
+			}
+		}
+		return '';
+	}
+
+	/**
 	 * Tahap yang boleh diproses user saat ini, atau '' jika bukan gilirannya.
 	 */
 	public static function levelCutiUntukUser($status, $userId, $isSgm = false)
@@ -448,6 +462,7 @@ class Md_surat_part_two extends CI_Model
 	 * Karyawan backup per surat cuti: [id surat => [(object)[id_pengguna, nama, jabatan, disetujui, tercatat], ...]].
 	 * Sumbernya berurutan: tabel surat_cuti_backup (bisa lebih dari satu orang), kolom id_backup (surat satu backup),
 	 * lalu notifikasi yang dikirim ke backup saat pengajuan (surat lama, tercatat = 0).
+	 * HR/GM yang menjadi backup dianggap bersedia begitu menyetujui surat di tahapnya sendiri.
 	 */
 	function getBackupCuti(array $ids)
 	{
@@ -499,6 +514,20 @@ class Md_surat_part_two extends CI_Model
 			}
 		}
 
+		$ttdUtama = array_filter(array_merge([], ...array_values($hasil)), function ($b) {
+			return !empty($b->tercatat) && empty($b->disetujui) && self::kolomTtdUtama($b->id_pengguna) !== '';
+		});
+		if (!empty($ttdUtama)) {
+			$surat = array_column(
+				$this->db->select('id, ttd_2, ttd_3')->where_in('id', array_column($ttdUtama, 'id'))->get('surat_cuti_tahunan')->result(),
+				null,
+				'id'
+			);
+			foreach ($ttdUtama as $b) {
+				$b->disetujui = (int)((string)($surat[$b->id]->{self::kolomTtdUtama($b->id_pengguna)} ?? '') === '1');
+			}
+		}
+
 		return $hasil;
 	}
 
@@ -543,7 +572,9 @@ class Md_surat_part_two extends CI_Model
 		if ($this->db->table_exists('surat_cuti_backup')) {
 			$this->db->where(['id_cuti' => (int)$idCuti, 'id_pengguna' => (int)$idPengguna])
 				->update('surat_cuti_backup', ['ttd' => 1, 'tgl_ttd' => date('Y-m-d H:i:s')]);
-			$semua = (int)$this->db->where(['id_cuti' => (int)$idCuti, 'ttd' => 0])->count_all_results('surat_cuti_backup') === 0;
+			foreach ($this->getBackupCuti([$idCuti])[(int)$idCuti] ?? [] as $b) {
+				$semua = $semua && ((int)$b->id_pengguna === (int)$idPengguna || !empty($b->disetujui));
+			}
 		}
 		if ($semua && $this->db->field_exists('ttd_backup', 'surat_cuti_tahunan')) {
 			$this->db->where('id', (int)$idCuti)->update('surat_cuti_tahunan', ['ttd_backup' => 1]);
@@ -554,12 +585,13 @@ class Md_surat_part_two extends CI_Model
 	/**
 	 * Susun tanda tangan backup dan atasan menjadi baris berisi 3 kolom.
 	 * Atasan selalu di kanan baris pertama, backup mengisi kolom lainnya.
+	 * Backup yang juga HR atau GM dilewati, karena sudah tanda tangan di kolom Diverifikasi/Disetujui.
 	 */
 	public static function susunTtdPendukung(array $backup, $atasan, $atasanSetuju)
 	{
 		$sel = [];
 		foreach ($backup as $b) {
-			if (!empty($b->tercatat)) {
+			if (!empty($b->tercatat) && self::kolomTtdUtama($b->id_pengguna) === '') {
 				$sel[] = ['label' => 'Penerima Backup Pekerjaan,', 'id' => (int)$b->id_pengguna, 'nama' => $b->nama, 'jabatan' => $b->jabatan ?? '-', 'setuju' => !empty($b->disetujui)];
 			}
 		}
