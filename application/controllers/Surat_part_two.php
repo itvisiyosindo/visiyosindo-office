@@ -507,10 +507,18 @@ class Surat_part_two extends CI_Controller
       }
 
       $this->load->model('md_dashboard');
-      $tahunCuti = (int)date('Y', strtotime($tgl_awal_db));
-      $sisaCuti  = $this->md_dashboard->getSisaCutiUntukPengajuan(sessPenggunaId(), $tahunCuti);
-      if ((int)$totalHari > $sisaCuti) {
-        ajaxReturnDie('error', 'Pengajuan ditolak: sisa cuti Anda tahun ' . $tahunCuti . ' tinggal ' . max(0, $sisaCuti) . ' hari (termasuk pengajuan yang masih diproses).');
+      // Cuti yang melewati pergantian tahun dicek ke jatah masing-masing tahun
+      for ($tahunCuti = (int)substr($tgl_awal_db, 0, 4); $tahunCuti <= (int)substr($tgl_akhir_db, 0, 4); $tahunCuti++) {
+        $awalTahunIni  = max($tgl_awal_db, $tahunCuti . '-01-01');
+        $hariTahunIni  = $this->md_surat_part_two->hitungHariKerja($awalTahunIni, min($tgl_akhir_db, $tahunCuti . '-12-31'));
+        if ($hariTahunIni < 1) {
+          continue;
+        }
+        $rincianCuti = $this->md_dashboard->getSisaCutiUntukPengajuan(sessPenggunaId(), $awalTahunIni);
+        $pesanSisa   = Md_dashboard::pesanSisaCutiKurang($rincianCuti, $hariTahunIni, $tahunCuti);
+        if ($pesanSisa !== '') {
+          ajaxReturnDie('error', $pesanSisa);
+        }
       }
 
       $idBackup    = Md_surat_part_two::daftarIdBackup($this->input->post('id_backup', TRUE));

@@ -58,10 +58,10 @@ class Ai_assistant extends CI_Controller
 
             if ($masaKerja == 'A') {
                 $sisa = ($sisaBase + 2) - $totalCuti;
-                $info = "Sisa cuti tahunan kamu saat ini masih ada <strong>{$sisa} hari</strong> nih (masa kerja > 5 tahun). Lumayan buat healing! 🌴";
+                $info = "Sisa cuti tahunan kamu untuk tahun " . date('Y') . " masih ada <strong>{$sisa} hari</strong> nih (masa kerja > 5 tahun). Lumayan buat healing! 🌴";
             } elseif ($masaKerja == 'B') {
                 $sisa = $sisaBase - $totalCuti;
-                $info = "Sisa cuti tahunan kamu saat ini ada <strong>{$sisa} hari</strong> ya (masa kerja > 1 tahun).";
+                $info = "Sisa cuti tahunan kamu untuk tahun " . date('Y') . " ada <strong>{$sisa} hari</strong> ya (masa kerja > 1 tahun).";
             } else {
                 $info = "Wah, saat ini kamu belum punya jatah cuti tahunan nih (masa kerja < 1 tahun atau tanggal kontrak belum terdata).";
             }

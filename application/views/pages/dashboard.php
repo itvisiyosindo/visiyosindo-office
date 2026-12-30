@@ -1338,7 +1338,7 @@
 										<span class="text-muted ml-1" style="font-size: 13px; font-weight: 600;">Hari</span>
 										<span class="stat-detail-pill purple ml-2">Detail <i class="bx bx-chevron-right"></i></span>
 									</div>
-									<small class="text-muted mt-1 d-block" style="font-size: 11px;">Sisa Cuti: <b><?= $cuti_tahunan ?></b> Hari</small>
+									<small class="text-muted mt-1 d-block" style="font-size: 11px;">Sisa Cuti <?= $tahun_berjalan ?>: <b><?= $cuti_tahunan ?></b> Hari</small>
 								</div>
 								<div class="stat-icon-wrapper stat-icon-purple">
 									<i class="fas fa-calendar-check"></i>
@@ -1408,7 +1408,7 @@
 						<div class="modern-stat-card stat-card-blue">
 							<div class="d-flex justify-content-between align-items-center">
 								<div>
-									<div class="stat-card-label text-primary">Sisa Cuti Tahunan</div>
+									<div class="stat-card-label text-primary">Sisa Cuti Tahunan <?= $tahun_berjalan ?></div>
 									<div class="d-flex align-items-center gap-2 mt-1">
 										<span class="stat-card-value"><?= $cuti_tahunan ?></span>
 										<span class="stat-detail-pill blue ml-2">Detail <i class="bx bx-chevron-right"></i></span>
@@ -2379,7 +2379,7 @@
 					<div class="text-center py-4 text-muted">
 						<i class="fas fa-calendar-check fa-3x text-info mb-2"></i>
 						<h6 class="font-weight-bold text-dark">Tidak Ada Pengambilan Cuti</h6>
-						<p class="mb-0 text-muted" style="font-size: 13px;">Anda belum mengambil cuti pada bulan ini. Sisa cuti tahunan Anda: <b><?= $cuti_tahunan ?> Hari</b>.</p>
+						<p class="mb-0 text-muted" style="font-size: 13px;">Anda belum mengambil cuti pada bulan ini. Sisa cuti tahunan Anda (<?= $tahun_berjalan ?>): <b><?= $cuti_tahunan ?> Hari</b>.</p>
 					</div>
 				<?php } ?>
 			</div>

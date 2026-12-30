@@ -11,6 +11,7 @@ if (!class_exists('CI_Model')) {
 	class CI_Model {}
 }
 require_once __DIR__ . '/../application/models/Md_surat_part_two.php';
+require_once __DIR__ . '/../application/models/Md_dashboard.php';
 
 // 1. Urutan GA -> HR -> GM
 assert(Md_surat_part_two::levelCutiUntukUser(0, 771) === 'ttd_1');
@@ -65,5 +66,23 @@ assert($susun([$backup(1)], null) === [[1, null, null]]);
 assert($susun([$backup(1)], $atasan) === [[1, null, 9]]);
 assert($susun([$backup(1), $backup(2)], $atasan) === [[1, 2, 9]]);
 assert($susun([$backup(1), $backup(2), $backup(3)], $atasan) === [[1, 2, 9], [3, null, null]]);
+
+// 9. Masa kerja dinilai pada tanggal cuti, bukan hari pengajuan
+$masa = function ($kontrak, $acuan) { return Md_dashboard::getMasaKerjaKategoriFromTanggalKontrak($kontrak, $acuan); };
+assert($masa('2026-02-01', '2026-12-30') === 'C');
+assert($masa('2026-02-01', '2027-01-31') === 'C');
+assert($masa('2026-02-01', '2027-02-01') === 'B');
+assert($masa('2022-03-01', '2027-02-28') === 'B');
+assert($masa('2022-03-01', '2027-03-01') === 'A');
+assert($masa('2030-01-01', '2027-03-01') === 'C');
+assert($masa(null, '2027-03-01') === 'D');
+assert($masa('0000-00-00', '2027-03-01') === 'D');
+
+// 10. Pesan sisa cuti menyebut alasan sebenarnya
+$rincian = function ($masa, $jatah, $setuju, $proses) { return (object)['masa_kerja' => $masa, 'jatah' => $jatah, 'disetujui' => $setuju, 'diproses' => $proses, 'sisa' => $jatah - $setuju - $proses]; };
+assert(Md_dashboard::pesanSisaCutiKurang($rincian('B', 4, 0, 0), 4, 2027) === '');
+assert(strpos(Md_dashboard::pesanSisaCutiKurang($rincian('B', 4, 1, 2), 2, 2027), 'tinggal 1 hari') !== false);
+assert(strpos(Md_dashboard::pesanSisaCutiKurang($rincian('C', 0, 0, 0), 1, 2027), 'belum 1 tahun') !== false);
+assert(strpos(Md_dashboard::pesanSisaCutiKurang($rincian('D', 0, 0, 0), 1, 2027), 'tanggal kontrak') !== false);
 
 echo "OK\n";

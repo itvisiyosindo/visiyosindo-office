@@ -537,31 +537,91 @@ class Md_dashboard extends CI_Model
 
     function countCutiTahunan($id_pengaju)
     {
-        $this->db->select('IFNULL(SUM(total), 0) as totalAll');
-        $this->db->from('surat_cuti_tahunan');
-        $this->db->where('id_pengaju', $id_pengaju);
-        $this->db->where('ttd_3', 1);
-        $this->db->where('status !=', 5); // yang dibatalkan tidak dihitung
-        $this->db->where('YEAR(tgl_awal)', date('Y')); // hanya tahun ini
-        return $this->db->get()->row()->totalAll;
+        // Hanya cuti yang sudah disetujui final pada tahun ini
+        return array_sum(array_column($this->getCutiPadaTahun((int) date('Y'), $id_pengaju, true), 'hari'));
     }
 
+    /**
+     * Surat cuti yang memakai jatah tahun tertentu, dengan kolom `hari` = jumlah hari yang jatuh di tahun itu.
+     * Cuti yang melewati pergantian tahun dibagi ke masing-masing tahun.
+     *
+     * @param bool $hanyaDisetujui TRUE: hanya yang disetujui final; FALSE: termasuk yang masih diproses
+     */
+    private function getCutiPadaTahun($tahun, $id_pengaju = null, $hanyaDisetujui = true)
+    {
+        $tahun = (int) $tahun;
+        $this->db->select('id, id_pengaju, kode_cuti, alasan, total, tgl_awal, tgl_akhir, status, ttd_1, ttd_2, ttd_3')
+            ->from('surat_cuti_tahunan')
+            ->where('YEAR(tgl_awal) <=', $tahun)
+            ->where('(YEAR(tgl_awal) = ' . $tahun . ' OR YEAR(tgl_akhir) = ' . $tahun . ')', null, false);
+        if ($id_pengaju !== null) {
+            $this->db->where('id_pengaju', (int) $id_pengaju);
+        }
+        if ($hanyaDisetujui) {
+            $this->db->where('ttd_3', 1)->where('status !=', 5);
+        } else {
+            // Surat yang ditolak di salah satu tahap tidak memakai jatah
+            $this->db->where_in('status', array(0, 1, 2, 3))
+                ->where('IFNULL(ttd_1, 0) <> 2 AND IFNULL(ttd_2, 0) <> 2 AND IFNULL(ttd_3, 0) <> 2', null, false);
+        }
+        $rows = $this->db->order_by('tgl_awal', 'DESC')->order_by('id', 'DESC')->get()->result();
+
+        foreach ($rows as $row) {
+            $row->hari = (float) $row->total;
+            if (substr((string) $row->tgl_awal, 0, 4) < substr((string) $row->tgl_akhir, 0, 4)) {
+                $this->load->model('md_surat_part_two');
+                $hariTahunAwal = min($row->hari, $this->md_surat_part_two->hitungHariKerja($row->tgl_awal, substr($row->tgl_awal, 0, 4) . '-12-31'));
+                $row->hari = (int) substr($row->tgl_awal, 0, 4) === $tahun ? $hariTahunAwal : $row->hari - $hariTahunAwal;
+            }
+        }
+
+        return $rows;
+    }
 
     /**
-     * Sisa cuti yang masih bisa diajukan: jatah dikurangi cuti yang disetujui maupun yang masih diproses.
+     * Rincian sisa cuti untuk pengajuan: jatah dikurangi cuti yang disetujui maupun yang masih diproses.
+     * Masa kerja dihitung pada tanggal cuti, bukan pada hari pengajuan.
+     *
+     * @return object {masa_kerja, jatah, disetujui, diproses, sisa}
      */
-    function getSisaCutiUntukPengajuan($id_pengaju, $tahun, $pemerintah = 8)
+    function getSisaCutiUntukPengajuan($id_pengaju, $tgl_cuti, $pemerintah = 8)
     {
-        $jatah = $this->getJatahCutiTahunanByKategori($this->getMasaKerjaKategori($id_pengaju), max(0, 12 - (int) $pemerintah));
-        $row = $this->db->select('IFNULL(SUM(total), 0) as terpakai')
-            ->from('surat_cuti_tahunan')
-            ->where('id_pengaju', (int) $id_pengaju)
-            ->where_in('status', array(0, 1, 2, 3))
-            ->where('YEAR(tgl_awal)', (int) $tahun)
-            ->get()
-            ->row();
+        $masa_kerja = $this->getMasaKerjaKategori($id_pengaju, $tgl_cuti);
+        $jatah = $this->getJatahCutiTahunanByKategori($masa_kerja, max(0, 12 - (int) $pemerintah));
+        $disetujui = $diproses = 0;
+        foreach ($this->getCutiPadaTahun((int) substr($tgl_cuti, 0, 4), $id_pengaju, false) as $row) {
+            if ((int) $row->status === 3) {
+                $disetujui += $row->hari;
+            } else {
+                $diproses += $row->hari;
+            }
+        }
 
-        return $jatah - (float) $row->terpakai;
+        return (object) array(
+            'masa_kerja' => $masa_kerja,
+            'jatah'      => $jatah,
+            'disetujui'  => $disetujui,
+            'diproses'   => $diproses,
+            'sisa'       => $jatah - $disetujui - $diproses,
+        );
+    }
+
+    /**
+     * Alasan pengajuan cuti ditolak karena jatah, atau string kosong bila jatahnya cukup.
+     */
+    public static function pesanSisaCutiKurang($rincian, $hari, $tahun)
+    {
+        if ($hari <= $rincian->sisa) {
+            return '';
+        }
+        if ($rincian->masa_kerja === 'D') {
+            return 'Pengajuan ditolak: tanggal kontrak Anda belum terisi di sistem, jadi jatah cuti belum bisa dihitung. Hubungi General Affair untuk melengkapinya.';
+        }
+        if ($rincian->masa_kerja === 'C') {
+            return 'Pengajuan ditolak: masa kerja Anda belum 1 tahun pada tanggal cuti tersebut. Jika tanggal kontrak di sistem salah, hubungi General Affair.';
+        }
+        return 'Pengajuan ditolak: sisa cuti Anda tahun ' . $tahun . ' tinggal ' . max(0, $rincian->sisa) . ' hari, sedangkan yang diajukan ' . $hari . ' hari. Jatah '
+            . $rincian->jatah . ' hari, disetujui ' . $rincian->disetujui . ' hari, masih diproses ' . $rincian->diproses . ' hari.';
     }
 
 
@@ -625,14 +685,14 @@ class Md_dashboard extends CI_Model
     }
 
 
-    function getMasaKerjaKategori($id_pengguna)
+    function getMasaKerjaKategori($id_pengguna, $tgl_acuan = null)
     {
         $this->db->select('tgl_kontrak');
         $this->db->from('pengguna');
         $this->db->where('pengguna_id', $id_pengguna);
         $row = $this->db->get()->row();
 
-        return $this->getMasaKerjaKategoriFromTanggalKontrak($row ? $row->tgl_kontrak : null);
+        return $this->getMasaKerjaKategoriFromTanggalKontrak($row ? $row->tgl_kontrak : null, $tgl_acuan);
     }
 
     function getRekapSisaCutiKaryawanTahunBerjalan($pemerintah = 8, $tahun = null)
@@ -640,27 +700,28 @@ class Md_dashboard extends CI_Model
         $tahun = $tahun ? (int) $tahun : (int) date('Y');
         $jatah_dasar = max(0, 12 - (int) $pemerintah);
 
-        $sql = "SELECT p.pengguna_id, p.nama, p.no_pegawai, p.jabatan, p.tgl_kontrak,
-                       IFNULL(SUM(sct.total), 0) AS cuti_diambil
+        // Tahun berjalan memakai masa kerja hari ini, tahun lain memakai masa kerja di akhir tahun itu
+        $tgl_acuan = $tahun === (int) date('Y') ? date('Y-m-d') : $tahun . '-12-31';
+        $diambil = array();
+        foreach ($this->getCutiPadaTahun($tahun) as $cuti) {
+            $diambil[$cuti->id_pengaju] = ($diambil[$cuti->id_pengaju] ?? 0) + $cuti->hari;
+        }
+
+        $sql = "SELECT p.pengguna_id, p.nama, p.no_pegawai, p.jabatan, p.tgl_kontrak
                 FROM pengguna p
-                LEFT JOIN surat_cuti_tahunan sct
-                    ON sct.id_pengaju = p.pengguna_id
-                    AND sct.ttd_3 = 1
-                    AND sct.status <> 5
-                    AND YEAR(sct.tgl_awal) = ?
                 WHERE p.is_active = 1
                                     AND p.no_pegawai IS NOT NULL
                                     AND TRIM(p.no_pegawai) <> ''
                   AND p.pengguna_id NOT IN (1, 727, 714, 84, 109, 110, 79, 54, 72, 81, 70, 58, 69, 57, 74, 56, 83, 55, 107, 86, 37, 73, 68, 724, 94, 77)
-                GROUP BY p.pengguna_id, p.nama, p.no_pegawai, p.jabatan, p.tgl_kontrak
                 ORDER BY p.nama ASC";
 
-        $rows = $this->db->query($sql, array($tahun))->result();
+        $rows = $this->db->query($sql)->result();
 
         foreach ($rows as $row) {
-            $masa_kerja = $this->getMasaKerjaKategoriFromTanggalKontrak($row->tgl_kontrak);
+            $masa_kerja = $this->getMasaKerjaKategoriFromTanggalKontrak($row->tgl_kontrak, $tgl_acuan);
             $jatah_cuti = $this->getJatahCutiTahunanByKategori($masa_kerja, $jatah_dasar);
-            $cuti_diambil = (float) $row->cuti_diambil;
+            $cuti_diambil = (float) ($diambil[$row->pengguna_id] ?? 0);
+            $row->cuti_diambil = $cuti_diambil;
 
             $row->masa_kerja = $masa_kerja;
             $row->jatah_cuti = $jatah_cuti;
@@ -675,16 +736,7 @@ class Md_dashboard extends CI_Model
         $tahun = $tahun ? (int) $tahun : (int) date('Y');
 
         // Detail cuti di modal mengikuti perhitungan rekap: hanya cuti yang sudah disetujui final.
-        $rows = $this->db->select('id, kode_cuti, alasan, total, tgl_awal, tgl_akhir')
-            ->from('surat_cuti_tahunan')
-            ->where('id_pengaju', (int) $pengguna_id)
-            ->where('YEAR(tgl_awal)', $tahun)
-            ->where('ttd_3', 1)
-            ->where('status !=', 5)
-            ->order_by('tgl_awal', 'DESC')
-            ->order_by('id', 'DESC')
-            ->get()
-            ->result();
+        $rows = $this->getCutiPadaTahun($tahun, $pengguna_id);
 
         $result = array();
 
@@ -703,7 +755,7 @@ class Md_dashboard extends CI_Model
                 'tanggal_awal' => $tanggal_awal,
                 'tanggal_akhir' => $tanggal_akhir,
                 'tanggal_label' => $tanggal_label,
-                'total_hari' => (float) $row->total,
+                'total_hari' => (float) $row->hari,
                 'alasan' => (string) $row->alasan,
                 'status_key' => 'disetujui',
                 'status_label' => 'Disetujui',
@@ -776,15 +828,19 @@ class Md_dashboard extends CI_Model
         return array('key' => 'diajukan', 'label' => 'Baru Diajukan', 'counted' => false);
     }
 
-    private function getMasaKerjaKategoriFromTanggalKontrak($tgl_kontrak)
+    /**
+     * @param string|null $tgl_acuan Tanggal penilaian masa kerja (Y-m-d), default hari ini
+     */
+    public static function getMasaKerjaKategoriFromTanggalKontrak($tgl_kontrak, $tgl_acuan = null)
     {
-        if (empty($tgl_kontrak)) {
+        if (empty($tgl_kontrak) || strpos((string) $tgl_kontrak, '0000-00-00') === 0) {
             return 'D';
         }
 
         $tgl_kontrak_obj = new DateTime($tgl_kontrak);
-        $today = new DateTime();
-        $years = $today->diff($tgl_kontrak_obj)->y;
+        $acuan = new DateTime($tgl_acuan ?: 'today');
+        $selisih = $tgl_kontrak_obj->diff($acuan);
+        $years = $selisih->invert ? 0 : $selisih->y;
 
         if ($years >= 5) {
             return 'A';
