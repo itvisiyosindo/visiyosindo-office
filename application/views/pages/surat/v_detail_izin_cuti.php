@@ -76,12 +76,12 @@
 			if (!empty($data_sijk[0]->id_backup)) {
 				echo !empty($data_sijk[0]->ttd_backup)
 					? ' <span class="btn btn-info btn-sm"><i class="fas fa-user-check"></i> Disetujui Backup</span>'
-					: ' <span class="btn btn-outline-info btn-sm"><i class="fas fa-clock"></i> Menunggu Backup</span>';
+					: ' <span class="btn btn-secondary btn-sm"><i class="fas fa-clock"></i> Menunggu Backup</span>';
 			}
 			if (!empty($data_sijk[0]->id_atasan)) {
 				echo !empty($data_sijk[0]->ttd_atasan)
 					? ' <span class="btn btn-primary btn-sm"><i class="fas fa-check-double"></i> Diketahui Atasan</span>'
-					: ' <span class="btn btn-outline-primary btn-sm"><i class="fas fa-clock"></i> Menunggu Atasan</span>';
+					: ' <span class="btn btn-secondary btn-sm"><i class="fas fa-clock"></i> Menunggu Atasan</span>';
 			}
 			?>
 		</div>
@@ -121,6 +121,13 @@
 					<tr>
 						<td>Jabatan </td>
 						<td>:&nbsp;&nbsp; <?= $data_sijk[0]->jabatan ?></td>
+					</tr>
+					<tr>
+						<td>Backup Pekerjaan </td>
+						<td>:&nbsp;&nbsp; <?php if (!empty($backup_cuti)): ?>
+							<b><?= htmlspecialchars($backup_cuti->nama) ?></b> (<?= htmlspecialchars($backup_cuti->jabatan ?? '-') ?>)
+							<span class="badge badge-<?= $backup_cuti->disetujui ? 'success' : 'warning' ?>"><?= $backup_cuti->disetujui ? 'Bersedia' : 'Menunggu persetujuan backup' ?></span>
+						<?php else: ?>-<?php endif; ?></td>
 					</tr>
 					</tr>
 
@@ -392,6 +399,30 @@
 		})
 
 
+		$(document).on('click', '.btn-approve-backup, .btn-approve-atasan', function() {
+			var isBackup = $(this).hasClass('btn-approve-backup');
+			var jenis    = $(this).data('jenis');
+			var id       = $(this).data('id');
+			var url      = 'surat_part_two/' + (isBackup ? 'ttd_backup/' : 'ttd_atasan/') + jenis + '/' + id;
+			var title    = isBackup ? 'Setujui sebagai Backup Pekerjaan?' : 'Konfirmasi Mengetahui (Atasan)?';
+			Swal.fire({
+				title: title,
+				icon: 'question',
+				showCancelButton: true,
+				confirmButtonText: 'Ya',
+				cancelButtonText: 'Tidak'
+			}).then(function(result) {
+				if (result.value) {
+					$.ajax({
+						method: 'POST',
+						url: url,
+						dataType: 'JSON',
+						data: { csrf_token: token },
+						success: function(resp) { handleResponse(resp); }
+					});
+				}
+			});
+		});
 	})
 
 
@@ -400,28 +431,4 @@
 		window.history.back();
 	}
 
-	$(document).on('click', '.btn-approve-backup, .btn-approve-atasan', function() {
-		var isBackup = $(this).hasClass('btn-approve-backup');
-		var jenis    = $(this).data('jenis');
-		var id       = $(this).data('id');
-		var url      = 'surat_part_two/' + (isBackup ? 'ttd_backup/' : 'ttd_atasan/') + jenis + '/' + id;
-		var title    = isBackup ? 'Setujui sebagai Backup Pekerjaan?' : 'Konfirmasi Mengetahui (Atasan)?';
-		Swal.fire({
-			title: title,
-			icon: 'question',
-			showCancelButton: true,
-			confirmButtonText: 'Ya',
-			cancelButtonText: 'Tidak'
-		}).then(function(result) {
-			if (result.value) {
-				$.ajax({
-					method: 'POST',
-					url: url,
-					dataType: 'JSON',
-					data: { csrf_token: token },
-					success: function(resp) { handleResponse(resp); }
-				});
-			}
-		});
-	});
 </script>
