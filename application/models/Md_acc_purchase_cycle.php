@@ -69,6 +69,8 @@ class Md_acc_purchase_cycle extends CI_Model
             `id_gudang` INT(11) NULL,
             `id_divisi` INT(11) NULL,
             `status` VARCHAR(25) NOT NULL DEFAULT 'OPEN',
+            `tujuan_pengiriman` VARCHAR(80) NULL,
+            `alamat_pengiriman` TEXT NULL,
             `catatan` VARCHAR(255) NULL,
             `created_by` INT(11) NULL,
             `created_at` DATETIME NULL,
@@ -105,6 +107,8 @@ class Md_acc_purchase_cycle extends CI_Model
             `grand_total_orig` DECIMAL(18,2) NOT NULL DEFAULT 0.00,
             `grand_total_idr` DECIMAL(18,2) NOT NULL DEFAULT 0.00,
             `status` VARCHAR(25) NOT NULL DEFAULT 'OPEN',
+            `tujuan_pengiriman` VARCHAR(80) NULL,
+            `alamat_pengiriman` TEXT NULL,
             `catatan` VARCHAR(255) NULL,
             `created_by` INT(11) NULL,
             `created_at` DATETIME NULL,
@@ -176,6 +180,15 @@ class Md_acc_purchase_cycle extends CI_Model
             PRIMARY KEY (`id`),
             KEY `idx_acc_klv_tgl` (`tgl_klaim`, `status`)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci");
+
+        if ($this->_tableExists('acc_pesanan_beli')) {
+            if (!$this->_colExists('acc_pesanan_beli', 'tujuan_pengiriman')) {
+                @$this->db->query("ALTER TABLE `acc_pesanan_beli` ADD COLUMN `tujuan_pengiriman` VARCHAR(80) NULL AFTER `status`");
+            }
+            if (!$this->_colExists('acc_pesanan_beli', 'alamat_pengiriman')) {
+                @$this->db->query("ALTER TABLE `acc_pesanan_beli` ADD COLUMN `alamat_pengiriman` TEXT NULL AFTER `tujuan_pengiriman`");
+            }
+        }
 
         $db->db_debug        = $orig;
         self::$tablesChecked = true;
@@ -324,6 +337,71 @@ class Md_acc_purchase_cycle extends CI_Model
 
     /* ==================== PESANAN PEMBELIAN (PO) ==================== */
 
+    public function getPoShippingPresets()
+    {
+        $gudangRows = [];
+        if ($this->_tableExists('gudang')) {
+            $cols = $this->db->list_fields('gudang');
+            $sel  = 'nama_gudang'
+                . (in_array('alamat_gudang', $cols, true) ? ', alamat_gudang' : '')
+                . (in_array('lokasi', $cols, true) ? ', lokasi' : '');
+            $gudangRows = $this->db->select($sel)->where('status', 1)->get('gudang')->result();
+        }
+        $findGudangAddr = function (array $keywords, $fallback) use ($gudangRows) {
+            foreach ($gudangRows as $g) {
+                $nm = strtolower((string) ($g->nama_gudang ?? ''));
+                foreach ($keywords as $kw) {
+                    if ($nm !== '' && strpos($nm, $kw) !== false) {
+                        $addr = trim((string) ($g->alamat_gudang ?? ''));
+                        if ($addr === '') {
+                            $addr = trim((string) ($g->lokasi ?? ''));
+                        }
+                        if ($addr !== '' && strlen($addr) >= 8) {
+                            return $addr;
+                        }
+                    }
+                }
+            }
+            return $fallback;
+        };
+
+        $kantorAddr = 'Jl. Inpres No. 268 D, Marpoyan Damai, Pekanbaru, Riau';
+        if ($this->_tableExists('acc_pengaturan') && $this->_colExists('acc_pengaturan', 'alamat_perusahaan')) {
+            $pRow = $this->db->select('alamat_perusahaan')->limit(1)->get('acc_pengaturan')->row();
+            if ($pRow && trim((string) $pRow->alamat_perusahaan) !== '') {
+                $kantorAddr = trim((string) $pRow->alamat_perusahaan);
+            }
+        }
+
+        return [
+            [
+                'key'    => 'Gudang Jogja',
+                'label'  => 'Gudang Jogja',
+                'alamat' => $findGudangAddr(['jogja', 'yogya'], 'Jl. Sampaan-Berbah, RT07/RW16, Tegaltirto, Sleman, D. I. Yogyakarta'),
+            ],
+            [
+                'key'    => 'Gudang Jakarta',
+                'label'  => 'Gudang Jakarta',
+                'alamat' => $findGudangAddr(['jakarta', 'jkt'], 'AXA Tower, Suite 52, 45th Fl. Jl. Prof. Dr. Satrio Kav 18, Kuningan, Setiabudi, Jakarta Selatan'),
+            ],
+            [
+                'key'    => 'Gudang Pusat',
+                'label'  => 'Gudang Pusat',
+                'alamat' => $findGudangAddr(['pusat', 'pekanbaru', 'pkb'], 'Jl. Inpres No. 268 D, Marpoyan Damai, Pekanbaru, Riau'),
+            ],
+            [
+                'key'    => 'Kantor Pusat',
+                'label'  => 'Kantor Pusat',
+                'alamat' => $kantorAddr,
+            ],
+            [
+                'key'    => 'Manual',
+                'label'  => 'Isi Manual',
+                'alamat' => '',
+            ],
+        ];
+    }
+
     public function getPoList()
     {
         $out = [];
@@ -353,21 +431,30 @@ class Md_acc_purchase_cycle extends CI_Model
             ->order_by('d.id', 'ASC')
             ->get()
             ->result();
-        $hdr->supplier_alamat = '';
-        $hdr->supplier_kontak = '';
+        $hdr->supplier_alamat   = '';
+        $hdr->supplier_kontak   = '';
+        $hdr->supplier_is_impor = 0;
         if (!empty($hdr->nama_pemasok)) {
             if ($this->_tableExists('pemasok_utama')) {
-                $sp = $this->db->select('alamat_pemasok, contact')->where('nama_pemasok', $hdr->nama_pemasok)->limit(1)->get('pemasok_utama')->row();
+                $cols = $this->db->list_fields('pemasok_utama');
+                $sel  = 'alamat_pemasok, contact' . (in_array('is_impor', $cols, true) ? ', is_impor' : '');
+                $sp   = $this->db->select($sel)->where('nama_pemasok', $hdr->nama_pemasok)->limit(1)->get('pemasok_utama')->row();
                 if ($sp) {
-                    $hdr->supplier_alamat = (string) ($sp->alamat_pemasok ?? '');
-                    $hdr->supplier_kontak = (string) ($sp->contact ?? '');
+                    $hdr->supplier_alamat   = (string) ($sp->alamat_pemasok ?? '');
+                    $hdr->supplier_kontak   = (string) ($sp->contact ?? '');
+                    $hdr->supplier_is_impor = (int) ($sp->is_impor ?? 0);
                 }
             }
-            if ($hdr->supplier_alamat === '' && $this->_tableExists('acc_pemasok')) {
-                $sp2 = $this->db->select('alamat, kontak')->where('nama_pemasok', $hdr->nama_pemasok)->limit(1)->get('acc_pemasok')->row();
+            if ($hdr->supplier_alamat === '' && !$hdr->supplier_is_impor && $this->_tableExists('acc_pemasok')) {
+                $sp2 = $this->db->select('alamat, kontak, is_impor, negara')->where('nama_pemasok', $hdr->nama_pemasok)->limit(1)->get('acc_pemasok')->row();
                 if ($sp2) {
                     $hdr->supplier_alamat = (string) ($sp2->alamat ?? '');
                     $hdr->supplier_kontak = (string) ($sp2->kontak ?? '');
+                    $isImp = (int) ($sp2->is_impor ?? 0);
+                    if (!$isImp && !empty($sp2->negara) && stripos((string) $sp2->negara, 'indonesia') === false) {
+                        $isImp = 1;
+                    }
+                    $hdr->supplier_is_impor = $isImp;
                 }
             }
         }
@@ -410,10 +497,11 @@ class Md_acc_purchase_cycle extends CI_Model
             ? $existing->no_po
             : (trim((string) ($h['no_po'] ?? '')) ?: $accEngine->generateNoDokumen('PO_BELI', 'PO/VYM', $tgl));
 
+        $tglEst = trim((string) ($h['tgl_estimasi_tiba'] ?? ''));
         $poPayload = [
             'no_po'             => $no,
             'tgl_po'            => $tgl,
-            'tgl_estimasi_tiba' => !empty($h['tgl_estimasi_tiba']) ? $h['tgl_estimasi_tiba'] : date('Y-m-d', strtotime($tgl . ' +14 days')),
+            'tgl_estimasi_tiba' => ($tglEst !== '' && $tglEst !== '0000-00-00') ? $tglEst : null,
             'id_pr'             => !empty($h['id_pr']) ? (int) $h['id_pr'] : ($existing ? $existing->id_pr : null),
             'nama_pemasok'      => $sup,
             'id_divisi'         => !empty($h['id_divisi']) ? (int) $h['id_divisi'] : null,
@@ -424,6 +512,8 @@ class Md_acc_purchase_cycle extends CI_Model
             'grand_total_orig'  => $gt,
             'grand_total_idr'   => round($gt * $kurs, 2),
             'status'            => !empty($h['status']) ? strtoupper(trim((string) $h['status'])) : ($existing ? $existing->status : 'OPEN'),
+            'tujuan_pengiriman' => trim((string) ($h['tujuan_pengiriman'] ?? '')) ?: null,
+            'alamat_pengiriman' => trim((string) ($h['alamat_pengiriman'] ?? '')) ?: null,
             'catatan'           => trim((string) ($h['catatan'] ?? '')) ?: null,
         ];
 

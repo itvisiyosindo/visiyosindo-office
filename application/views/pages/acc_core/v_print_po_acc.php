@@ -15,27 +15,33 @@
     $showTtd    = !empty($show_ttd);
     $showCap    = !empty($show_cap);
     $showKop    = !empty($show_kop);
+    $isEn       = !empty($is_en);
     $qKop       = $showKop ? '1' : '0';
     $qTtd       = $showTtd ? '1' : '0';
     $qCap       = $showCap ? '1' : '0';
+    $qLang      = $isEn ? 'en' : 'id';
     $curr       = strtoupper((string) ($po->currency_code ?? 'IDR')) ?: 'IDR';
     $grandOrig  = (float) ($po->grand_total_orig ?? 0);
     $subOrig    = (float) ($po->subtotal_orig ?? 0);
     $ppnOrig    = (float) ($po->ppn_orig ?? 0);
     $ppnPct     = ($subOrig > 0 && $ppnOrig > 0) ? round(($ppnOrig / $subOrig) * 100) : 0;
 
-    $fmtTgl = function ($ymd) {
+    $fmtTgl = function ($ymd) use ($isEn) {
         if (!$ymd || $ymd === '0000-00-00') return '-';
-        $bln = [1 => 'Jan', 2 => 'Feb', 3 => 'Mar', 4 => 'Apr', 5 => 'Mei', 6 => 'Jun', 7 => 'Jul', 8 => 'Agu', 9 => 'Sep', 10 => 'Okt', 11 => 'Nov', 12 => 'Des'];
         $ts = strtotime((string) $ymd);
-        return $ts ? (date('d', $ts) . ' ' . $bln[(int) date('n', $ts)] . ' ' . date('Y', $ts)) : (string) $ymd;
+        if (!$ts) return (string) $ymd;
+        if ($isEn) return date('d M Y', $ts);
+        $bln = [1 => 'Jan', 2 => 'Feb', 3 => 'Mar', 4 => 'Apr', 5 => 'Mei', 6 => 'Jun', 7 => 'Jul', 8 => 'Agu', 9 => 'Sep', 10 => 'Okt', 11 => 'Nov', 12 => 'Des'];
+        return date('d', $ts) . ' ' . $bln[(int) date('n', $ts)] . ' ' . date('Y', $ts);
     };
-    $fmtAngka = function ($v) {
+    $fmtAngka = function ($v) use ($isEn) {
         $n = (float) $v;
-        return abs($n - round($n)) < 0.005
-            ? number_format(round($n), 0, ',', '.')
-            : number_format($n, 2, ',', '.');
+        $dec = abs($n - round($n)) < 0.005 ? 0 : 2;
+        return $isEn ? number_format($n, $dec, '.', ',') : number_format($n, $dec, ',', '.');
     };
+    $terbilangText = $isEn
+        ? (function_exists('terbilang_en') ? (string) terbilang_en($grandOrig, $curr) : $fmtAngka($grandOrig))
+        : (function_exists('terbilang') ? (string) terbilang($curr === 'USD' ? 2 : 1, (int) round($grandOrig)) : $fmtAngka($grandOrig));
     ?>
     <title>PURCHASE ORDER <?= htmlspecialchars((string) ($po->no_po ?? '')) ?> | <?= htmlspecialchars($companyName) ?></title>
     <style>
@@ -100,13 +106,16 @@
 <body>
     <div class="no-print">
         <div class="no-print-group">
-            <a class="btn <?= ($showTtd && $showCap) ? 'active' : '' ?>" href="<?= $basePrint . '?ttd=1&cap=1&kop=' . $qKop ?>">TTD + Cap</a>
-            <a class="btn <?= ($showTtd && !$showCap) ? 'active' : '' ?>" href="<?= $basePrint . '?ttd=1&cap=0&kop=' . $qKop ?>">TTD Saja</a>
-            <a class="btn <?= (!$showTtd) ? 'active' : '' ?>" href="<?= $basePrint . '?ttd=0&cap=0&kop=' . $qKop ?>">Polos (TTD Basah)</a>
+            <a class="btn <?= !$isEn ? 'active' : '' ?>" href="<?= $basePrint . '?lang=id&ttd=' . $qTtd . '&cap=' . $qCap . '&kop=' . $qKop ?>">Domestik (ID)</a>
+            <a class="btn <?= $isEn ? 'active' : '' ?>" href="<?= $basePrint . '?lang=en&ttd=' . $qTtd . '&cap=' . $qCap . '&kop=' . $qKop ?>">International (EN)</a>
+            <span style="color:#cbd5e1;">|</span>
+            <a class="btn <?= ($showTtd && $showCap) ? 'active' : '' ?>" href="<?= $basePrint . '?lang=' . $qLang . '&ttd=1&cap=1&kop=' . $qKop ?>"><?= $isEn ? 'Sign + Stamp' : 'TTD + Cap' ?></a>
+            <a class="btn <?= ($showTtd && !$showCap) ? 'active' : '' ?>" href="<?= $basePrint . '?lang=' . $qLang . '&ttd=1&cap=0&kop=' . $qKop ?>"><?= $isEn ? 'Sign Only' : 'TTD Saja' ?></a>
+            <a class="btn <?= (!$showTtd) ? 'active' : '' ?>" href="<?= $basePrint . '?lang=' . $qLang . '&ttd=0&cap=0&kop=' . $qKop ?>"><?= $isEn ? 'Plain' : 'Polos (TTD Basah)' ?></a>
         </div>
         <div class="no-print-group">
-            <a class="btn" href="<?= $basePrint . '?ttd=' . $qTtd . '&cap=' . $qCap . '&kop=' . ($showKop ? '0' : '1') ?>"><?= $showKop ? 'Kop: ON' : 'Kop: OFF' ?></a>
-            <button class="btn btn-primary" onclick="window.print()">Cetak / Simpan PDF</button>
+            <a class="btn" href="<?= $basePrint . '?lang=' . $qLang . '&ttd=' . $qTtd . '&cap=' . $qCap . '&kop=' . ($showKop ? '0' : '1') ?>"><?= $showKop ? ($isEn ? 'Letterhead: ON' : 'Kop: ON') : ($isEn ? 'Letterhead: OFF' : 'Kop: OFF') ?></a>
+            <button class="btn btn-primary" onclick="window.print()"><?= $isEn ? 'Print / Save PDF' : 'Cetak / Simpan PDF' ?></button>
         </div>
     </div>
 
@@ -131,28 +140,39 @@
 
         <div class="top-grid">
             <div class="sup-box">
-                <div style="font-size:9.5px;color:#334155;">Kepada / Pemasok :</div>
+                <div style="font-size:9.5px;color:#334155;"><?= $isEn ? 'To / Vendor :' : 'Kepada / Pemasok :' ?></div>
                 <div style="font-size:12px;font-weight:800;margin-top:2px;"><?= htmlspecialchars((string) ($po->nama_pemasok ?? '-')) ?></div>
                 <?php if (!empty($po->supplier_alamat)): ?>
                     <div style="margin-top:2px;"><?= nl2br(htmlspecialchars((string) $po->supplier_alamat)) ?></div>
                 <?php endif; ?>
                 <?php if (!empty($po->supplier_kontak)): ?>
-                    <div style="margin-top:2px;">Kontak: <?= htmlspecialchars((string) $po->supplier_kontak) ?></div>
+                    <div style="margin-top:2px;"><?= $isEn ? 'Contact' : 'Kontak' ?>: <?= htmlspecialchars((string) $po->supplier_kontak) ?></div>
                 <?php endif; ?>
             </div>
             <div class="meta-box">
                 <table class="meta-grid">
                     <tr>
-                        <td><span class="meta-lbl">No. Purchase Order</span><span class="meta-val"><?= htmlspecialchars((string) ($po->no_po ?? '-')) ?></span></td>
-                        <td><span class="meta-lbl">Tanggal PO</span><span class="meta-val"><?= htmlspecialchars($fmtTgl($po->tgl_po ?? '')) ?></span></td>
+                        <td><span class="meta-lbl"><?= $isEn ? 'PO Number' : 'No. Purchase Order' ?></span><span class="meta-val"><?= htmlspecialchars((string) ($po->no_po ?? '-')) ?></span></td>
+                        <td><span class="meta-lbl"><?= $isEn ? 'PO Date' : 'Tanggal PO' ?></span><span class="meta-val"><?= htmlspecialchars($fmtTgl($po->tgl_po ?? '')) ?></span></td>
                     </tr>
                     <tr>
-                        <td><span class="meta-lbl">Estimasi Tiba</span><span class="meta-val"><?= htmlspecialchars($fmtTgl($po->tgl_estimasi_tiba ?? '')) ?></span></td>
-                        <td><span class="meta-lbl">Mata Uang / Kurs</span><span class="meta-val"><?= htmlspecialchars($curr) ?><?= $curr !== 'IDR' ? (' (Rp ' . $fmtAngka($po->kurs ?? 1) . ')') : '' ?></span></td>
+                        <td><span class="meta-lbl"><?= $isEn ? 'Expected Delivery' : 'Estimasi Tiba' ?></span><span class="meta-val"><?= htmlspecialchars($fmtTgl($po->tgl_estimasi_tiba ?? '')) ?></span></td>
+                        <td><span class="meta-lbl"><?= $isEn ? 'Currency' : 'Mata Uang / Kurs' ?></span><span class="meta-val"><?= htmlspecialchars($curr) ?><?= (!$isEn && $curr !== 'IDR') ? (' (Rp ' . $fmtAngka($po->kurs ?? 1) . ')') : '' ?></span></td>
                     </tr>
                     <tr>
-                        <td><span class="meta-lbl">Status PO</span><span class="meta-val"><?= htmlspecialchars((string) ($po->status ?? 'OPEN')) ?></span></td>
-                        <td><span class="meta-lbl">Kirim Ke</span><span class="meta-val"><?= htmlspecialchars($companyName) ?></span></td>
+                        <td><span class="meta-lbl"><?= $isEn ? 'PO Status' : 'Status PO' ?></span><span class="meta-val"><?= htmlspecialchars((string) ($po->status ?? 'OPEN')) ?></span></td>
+                        <td>
+                            <span class="meta-lbl"><?= $isEn ? 'Ship To' : 'Kirim Ke' ?></span>
+                            <?php
+                            $tujuanKirim = trim((string) ($po->tujuan_pengiriman ?? ''));
+                            $alamatKirim = trim((string) ($po->alamat_pengiriman ?? ''));
+                            $tujuanLabel = ($tujuanKirim !== '' && strcasecmp($tujuanKirim, 'Manual') !== 0) ? $tujuanKirim : '';
+                            ?>
+                            <span class="meta-val"><?= htmlspecialchars($companyName . ($tujuanLabel !== '' ? (' (' . $tujuanLabel . ')') : '')) ?></span>
+                            <?php if ($alamatKirim !== ''): ?>
+                                <div style="font-size:9.5px;color:#1f2937;margin-top:2px;line-height:1.35;"><?= nl2br(htmlspecialchars($alamatKirim)) ?></div>
+                            <?php endif; ?>
+                        </td>
                     </tr>
                 </table>
             </div>
@@ -162,12 +182,12 @@
             <thead>
                 <tr>
                     <th style="width:32px;">No</th>
-                    <th style="width:95px;">Kode Barang</th>
-                    <th>Nama Barang / Uraian</th>
+                    <th style="width:95px;"><?= $isEn ? 'Item Code' : 'Kode Barang' ?></th>
+                    <th><?= $isEn ? 'Item Description' : 'Nama Barang / Uraian' ?></th>
                     <th style="width:58px;">Qty</th>
-                    <th style="width:65px;">Satuan</th>
-                    <th style="width:105px;">@Harga (<?= htmlspecialchars($curr) ?>)</th>
-                    <th style="width:115px;">Jumlah (<?= htmlspecialchars($curr) ?>)</th>
+                    <th style="width:65px;"><?= $isEn ? 'Unit' : 'Satuan' ?></th>
+                    <th style="width:105px;"><?= $isEn ? 'Unit Price' : '@Harga' ?> (<?= htmlspecialchars($curr) ?>)</th>
+                    <th style="width:115px;"><?= $isEn ? 'Amount' : 'Jumlah' ?> (<?= htmlspecialchars($curr) ?>)</th>
                 </tr>
             </thead>
             <tbody>
@@ -186,15 +206,15 @@
         </table>
 
         <div class="terbilang-row">
-            <div class="terbilang-lbl">Terbilang :</div>
-            <div class="terbilang-box"><?= function_exists('terbilang') ? htmlspecialchars((string) terbilang($curr === 'USD' ? 2 : 1, (int) round($grandOrig))) : $fmtAngka($grandOrig) ?></div>
+            <div class="terbilang-lbl"><?= $isEn ? 'Amount in Words :' : 'Terbilang :' ?></div>
+            <div class="terbilang-box"><?= htmlspecialchars($terbilangText) ?></div>
         </div>
 
         <div class="bottom-grid">
             <div class="bottom-left">
                 <div class="note-box">
-                    <strong>Catatan / Keterangan :</strong><br>
-                    <?= !empty($po->catatan) ? nl2br(htmlspecialchars((string) $po->catatan)) : 'Mohon konfirmasi ketersediaan stok dan jadwal pengiriman barang sesuai rincian Purchase Order ini.' ?>
+                    <strong><?= $isEn ? 'Notes / Remarks :' : 'Catatan / Keterangan :' ?></strong><br>
+                    <?= !empty($po->catatan) ? nl2br(htmlspecialchars((string) $po->catatan)) : ($isEn ? 'Please confirm stock availability and delivery schedule according to this Purchase Order.' : 'Mohon konfirmasi ketersediaan stok dan jadwal pengiriman barang sesuai rincian Purchase Order ini.') ?>
                 </div>
                 <div class="sig-row">
                     <div class="sig-col">
@@ -206,7 +226,7 @@
                         <div class="sig-name"><?= $showTtd ? htmlspecialchars($signerName) : '&nbsp;' ?></div>
                     </div>
                     <div class="sig-col">
-                        <div>Konfirmasi Pemasok</div>
+                        <div><?= $isEn ? 'Vendor Confirmation' : 'Konfirmasi Pemasok' ?></div>
                         <div class="sig-stage"></div>
                         <div class="sig-name">&nbsp;</div>
                     </div>
@@ -216,16 +236,18 @@
             <div class="bottom-right">
                 <table class="tot-tbl">
                     <tr><td>Sub Total</td><td class="num"><?= htmlspecialchars($curr) ?> <?= $fmtAngka($subOrig) ?></td></tr>
-                    <tr><td>PPN <?= $ppnPct > 0 ? '(' . $ppnPct . '%)' : '(0%)' ?></td><td class="num"><?= htmlspecialchars($curr) ?> <?= $fmtAngka($ppnOrig) ?></td></tr>
+                    <?php if (!$isEn || $ppnOrig > 0): ?>
+                        <tr><td><?= $isEn ? 'VAT' : 'PPN' ?> <?= $ppnPct > 0 ? '(' . $ppnPct . '%)' : '(0%)' ?></td><td class="num"><?= htmlspecialchars($curr) ?> <?= $fmtAngka($ppnOrig) ?></td></tr>
+                    <?php endif; ?>
                     <tr class="grand"><td>Grand Total</td><td class="num"><?= htmlspecialchars($curr) ?> <?= $fmtAngka($grandOrig) ?></td></tr>
-                    <?php if ($curr !== 'IDR'): ?>
+                    <?php if (!$isEn && $curr !== 'IDR'): ?>
                         <tr><td style="font-size:9.5px;color:#475569;">Ekuivalen IDR</td><td class="num" style="font-size:9.5px;color:#475569;">Rp <?= $fmtAngka($po->grand_total_idr ?? 0) ?></td></tr>
                     <?php endif; ?>
                 </table>
             </div>
         </div>
 
-        <div class="page-foot">Dicetak melalui Visi Accounting &mdash; <?= date('d/m/Y H:i') ?></div>
+        <div class="page-foot"><?= $isEn ? 'Printed via Visi Accounting' : 'Dicetak melalui Visi Accounting' ?> &mdash; <?= date('d/m/Y H:i') ?></div>
     </div>
 </body>
 </html>

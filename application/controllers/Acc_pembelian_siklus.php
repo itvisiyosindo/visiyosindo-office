@@ -47,6 +47,7 @@ class Acc_pembelian_siklus extends CI_Controller
         $page_data['suppliers']      = $this->md_acc_purchase->getUnifiedSuppliers();
         $page_data['barang_list']    = $this->md_acc_inventory->getBarangOptions();
         $page_data['gudang_list']    = $this->md_acc_inventory->getGudangOptions();
+        $page_data['ship_presets']   = $this->md_purch_cycle->getPoShippingPresets();
         $page_data['divisi_list']    = $this->md_acc_core->getDivisiList(true);
         $page_data['currencies']     = $this->md_acc_core->getMataUangList(true);
         $page_data['default_dari']   = date('Y-01-01');
@@ -186,6 +187,10 @@ class Acc_pembelian_siklus extends CI_Controller
         $showTtd = $this->input->get('ttd', true) !== '0';
         $showCap = $showTtd && ($this->input->get('cap', true) !== '0');
         $showKop = $this->input->get('kop', true) !== '0';
+        $langReq = strtolower(trim((string) $this->input->get('lang', true)));
+        $curr    = strtoupper((string) ($po->currency_code ?? 'IDR')) ?: 'IDR';
+        $autoEn  = ($curr !== 'IDR') || !empty($po->supplier_is_impor);
+        $isEn    = ($langReq === 'en') ? true : (($langReq === 'id') ? false : $autoEn);
 
         $this->load->view('pages/acc_core/v_print_po_acc', [
             'po'         => $po,
@@ -193,6 +198,7 @@ class Acc_pembelian_siklus extends CI_Controller
             'show_ttd'   => $showTtd,
             'show_cap'   => $showCap,
             'show_kop'   => $showKop,
+            'is_en'      => $isEn,
         ]);
     }
 }

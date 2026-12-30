@@ -77,10 +77,11 @@ document.addEventListener('DOMContentLoaded', function() {
     var baseUrl = '<?= base_url() ?>', activeTab = '<?= htmlspecialchars($active_tab) ?>', prPoMode = 'PR';
     var barangs = <?= json_encode(array_map(function($b){ return ['id'=>(int)$b->id_barang,'nama'=>$b->nama_barang,'kode'=>$b->kode_barang,'sat'=>$b->nama_satuan?:'Unit','cost'=>(float)($b->harga_beli_terakhir?:$b->avg_cost_idr?:0)]; }, $barang_list)) ?>;
     var gudangs = <?= json_encode(array_map(function($g){ return ['id'=>(int)$g->id_gudang,'nama'=>$g->nama_gudang]; }, $gudang_list)) ?>;
+    var shipPresets = <?= json_encode($ship_presets ?? [], JSON_UNESCAPED_UNICODE) ?>;
     var suppliers = <?= json_encode(array_values(array_filter(array_map(function($sp){
         $nm = trim((string) ($sp->nama_pemasok ?? ($sp->nama ?? '')));
         if ($nm === '') return null;
-        return ['nama' => $nm, 'label' => (string) ($sp->label ?? $nm), 'curr' => (string) ($sp->default_currency ?? 'IDR')];
+        return ['nama' => $nm, 'label' => (string) ($sp->label ?? $nm), 'curr' => (string) ($sp->default_currency ?? 'IDR'), 'impor' => (int) ($sp->is_impor ?? 0)];
     }, $suppliers)))) ?>;
     function esc(s) { return s === null || s === undefined ? '' : String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
     function fmtNum(v) { return Number(v || 0).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
@@ -186,16 +187,46 @@ document.addEventListener('DOMContentLoaded', function() {
             suppliers.forEach(function(sp){
                 var sel = (d.nama_pemasok && d.nama_pemasok === sp.nama) ? 'selected' : '';
                 if (sel) hasMatch = true;
-                sOpt += '<option value="'+esc(sp.nama)+'" data-curr="'+esc(sp.curr)+'" '+sel+'>'+esc(sp.label)+'</option>';
+                sOpt += '<option value="'+esc(sp.nama)+'" data-curr="'+esc(sp.curr)+'" data-impor="'+(sp.impor?1:0)+'" '+sel+'>'+esc(sp.label)+'</option>';
             });
             if (d.nama_pemasok && !hasMatch) {
                 sOpt += '<option value="'+esc(d.nama_pemasok)+'" selected>'+esc(d.nama_pemasok)+'</option>';
             }
-            $('#prPoHeadFields').html('<div class="form-group col-md-4"><label class="acc-form-label">Pemasok *</label><select class="form-control" name="nama_pemasok" id="po_nama_pemasok" required>'+sOpt+'</select></div><div class="form-group col-md-2"><label class="acc-form-label">Tgl PO</label><input type="date" class="form-control" name="tgl_po" value="'+esc(d.tgl_po||'<?= date('Y-m-d') ?>')+'"></div><div class="form-group col-md-2"><label class="acc-form-label">Valuta</label><select class="form-control" name="currency_code" id="po_currency"><option value="IDR" '+(cur==='IDR'?'selected':'')+'>IDR</option><option value="USD" '+(cur==='USD'?'selected':'')+'>USD</option><option value="EUR" '+(cur==='EUR'?'selected':'')+'>EUR</option><option value="SGD" '+(cur==='SGD'?'selected':'')+'>SGD</option></select></div><div class="form-group col-md-2"><label class="acc-form-label">Kurs</label><input type="number" step="0.01" class="form-control" name="kurs" value="'+(d.kurs||1)+'"></div><div class="form-group col-md-2 d-flex align-items-end"><label class="mb-2"><input type="checkbox" name="kena_ppn" value="1" '+ppnChk+'> PPN 11%</label></div>');
+            var estVal = (d.tgl_estimasi_tiba && d.tgl_estimasi_tiba !== '0000-00-00') ? d.tgl_estimasi_tiba : '';
+            var curShip = d.tujuan_pengiriman || '';
+            var shipOpt = '<option value="">-- Pilih Tujuan Pengiriman --</option>';
+            shipPresets.forEach(function(sp){
+                shipOpt += '<option value="'+esc(sp.key)+'" data-alamat="'+esc(sp.alamat||'')+'" '+(curShip===sp.key?'selected':'')+'>'+esc(sp.label)+'</option>';
+            });
+            $('#prPoHeadFields').html(
+                '<div class="form-group col-md-4"><label class="acc-form-label">Pemasok *</label><select class="form-control" name="nama_pemasok" id="po_nama_pemasok" required>'+sOpt+'</select></div>' +
+                '<div class="form-group col-md-2"><label class="acc-form-label">Tgl PO</label><input type="date" class="form-control" name="tgl_po" value="'+esc(d.tgl_po||'<?= date('Y-m-d') ?>')+'"></div>' +
+                '<div class="form-group col-md-2"><label class="acc-form-label">Estimasi Tiba <small class="text-muted">(opsional)</small></label><input type="date" class="form-control" name="tgl_estimasi_tiba" value="'+esc(estVal)+'"></div>' +
+                '<div class="form-group col-md-1"><label class="acc-form-label">Valuta</label><select class="form-control" name="currency_code" id="po_currency"><option value="IDR" '+(cur==='IDR'?'selected':'')+'>IDR</option><option value="USD" '+(cur==='USD'?'selected':'')+'>USD</option><option value="EUR" '+(cur==='EUR'?'selected':'')+'>EUR</option><option value="SGD" '+(cur==='SGD'?'selected':'')+'>SGD</option></select></div>' +
+                '<div class="form-group col-md-2"><label class="acc-form-label">Kurs</label><input type="number" step="0.01" class="form-control" name="kurs" value="'+(d.kurs||1)+'"></div>' +
+                '<div class="form-group col-md-1 d-flex align-items-end"><label class="mb-2 text-nowrap"><input type="checkbox" name="kena_ppn" value="1" '+ppnChk+'> PPN 11%</label></div>' +
+                '<div class="form-group col-md-4"><label class="acc-form-label">Tujuan Pengiriman</label><select class="form-control" name="tujuan_pengiriman" id="po_tujuan_kirim">'+shipOpt+'</select></div>' +
+                '<div class="form-group col-md-8"><label class="acc-form-label">Alamat Pengiriman <small class="text-muted">(otomatis terisi atau ketik manual)</small></label><input type="text" class="form-control" name="alamat_pengiriman" id="po_alamat_kirim" value="'+esc(d.alamat_pengiriman||'')+'" placeholder="Pilih tujuan pengiriman atau ketik alamat lengkap..."></div>' +
+                '<div class="form-group col-md-12"><label class="acc-form-label">Catatan PO <small class="text-muted">(opsional, tampil di cetakan PO)</small></label><input type="text" class="form-control" name="catatan" value="'+esc(d.catatan||'')+'" placeholder="Syarat pengiriman / catatan tambahan untuk pemasok..."></div>'
+            );
+            $('#po_tujuan_kirim').on('change', function(){
+                var val = $(this).val();
+                var adr = $(this).find(':selected').attr('data-alamat') || '';
+                if (val === 'Manual') {
+                    $('#po_alamat_kirim').val('').focus();
+                } else if (adr !== '') {
+                    $('#po_alamat_kirim').val(adr);
+                }
+            });
             initSelect2InModal($('#po_nama_pemasok'), $('#modalPrPo'), true, '-- Pilih / Ketik Pemasok --');
             $('#po_nama_pemasok').on('change', function(){
-                var c = $(this).find(':selected').data('curr');
-                if (c && !d.id) $('#po_currency').val(c);
+                var $op = $(this).find(':selected');
+                var c = $op.data('curr');
+                var isImp = Number($op.data('impor') || 0) === 1;
+                if (!d.id) {
+                    if (c) $('#po_currency').val(c);
+                    $('#formPrPo input[name="kena_ppn"]').prop('checked', !isImp && (!c || c === 'IDR'));
+                }
             });
         }
     }
