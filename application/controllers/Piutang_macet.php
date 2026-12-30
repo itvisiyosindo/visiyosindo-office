@@ -95,7 +95,7 @@ class Piutang_macet extends CI_Controller
             return;
         }
 
-        $page_data['switch']         = 'home';
+        $page_data['switch']          = 'marketing';
         $page_data['page_name']      = 'v_piutang_macet';
         $page_data['page_title']     = 'Tracking Piutang';
         $page_data['page_desc']      = 'Input manual data piutang, skema DP & cicilan, jadwal pembayaran, bukti bayar (ACC Accounting/Finance), dan pernyataan customer';

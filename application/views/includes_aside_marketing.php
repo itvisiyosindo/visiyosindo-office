@@ -19,7 +19,7 @@
 								<option value="<?= base_url('dashboard_kepegawaian') ?>">Kepegawaian</option>
 								<option value="<?= base_url('dashboard_helpdesk') ?>">Helpdesk</option>
 								<option value="<?= base_url('dashboard_inventory') ?>">Inventory</option>
-								<?php if (isAdmin() || isHrd() || isTeamMarketing() || isCRO() || isGa() || sessPenggunaId() == '75' || sessPenggunaId() == '755' || sessPenggunaId() == '754' || sessPenggunaId() == '64' || sessPenggunaId() == '747') { ?>
+								<?php if (isAdmin() || isHrd() || isTeamMarketing() || isCRO() || isGa() || (function_exists('canAccessPiutangMacet') && canAccessPiutangMacet()) || sessPenggunaId() == '75' || sessPenggunaId() == '755' || sessPenggunaId() == '754' || sessPenggunaId() == '64' || sessPenggunaId() == '747') { ?>
 									<option value="<?= base_url('dashboard_marketing') ?>" selected>Marketing</option>
 								<?php } ?>
 								<?php if (isAdmin() || isHrd() || isCRO() || isGa() || sessPenggunaId() == '54' || sessPenggunaId() == '84' || sessPenggunaId() == '75' || sessPenggunaId() == '15' || sessPenggunaId() == '736' || sessPenggunaId() == '754' || sessPenggunaId() == '25' || sessPenggunaId() == '757' || sessPenggunaId() == '770' || sessPenggunaId() == '780' || isYuliannisa()) { ?>
@@ -251,6 +251,29 @@
 									</li>
 								<?php } ?>
 							</ul>
+						</li>
+					<?php } ?>
+
+					<?php if (function_exists('canAccessPiutangMacet') && canAccessPiutangMacet()) { ?>
+						<?php
+						$ciPm =& get_instance();
+						$pendingPmAcc = 0;
+						if ((function_exists('canAccPiutangMacet') ? canAccPiutangMacet() : (isAdmin() || isAccountingUser())) && isset($ciPm->db) && $ciPm->db->table_exists('piutang_macet_bukti')) {
+							$pendingPmAcc = (int) $ciPm->db->from('piutang_macet_bukti')
+								->where('status_acc', 'PENDING')
+								->count_all_results();
+						}
+						?>
+						<li class="<?= $page_name == 'v_piutang_macet' ? 'nav-active' : '' ?>">
+							<a class="nav-link" href="<?= base_url('piutang_macet') ?>">
+								<i class="fas fa-exclamation-triangle text-warning" aria-hidden="true"></i>
+								<span>
+									Tracking Piutang
+									<?php if ($pendingPmAcc > 0): ?>
+										<span class="badge badge-danger ml-1"><?= $pendingPmAcc ?></span>
+									<?php endif; ?>
+								</span>
+							</a>
 						</li>
 					<?php } ?>
 
