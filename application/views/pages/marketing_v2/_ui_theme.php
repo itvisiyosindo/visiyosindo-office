@@ -287,6 +287,60 @@ $mktCanConfig = function_exists('isAdmin') && (isAdmin() || isHrd() || isEksekut
     font-size: 11.5px;
     border-radius: 6px;
 }
+/* Netralisir aturan global Surat (.card-body .text-right > .btn { color:#fff; border:none }) di includes_css.php */
+.mkt-v2 .card-body .text-right > .btn,
+.mkt-v2 .card-body .text-right > a.btn,
+.mkt-v2 .card-body .text-right > button.btn {
+    cursor: pointer !important;
+    box-shadow: none !important;
+}
+.mkt-v2 .card-body .text-right > .btn.btn-xs {
+    padding: 3px 8px !important;
+    font-size: 11.5px !important;
+    border-radius: 6px !important;
+}
+.mkt-v2 .card-body .text-right > .btn-light {
+    background-color: #f1f5f9 !important;
+    color: #334155 !important;
+    border: 1px solid #cbd5e1 !important;
+}
+.mkt-v2 .card-body .text-right > .btn-light:hover {
+    background-color: #e2e8f0 !important;
+    color: #0f172a !important;
+}
+.mkt-v2 .card-body .text-right > .btn-outline-primary {
+    background-color: #ffffff !important;
+    color: #1d4ed8 !important;
+    border: 1px solid #2563eb !important;
+}
+.mkt-v2 .card-body .text-right > .btn-outline-primary:hover {
+    background-color: #2563eb !important;
+    color: #ffffff !important;
+}
+.mkt-v2 .card-body .text-right > .btn-outline-danger {
+    background-color: #ffffff !important;
+    color: #dc2626 !important;
+    border: 1px solid #dc2626 !important;
+}
+.mkt-v2 .card-body .text-right > .btn-outline-danger:hover {
+    background-color: #dc2626 !important;
+    color: #ffffff !important;
+}
+.mkt-v2 .card-body .text-right > .btn-outline-secondary {
+    background-color: #ffffff !important;
+    color: #475569 !important;
+    border: 1px solid #94a3b8 !important;
+}
+.mkt-v2 .card-body .text-right > .btn-outline-info {
+    background-color: #ffffff !important;
+    color: #0284c7 !important;
+    border: 1px solid #0284c7 !important;
+}
+.mkt-v2 .card-body .text-right > .btn-outline-success {
+    background-color: #ffffff !important;
+    color: #16a34a !important;
+    border: 1px solid #16a34a !important;
+}
 
 /* Alerts */
 .mkt-v2 .alert {
