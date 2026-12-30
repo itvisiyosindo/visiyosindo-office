@@ -82,6 +82,7 @@ class Surat_part_two extends CI_Controller
         $page_data['switch']        = $this->id_navbar();
         $page_data['data_sijk']      = $this->md_surat_part_two->getCutiById($param3);
         $cuti                       = $page_data['data_sijk'];
+        $page_data['backup_cuti']   = $this->md_surat_part_two->getBackupCuti([$param3])[(int)$param3] ?? null;
         if (empty($cuti)) {
           show_404();
           return;
@@ -3188,6 +3189,7 @@ class Surat_part_two extends CI_Controller
       //$dt    = $this->md_surat_list->getAllMygc(sessPenggunaId());
       $dt     = $this->md_surat_part_two->getAllCUTI();
       $cooldownMap = getWaResendCooldownMapFromRows('cuti', $dt['data'], 'idGc', 3600);
+      $backupMap = $this->md_surat_part_two->getBackupCuti(array_column($dt['data'], 'idGc'));
       $start = $this->input->post('start');
       $data  = array();
       foreach ($dt['data'] as $row) {
@@ -3228,6 +3230,10 @@ class Surat_part_two extends CI_Controller
         $th[] = $pukul;
         $th[] = $row->total;
         $th[] = $stat_surat;
+        $backup = $backupMap[(int)$row->idGc] ?? null;
+        $th[] = $backup
+          ? htmlspecialchars($backup->nama) . '<br><span class="badge badge-' . ($backup->disetujui ? 'success">Bersedia' : 'warning">Menunggu') . '</span>'
+          : '-';
         $th[] = $li_btn;
         $data[] = $th;
       }

@@ -445,6 +445,48 @@ class Md_surat_part_two extends CI_Model
 	}
 
 	/**
+	 * Karyawan backup per surat cuti: [id surat => (object)[nama, jabatan, disetujui]].
+	 * Surat lama yang kolom id_backup-nya kosong dicari dari notifikasi yang dikirim ke backup saat pengajuan.
+	 */
+	function getBackupCuti(array $ids)
+	{
+		$ids = array_filter(array_map('intval', $ids));
+		$hasil = [];
+		if (empty($ids)) {
+			return $hasil;
+		}
+
+		if ($this->db->field_exists('id_backup', 'surat_cuti_tahunan')) {
+			$adaTtd = $this->db->field_exists('ttd_backup', 'surat_cuti_tahunan');
+			$rows = $this->db->select('c.id, p.nama, p.jabatan, ' . ($adaTtd ? 'c.ttd_backup' : '0') . ' as disetujui', FALSE)
+				->from('surat_cuti_tahunan c')
+				->join('pengguna p', 'p.pengguna_id = c.id_backup')
+				->where_in('c.id', $ids)
+				->get()
+				->result();
+			foreach ($rows as $row) {
+				$hasil[(int)$row->id] = $row;
+			}
+		}
+
+		$sisa = array_diff($ids, array_keys($hasil));
+		if (!empty($sisa)) {
+			$rows = $this->db->select('c.id, p.nama, p.jabatan, 0 as disetujui', FALSE)
+				->from('surat_cuti_tahunan c')
+				->join('notifikasipengguna n', "n.idsurat = c.id AND n.keterangan LIKE CONCAT('Backup Pekerjaan:%(', c.kode_cuti, ')%')", 'inner', FALSE)
+				->join('pengguna p', 'p.pengguna_id = n.id_pengguna')
+				->where_in('c.id', $sisa)
+				->get()
+				->result();
+			foreach ($rows as $row) {
+				$hasil[(int)$row->id] = $row;
+			}
+		}
+
+		return $hasil;
+	}
+
+	/**
 	 * Pastikan kolom backup dan atasan tersedia di tabel cuti.
 	 */
 	function ensureCutiBackupColumns()
