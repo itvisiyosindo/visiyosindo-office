@@ -541,7 +541,7 @@ if (!function_exists('lap_limit_text')) {
 								<td>
 									<?php 
 									$show_point_score = false;
-									if ($firstRow && !isset($point_score_rendered[$row->point])) {
+									if (empty($row->is_lepas) && $firstRow && !isset($point_score_rendered[$row->point])) {
 										if (isset($point_has_lap[$row->point])) {
 											if ($row->nilai_isi == 1) {
 												$show_point_score = true;

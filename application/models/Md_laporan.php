@@ -693,7 +693,76 @@ class Md_laporan extends CI_Model
         $this->db->order_by('jd.id_urut', 'ASC');
         $this->db->order_by('l.tanggal', 'ASC');
 
-        return $this->db->get()->result();
+        $rows = $this->db->get()->result();
+        if (empty($rows)) {
+            return $rows; // pemanggil punya fallback sendiri
+        }
+
+        return array_merge($rows, $this->_getLaporanLepas($start_date, $end_date, $id, $rows));
+    }
+
+    /**
+     * Laporan yang id_job-nya tidak lagi menunjuk ke poin jobdesk yang tampil
+     * (poin dihapus / dibuat ulang). Tetap ditampilkan agar isi laporan tidak terlihat hilang.
+     * Barisnya tidak punya point, jadi tidak membuat kolom nilai baru (tandanya: is_lepas = 1).
+     */
+    private function _getLaporanLepas($start_date, $end_date, $id, array $rows)
+    {
+        $tampil = [];
+        foreach ($rows as $r) {
+            if (!empty($r->id_lap)) {
+                $tampil[(int)$r->id_lap] = true;
+            }
+        }
+
+        $this->db->select('
+            l.id as id_lap, 
+            l.tanggal, 
+            l.id_pengaju, 
+            l.id_job,
+            l.jobdesc, 
+            l.jenis, 
+            l.progress, 
+            l.kendala,
+            l.solusi, 
+            l.status_pekerjaan, 
+            l.link,
+            l.ket_hasil, 
+            l.pihak, 
+            l.keterangan, 
+            l.nilai,  
+            l.nilai_b,  
+            l.nilai_pencapaian_a,  
+            l.nilai_pencapaian_b, 
+            l.status, 
+            l.id_task_beta_log,
+            l.created_at,
+            jd.deskripsi as deskripsi_lama
+        ');
+        $this->db->from('laporan l');
+        $this->db->join('jobdesc_detail jd', 'jd.id = l.id_job AND jd.idPengguna = l.id_pengaju', 'left');
+        $this->db->where('l.id_pengaju', (int)$id);
+        $this->db->where('l.tanggal >=', $start_date);
+        $this->db->where('l.tanggal <=', $end_date);
+        $this->db->where('(l.status IS NULL OR l.status != 3)', null, false);
+        $this->db->order_by('l.id_job', 'ASC');
+        $this->db->order_by('l.tanggal', 'ASC');
+
+        $lepas = [];
+        foreach ($this->db->get()->result() as $l) {
+            if (isset($tampil[(int)$l->id_lap])) {
+                continue;
+            }
+            $nama = trim((string)$l->deskripsi_lama) !== '' ? $l->deskripsi_lama : htmlspecialchars(trim((string)$l->jobdesc), ENT_QUOTES, 'UTF-8');
+            $l->deskripsi = $nama !== '' ? $nama : 'Jobdesk lama (sudah diubah)';
+            $l->id        = 'lepas_' . (int)$l->id_job . '_' . md5($l->deskripsi);
+            $l->nilai_isi = 2;
+            $l->point     = null;
+            $l->id_urut   = null;
+            $l->is_lepas  = 1;
+            $lepas[] = $l;
+        }
+        return $lepas;
     }
 
 
@@ -1307,8 +1376,8 @@ class Md_laporan extends CI_Model
      * Rangkuman bulanan yang sumber datanya SAMA dengan print mingguan.
      * Mengambil data per minggu (Senin - Minggu) menggunakan getLaporanMingguanRev2
      * lalu digabung & disaring hanya tanggal di dalam bulan yang dipilih.
-     * Tujuannya agar laporan yatim (id_job tidak terhubung ke jobdesk aktif)
-     * tidak ikut tercetak dan status "Terlambat" konsisten dengan print mingguan.
+     * Tujuannya agar isi dan status "Terlambat" konsisten dengan print mingguan,
+     * termasuk laporan yang id_job-nya tidak lagi terhubung ke jobdesk aktif.
      */
     public function getLaporanPerBulanRev2($start_date, $end_date, $id_pengguna)
     {
