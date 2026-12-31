@@ -17,6 +17,8 @@ class Stock extends CI_Controller
         $this->load->model('md_stock');
         $this->load->model('md_history_barang');
         $this->load->model('md_barang');
+        $this->load->model('md_gudang');
+        $this->load->model('md_kategori_barang');
         $this->load->model('md_pelanggan');
         $this->load->model('md_pengguna');
         $this->load->model('md_prov_kota');
@@ -72,8 +74,120 @@ class Stock extends CI_Controller
             ? $this->md_detail_barang->getAuditWarehouseFotoMapByBarang($id_barang, $gudang_ids_in_list)
             : [];
 
-        $page_data['data_barang']  = $this->md_barang->getByWhere(['b.id_barang' => decrypt($this->input->get('id_barang'))]);
+        $page_data['gudang_list']   = $this->md_gudang->getByWhere(['g.status' => 1]);
+        $page_data['kategori_list'] = $this->md_kategori_barang->getByWhere();
+        $page_data['stock_summary'] = empty($id_barang) ? $this->md_stock->getSummaryAllStock() : null;
+        $page_data['data_barang']   = !empty($id_barang) ? $this->md_barang->getByWhere(['b.id_barang' => $id_barang]) : [];
         $this->load->view('index', $page_data);
+    }
+
+    public function pagination()
+    {
+        grantAccessFor('all');
+
+        $dt = $this->md_stock->getAllStockDatatable();
+        $start = (int)$this->input->post('start');
+        $canEditInfo = canEditStockDetailInfo();
+
+        $barangIds = [];
+        $gudangIds = [];
+        foreach ($dt['data'] as $row) {
+            if (!empty($row->id_barang)) $barangIds[] = (int)$row->id_barang;
+            if (!empty($row->id_gudang)) $gudangIds[] = (int)$row->id_gudang;
+        }
+        $auditFotoMap = $this->md_detail_barang->getBulkAuditFotoByBarangGudangPairs($barangIds, $gudangIds);
+
+        $data = [];
+        foreach ($dt['data'] as $row) {
+            $tglMfgDb     = Md_detail_barang::parseDateInput($row->tgl_manufaktur ?? '');
+            $tanpaMfg     = !empty($row->tanpa_manufaktur) && empty($tglMfgDb);
+            $tglMfgLbl    = Md_detail_barang::formatDateDisplay($tglMfgDb);
+            $ownFotoItems = Md_detail_barang::extractFotoItems($row->foto_produk ?? '');
+            $fotoLinks    = array_map(function ($it) { return $it['raw']; }, $ownFotoItems);
+            $auditKey     = (int)$row->id_barang . '_' . (int)$row->id_gudang;
+            $auditFotoRaw = $auditFotoMap[$auditKey] ?? '';
+            $fotoItems    = Md_detail_barang::mergeFotoItems($row->foto_produk ?? '', $auditFotoRaw);
+            $fisikVal     = isset($row->fisik) && in_array((string)$row->fisik, ['1', '2'], true) ? (string)$row->fisik : '';
+            $kondisiText  = (string)($row->kondisi_produk ?? '');
+
+            $namaHtml = '<a href="' . base_url('stock/index/search?id_barang=' . urlencode(encrypt($row->id_barang))) . '" class="font-weight-semibold text-dark" title="Lihat ringkasan stok barang ini">'
+                . htmlspecialchars((string)$row->nama_barang, ENT_QUOTES, 'UTF-8') . '</a>';
+            if (!empty($row->nama_kategori)) {
+                $namaHtml .= '<div><span class="badge badge-light border text-muted" style="font-size:10px;">'
+                    . htmlspecialchars((string)$row->nama_kategori, ENT_QUOTES, 'UTF-8') . '</span></div>';
+            }
+
+            $noTerimaHtml = '<a href="' . site_url('penerimaan_barang/edit/' . encrypt($row->id_penerimaan_barang)) . '">'
+                . htmlspecialchars((string)$row->no_terima, ENT_QUOTES, 'UTF-8') . '</a>';
+
+            if ($tanpaMfg) {
+                $mfgHtml = '<span class="badge badge-secondary">Tidak ada</span>';
+            } elseif ($tglMfgLbl !== '-') {
+                $mfgHtml = htmlspecialchars($tglMfgLbl, ENT_QUOTES, 'UTF-8');
+            } else {
+                $mfgHtml = '<span class="badge badge-light border text-muted">Belum diisi</span>';
+            }
+
+            if ($fisikVal === '1') {
+                $kondisiHtml = '<span class="badge badge-success">Baik</span>';
+            } elseif ($fisikVal === '2') {
+                $kondisiHtml = '<span class="badge badge-danger">Tidak Baik / Rusak</span>';
+            } else {
+                $kondisiHtml = '<span class="badge badge-secondary">Belum diisi</span>';
+            }
+            if (trim($kondisiText) !== '') {
+                $kondisiHtml .= '<div class="small mt-1">' . nl2br(htmlspecialchars($kondisiText, ENT_QUOTES, 'UTF-8')) . '</div>';
+            }
+
+            if (!empty($fotoItems)) {
+                $fotoHtml = '<div class="stock-drive-list">';
+                foreach ($fotoItems as $fi) {
+                    $fiUrl = htmlspecialchars($fi['url'], ENT_QUOTES, 'UTF-8');
+                    $fiLbl = htmlspecialchars($fi['label'], ENT_QUOTES, 'UTF-8');
+                    $fiIcon = !empty($fi['is_folder']) ? 'fas fa-folder-open text-warning' : (!empty($fi['is_drive']) ? 'fab fa-google-drive text-primary' : 'fas fa-external-link-alt text-primary');
+                    $fotoHtml .= '<a href="' . $fiUrl . '" target="_blank" rel="noopener noreferrer" class="stock-drive-card" title="Buka di tab baru">';
+                    if (!empty($fi['preview_url'])) {
+                        $fotoHtml .= '<img src="' . htmlspecialchars($fi['preview_url'], ENT_QUOTES, 'UTF-8') . '" alt="' . $fiLbl . '" class="stock-drive-thumb" loading="lazy" onerror="this.style.display=\'none\'">';
+                    }
+                    $fotoHtml .= '<span class="stock-drive-label"><i class="' . $fiIcon . '"></i><span>' . $fiLbl . '</span></span></a>';
+                }
+                $fotoHtml .= '</div>';
+            } else {
+                $fotoHtml = '<span class="text-muted small">-</span>';
+            }
+
+            $satuan = !empty($row->nama_satuan) ? ' <span class="text-muted small">' . htmlspecialchars((string)$row->nama_satuan, ENT_QUOTES, 'UTF-8') . '</span>' : '';
+            $stokHtml = '<span class="badge badge-success px-2 py-1" style="font-size:12px;">' . htmlspecialchars((string)$row->current_stock, ENT_QUOTES, 'UTF-8') . '</span>' . $satuan;
+
+            $tr = [];
+            $tr[] = ++$start . '.';
+            $tr[] = $namaHtml;
+            $tr[] = htmlspecialchars((string)$row->no_batch, ENT_QUOTES, 'UTF-8');
+            $tr[] = htmlspecialchars((string)$row->nama_gudang, ENT_QUOTES, 'UTF-8');
+            $tr[] = $noTerimaHtml;
+            $tr[] = $mfgHtml;
+            $tr[] = $kondisiHtml;
+            $tr[] = $fotoHtml;
+            $tr[] = $stokHtml;
+            if ($canEditInfo) {
+                $tr[] = '<button type="button" class="btn btn-xs btn-primary btn-edit-detail-stok-inline"'
+                    . ' data-id="' . htmlspecialchars(encrypt($row->id_detail_barang), ENT_QUOTES, 'UTF-8') . '"'
+                    . ' data-batch="' . htmlspecialchars((string)$row->no_batch, ENT_QUOTES, 'UTF-8') . '"'
+                    . ' data-nama-barang="' . htmlspecialchars((string)$row->nama_barang, ENT_QUOTES, 'UTF-8') . '"'
+                    . ' data-nama-gudang="' . htmlspecialchars((string)$row->nama_gudang, ENT_QUOTES, 'UTF-8') . '"'
+                    . ' data-tgl-manufaktur="' . htmlspecialchars((string)($tglMfgDb ?: ''), ENT_QUOTES, 'UTF-8') . '"'
+                    . ' data-tanpa-manufaktur="' . ($tanpaMfg ? '1' : '0') . '"'
+                    . ' data-fisik="' . htmlspecialchars($fisikVal, ENT_QUOTES, 'UTF-8') . '"'
+                    . ' data-kondisi="' . htmlspecialchars($kondisiText, ENT_QUOTES, 'UTF-8') . '"'
+                    . ' data-foto-links="' . htmlspecialchars(json_encode($fotoLinks), ENT_QUOTES, 'UTF-8') . '">'
+                    . '<i class="fas fa-edit mr-1"></i>Edit</button>';
+            }
+            $data[] = $tr;
+        }
+
+        $dt['data'] = $data;
+        echo json_encode($dt);
+        die;
     }
 
 

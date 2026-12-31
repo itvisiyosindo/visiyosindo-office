@@ -11,7 +11,9 @@
 	<div class="col">
 		<div class="card-body">
             <a href="javascript:;" id="btn-cetaklaporan-form" class="btn btn-sm btn-success"><i class="fas fa-box"></i>&nbsp;&nbsp;&nbsp; Cek Stock Barang</a>
-			
+            <?php if (!empty($data_barang)) { ?>
+                <a href="<?= base_url('stock') ?>" class="btn btn-sm btn-outline-secondary ml-2"><i class="fas fa-list mr-1"></i> Tampilkan Semua Barang</a>
+            <?php } ?>
 		</div>
 		<br>
 		<?php if(!empty($data_barang)) { ?>
@@ -160,11 +162,85 @@
             <?php } else { ?>
                 <br> <br> <p>Belum ada data untuk ditampilkan.</p>
             <?php } ?>
-
-            <?php } else { ?>
-                 <p>Belum ada data untuk ditampilkan.</p>
-            <?php } ?>
         </div>
+            <?php } else { ?>
+                <?php $canEditInfo = canEditStockDetailInfo(); ?>
+                <div class="card-body">
+                    <?php if (!empty($stock_summary)) { ?>
+                    <div class="row mb-3">
+                        <div class="col-md-4 mb-2 mb-md-0">
+                            <div class="p-3 bg-light border rounded d-flex justify-content-between align-items-center">
+                                <div>
+                                    <div class="text-muted small font-weight-semibold">Total SKU Ready</div>
+                                    <div class="h4 mb-0 font-weight-bold text-primary"><?= number_format($stock_summary['total_sku']) ?> SKU</div>
+                                </div>
+                                <i class="fas fa-cubes fa-lg text-primary"></i>
+                            </div>
+                        </div>
+                        <div class="col-md-4 mb-2 mb-md-0">
+                            <div class="p-3 bg-light border rounded d-flex justify-content-between align-items-center">
+                                <div>
+                                    <div class="text-muted small font-weight-semibold">Total Stock Semua Gudang</div>
+                                    <div class="h4 mb-0 font-weight-bold text-success"><?= number_format($stock_summary['total_stok']) ?> Unit</div>
+                                </div>
+                                <i class="fas fa-boxes fa-lg text-success"></i>
+                            </div>
+                        </div>
+                        <div class="col-md-4">
+                            <div class="p-3 bg-light border rounded d-flex justify-content-between align-items-center">
+                                <div>
+                                    <div class="text-muted small font-weight-semibold">Stock Siap Jual (Gudang Jual)</div>
+                                    <div class="h4 mb-0 font-weight-bold text-info"><?= number_format($stock_summary['total_stok_jual']) ?> Unit</div>
+                                </div>
+                                <i class="fas fa-shopping-cart fa-lg text-info"></i>
+                            </div>
+                        </div>
+                    </div>
+                    <?php } ?>
+
+                    <div class="row mb-3">
+                        <div class="col-md-4 mb-2 mb-md-0">
+                            <small>Filter Gudang:</small>
+                            <select class="form-control" id="filter_stock_gudang">
+                                <option value="">Semua Gudang</option>
+                                <?php if (!empty($gudang_list)) { foreach ($gudang_list as $gRow) { ?>
+                                    <option value="<?= encrypt($gRow->id_gudang) ?>"><?= htmlspecialchars((string)$gRow->nama_gudang, ENT_QUOTES, 'UTF-8') ?></option>
+                                <?php } } ?>
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <small>Filter Kategori:</small>
+                            <select class="form-control" id="filter_stock_kategori">
+                                <option value="">Semua Kategori</option>
+                                <?php if (!empty($kategori_list)) { foreach ($kategori_list as $kRow) { ?>
+                                    <option value="<?= encrypt($kRow->id_kategori) ?>"><?= htmlspecialchars((string)$kRow->nama_kategori, ENT_QUOTES, 'UTF-8') ?></option>
+                                <?php } } ?>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="table-responsive">
+                        <table id="allStockTable" class="table table-striped table-sm table-bordered table-hover" style="width:100%;">
+                            <thead>
+                                <tr>
+                                    <th style="text-align:center; width:40px;">No</th>
+                                    <th>Nama Barang</th>
+                                    <th style="text-align:center;">Serial Number</th>
+                                    <th style="text-align:center;">Gudang</th>
+                                    <th style="text-align:center;">No Penerimaan Barang</th>
+                                    <th style="text-align:center;">Tgl Manufaktur</th>
+                                    <th style="text-align:center;">Kondisi Produk</th>
+                                    <th style="text-align:center;">Foto Produk</th>
+                                    <th style="text-align:center;">Stock</th>
+                                    <?php if ($canEditInfo) { ?>
+                                        <th style="text-align:center;">Aksi</th>
+                                    <?php } ?>
+                                </tr>
+                            </thead>
+                        </table>
+                    </div>
+                </div>
+            <?php } ?>
 
 	</div>
 </div>
@@ -240,16 +316,50 @@
 
 
         $(document).ready(function() {
-            $('#stokTable').DataTable({
-                paging: false,        // semua data ditampilkan
-                info: false,          // hilangkan teks info
-                lengthChange: false,  // hilangkan dropdown "Tampilkan per halaman"
-                ordering: false,      // nonaktifkan sorting
-                language: {
-                    search: "Cari Serial Number :",
-                    zeroRecords: "Tidak ditemukan data"
-                }
-            });
+            if ($('#stokTable').length) {
+                $('#stokTable').DataTable({
+                    paging: false,        // semua data ditampilkan
+                    info: false,          // hilangkan teks info
+                    lengthChange: false,  // hilangkan dropdown "Tampilkan per halaman"
+                    ordering: false,      // nonaktifkan sorting
+                    language: {
+                        search: "Cari Serial Number :",
+                        zeroRecords: "Tidak ditemukan data"
+                    }
+                });
+            }
+
+            if ($('#allStockTable').length) {
+                var allStockTable = $('#allStockTable').DataTable({
+                    responsive: false,
+                    processing: true,
+                    serverSide: true,
+                    pageLength: 25,
+                    order: [[1, 'asc']],
+                    ajax: {
+                        url: 'stock/pagination',
+                        type: 'POST',
+                        data: function(d) {
+                            d.filter_gudang = $('#filter_stock_gudang').val();
+                            d.filter_kategori = $('#filter_stock_kategori').val();
+                            d.csrf_token = token;
+                        }
+                    },
+                    columnDefs: [
+                        { targets: [0, 6, 7<?= canEditStockDetailInfo() ? ', 9' : '' ?>], orderable: false },
+                        { targets: [1, 6], className: 'text-left align-middle' },
+                        { targets: '_all', className: 'text-center align-middle' }
+                    ],
+                    language: {
+                        search: "Cari Barang / SN / Gudang :",
+                        zeroRecords: "Tidak ditemukan data stok"
+                    }
+                });
+
+                $('#filter_stock_gudang, #filter_stock_kategori').on('change', function() {
+                    allStockTable.ajax.reload();
+                });
+            }
         });
 
 

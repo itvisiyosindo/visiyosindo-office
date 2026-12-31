@@ -591,6 +591,39 @@ class Md_detail_barang extends CI_Model
     }
 
     /**
+     * Bulk read-only: ambil map ["id_barang_id_gudang" => link_foto_fisik terbaru] dari audit_warehouse_records.
+     */
+    public function getBulkAuditFotoByBarangGudangPairs($barang_ids, $gudang_ids)
+    {
+        $barang_ids = array_values(array_unique(array_filter(array_map('intval', (array)$barang_ids))));
+        $gudang_ids = array_values(array_unique(array_filter(array_map('intval', (array)$gudang_ids))));
+        if (empty($barang_ids) || empty($gudang_ids) || !$this->db->table_exists('audit_warehouse_records')) {
+            return [];
+        }
+
+        $rows = $this->db->select('id_barang, id_gudang, link_foto_fisik')
+            ->from('audit_warehouse_records')
+            ->where_in('id_barang', $barang_ids)
+            ->where_in('id_gudang', $gudang_ids)
+            ->where('link_foto_fisik IS NOT NULL', null, false)
+            ->where("TRIM(link_foto_fisik) <> ''", null, false)
+            ->order_by('year', 'DESC')
+            ->order_by('updated_at', 'DESC')
+            ->order_by('id', 'DESC')
+            ->get()
+            ->result();
+
+        $map = [];
+        foreach ($rows as $r) {
+            $key = (int)$r->id_barang . '_' . (int)$r->id_gudang;
+            if (!isset($map[$key])) {
+                $map[$key] = trim((string)$r->link_foto_fisik);
+            }
+        }
+        return $map;
+    }
+
+    /**
      * Bulk read-only: ambil foto produk per id_barang pada daftar gudang (detail_barang + fallback audit_warehouse_records).
      * Return: [id_barang => array of extracted foto items]
      */
