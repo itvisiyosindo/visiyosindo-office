@@ -203,7 +203,7 @@
 							?>
 						</select>
 					</div>
-					<?php $this->load->view('pages/surat/_tombol_unduh_semua', ['jenis' => 'ba', 'cakupan' => 'semua']); ?>
+					<?php $this->load->view('pages/surat/_tombol_unduh_semua', ['jenis' => 'ba', 'cakupan' => 'semua', 'pilihTahun' => false]); ?>
 					<a href="<?= base_url('surat_part_two/show/pengajuan/ba') ?>" class="btn btn-sm btn-primary font-weight-bold" style="border-radius: 6px;">
 						<i class="fas fa-plus mr-1"></i> Buat Berita Acara
 					</a>
