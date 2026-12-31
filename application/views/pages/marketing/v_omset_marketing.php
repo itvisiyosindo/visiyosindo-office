@@ -213,6 +213,14 @@ $bulanLabels = [
 					<option value="0">Non-Visilab</option>
 				</select>
 			</div>
+			<div class="col-md-2 col-sm-4 col-6 mb-2 mb-md-0">
+				<label class="omset-filter-label" for="fltPajak">Kategori Pajak</label>
+				<select class="form-control form-control-sm" id="fltPajak">
+					<option value="">Semua (PPN + Non-PPN)</option>
+					<option value="PPN">Khusus PPN</option>
+					<option value="NON_PPN">Khusus Non-PPN</option>
+				</select>
+			</div>
 			<div class="col-md-2 col-sm-5 col-8 mb-2 mb-md-0">
 				<label class="omset-filter-label" for="fltProduk">Filter Produk</label>
 				<input type="text" class="form-control form-control-sm" id="fltProduk" placeholder="Cari nama produk...">
@@ -231,6 +239,7 @@ $bulanLabels = [
 			<div class="omset-card omset-kpi mb-0">
 				<div class="omset-kpi-label">Total Omset (<span id="kpiModeLabel">DPP</span>)</div>
 				<div class="omset-kpi-value" id="kpiTotalOmset">Rp 0</div>
+				<div class="omset-kpi-sub" id="kpiPajakSplit">PPN: Rp 0 &bull; Non-PPN: Rp 0</div>
 				<div class="omset-kpi-sub" id="kpiAltNominal">Grand Total: Rp 0</div>
 			</div>
 		</div>
@@ -568,6 +577,7 @@ document.addEventListener('DOMContentLoaded', function () {
 			kantor_unit:    $('#fltKantor').val(),
 			marketing_id:   $('#fltMarketing').val(),
 			visilab_only:   $('#fltVisilab').val(),
+			pajak_filter:   $('#fltPajak').val(),
 			produk:         $('#fltProduk').val()
 		};
 
@@ -593,6 +603,7 @@ document.addEventListener('DOMContentLoaded', function () {
 		$('#kpiModeLabel').text(m.source === 'target_penjualan' ? 'Realisasi Target' : (m.nilai_mode === 'grand_total' ? 'Grand Total' : 'DPP'));
 		$('#kpiTrxLabel').text(m.source === 'invoice' ? 'Jumlah Invoice Final' : 'Jumlah PO / Deal');
 		$('#kpiTotalOmset').text(fmtRp(s.total_omset));
+		$('#kpiPajakSplit').html('PPN: <strong class="text-primary">' + fmtRp(s.total_omset_ppn || 0) + '</strong> &bull; Non-PPN: <strong class="text-dark">' + fmtRp(s.total_omset_non_ppn || 0) + '</strong>');
 		$('#kpiAltNominal').text(
 			m.nilai_mode === 'grand_total'
 				? ('DPP / Subtotal: ' + fmtRp(s.total_dpp))
@@ -866,7 +877,7 @@ document.addEventListener('DOMContentLoaded', function () {
 	}
 
 	function resetAllFilters() {
-		$('#fltType, #fltKantor, #fltMarketing, #fltProduk').val('');
+		$('#fltType, #fltKantor, #fltMarketing, #fltPajak, #fltProduk').val('');
 		$('#fltVisilab').val('all');
 		renderActiveFilterBar();
 		fetchOmsetData();
@@ -881,7 +892,7 @@ document.addEventListener('DOMContentLoaded', function () {
 		fetchOmsetData();
 	});
 
-	$('#fltTanggal, #fltTahun, #fltBulan, #fltMinggu, #fltSource, #fltNilaiMode, #fltType, #fltKantor, #fltMarketing, #fltVisilab').on('change', function () {
+	$('#fltTanggal, #fltTahun, #fltBulan, #fltMinggu, #fltSource, #fltNilaiMode, #fltType, #fltKantor, #fltMarketing, #fltVisilab, #fltPajak').on('change', function () {
 		syncPeriodeInputs();
 		renderActiveFilterBar();
 		fetchOmsetData();

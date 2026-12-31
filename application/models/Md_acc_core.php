@@ -262,6 +262,7 @@ class Md_acc_core extends CI_Model
                 `coa_hutang_belum_ditagih` INT(11) UNSIGNED NULL DEFAULT NULL,
                 `coa_hpp` INT(11) UNSIGNED NULL DEFAULT NULL,
                 `coa_penjualan` INT(11) UNSIGNED NULL DEFAULT NULL,
+                `coa_penjualan_non_ppn` INT(11) UNSIGNED NULL DEFAULT NULL,
                 `coa_pendapatan_ongkir` INT(11) UNSIGNED NULL DEFAULT NULL,
                 `coa_diskon_penjualan` INT(11) UNSIGNED NULL DEFAULT NULL,
                 `coa_retur_penjualan` INT(11) UNSIGNED NULL DEFAULT NULL,
@@ -366,6 +367,7 @@ class Md_acc_core extends CI_Model
         $this->_addColumnsIfMissing('acc_pengaturan', [
             'prefix_invoice_non_ppn'   => "VARCHAR(30) NOT NULL DEFAULT 'INV-NP/VYM'",
             'prefix_proforma'          => "VARCHAR(30) NOT NULL DEFAULT 'PI/VYM'",
+            'coa_penjualan_non_ppn'    => "INT(11) UNSIGNED NULL DEFAULT NULL",
             'coa_uang_muka_penjualan'  => "INT(11) UNSIGNED NULL DEFAULT NULL",
             'coa_uang_muka_pembelian'  => "INT(11) UNSIGNED NULL DEFAULT NULL",
             'nama_penandatangan'       => "VARCHAR(120) NULL DEFAULT 'Dirangga Madali'",

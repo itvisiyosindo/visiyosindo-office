@@ -45,7 +45,7 @@
         <?php else: ?>
             <div class="acc-kpi-strip">
                 <div class="acc-kpi-mini"><div><div class="acc-kpi-mini-label">Total Faktur</div><div class="acc-kpi-mini-val" id="invKpiCnt">0</div></div><div class="acc-kpi-mini-icon" style="background:#eff6ff;color:#2563eb;"><i class="fas fa-file-invoice"></i></div></div>
-                <div class="acc-kpi-mini"><div><div class="acc-kpi-mini-label">Total Omzet Posted</div><div class="acc-kpi-mini-val" style="font-size:16px;" id="invKpiTot">Rp 0</div></div><div class="acc-kpi-mini-icon" style="background:#ecfdf5;color:#059669;"><i class="fas fa-chart-line"></i></div></div>
+                <div class="acc-kpi-mini"><div><div class="acc-kpi-mini-label">Omset Total Posted (DPP)</div><div class="acc-kpi-mini-val" style="font-size:15px;" id="invKpiTot">Rp 0</div><div style="font-size:11px;color:#475569;margin-top:2px;">PPN: <strong class="text-primary" id="invKpiPpn">Rp 0</strong> &bull; Non-PPN: <strong class="text-dark" id="invKpiNonPpn">Rp 0</strong></div></div><div class="acc-kpi-mini-icon" style="background:#ecfdf5;color:#059669;"><i class="fas fa-chart-line"></i></div></div>
                 <div class="acc-kpi-mini"><div><div class="acc-kpi-mini-label">Sudah Terbayar</div><div class="acc-kpi-mini-val text-success" style="font-size:16px;" id="invKpiPaid">Rp 0</div></div><div class="acc-kpi-mini-icon" style="background:#ecfdf5;color:#059669;"><i class="fas fa-check-circle"></i></div></div>
                 <div class="acc-kpi-mini"><div><div class="acc-kpi-mini-label">Sisa Piutang (<span id="invKpiUnpaidCnt">0</span> Inv)</div><div class="acc-kpi-mini-val text-danger" style="font-size:16px;" id="invKpiSisa">Rp 0</div></div><div class="acc-kpi-mini-icon" style="background:#fef2f2;color:#c62828;"><i class="fas fa-clock"></i></div></div>
             </div>
@@ -75,9 +75,10 @@
                         </select>
                     </div>
                 <?php endif; ?>
-                <div style="width:135px;">
+                <div style="width:155px;">
                     <select id="fltInvPajak" class="form-control">
                         <option value="">Semua Pajak</option>
+                        <option value="PPN">Semua PPN</option>
                         <option value="PPN_EXCLUDE">PPN Exclude</option>
                         <option value="PPN_INCLUDE">PPN Include</option>
                         <option value="NON_PPN">Non-PPN</option>
@@ -1142,7 +1143,9 @@ document.addEventListener('DOMContentLoaded', function() {
                 $('#pfKpiVoidCnt').text(st.proforma_void_cnt || 0);
             } else {
                 $('#invKpiCnt').text(st.total_cnt || 0);
-                $('#invKpiTot').text('Rp ' + fmtNum(st.sum_total || 0));
+                $('#invKpiTot').text('Rp ' + fmtNum(st.sum_omset_dpp !== undefined ? st.sum_omset_dpp : (st.sum_total || 0)));
+                $('#invKpiPpn').text('Rp ' + fmtNum(st.sum_omset_ppn || 0));
+                $('#invKpiNonPpn').text('Rp ' + fmtNum(st.sum_omset_non_ppn || 0));
                 $('#invKpiPaid').text('Rp ' + fmtNum(st.sum_terbayar || 0));
                 $('#invKpiSisa').text('Rp ' + fmtNum(st.sum_sisa || 0));
                 $('#invKpiUnpaidCnt').text(st.unpaid_cnt || 0);

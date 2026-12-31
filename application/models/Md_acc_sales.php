@@ -946,6 +946,7 @@ class Md_acc_sales extends CI_Model
             i.id_customer, c.nama_customer, p.nama AS nama_marketing,
             i.currency_code, i.kurs, i.kode_trx_pajak, i.ppn_dipungut_pemungut,
             i.jenis_faktur, i.mode_pajak, i.id_faktur_induk, i.dp_potong_dec, i.default_print_template,
+            i.dpp_dec, i.ppn_dec,
             i.status_posting, i.status_bayar, i.status_barang_keluar,
             i.from_pengeluaran_barang, i.id_jurnal, jh.no_jurnal,
             {$cicilCntSql}
@@ -999,7 +1000,12 @@ class Md_acc_sales extends CI_Model
             }
         }
         if (!empty($filters['mode_pajak'])) {
-            $this->db->where('i.mode_pajak', strtoupper($filters['mode_pajak']));
+            $mpFlt = strtoupper((string) $filters['mode_pajak']);
+            if ($mpFlt === 'PPN') {
+                $this->db->where_in('i.mode_pajak', ['PPN_EXCLUDE', 'PPN_INCLUDE']);
+            } else {
+                $this->db->where('i.mode_pajak', $mpFlt);
+            }
         }
         if (!empty($filters['keyword'])) {
             $kw = trim($filters['keyword']);
@@ -1021,6 +1027,11 @@ class Md_acc_sales extends CI_Model
             'posted_cnt'             => 0,
             'unpaid_cnt'             => 0,
             'sum_total'              => 0.0,
+            'sum_omset_ppn'          => 0.0,
+            'sum_omset_non_ppn'      => 0.0,
+            'sum_omset_dpp'          => 0.0,
+            'cnt_ppn'                => 0,
+            'cnt_non_ppn'            => 0,
             'sum_sisa'               => 0.0,
             'sum_terbayar'           => 0.0,
             'proforma_open_cnt'      => 0,
@@ -1030,7 +1041,9 @@ class Md_acc_sales extends CI_Model
         ];
         foreach ($rows as $r) {
             $kurs = (float) ($r->kurs ?: 1);
-            if (strtoupper((string) ($r->jenis_faktur ?? '')) === 'PROFORMA') {
+            $jf   = strtoupper((string) ($r->jenis_faktur ?? 'REGULER'));
+            $mp   = strtoupper((string) ($r->mode_pajak ?? 'PPN_EXCLUDE'));
+            if ($jf === 'PROFORMA') {
                 if ($r->status_posting === 'VOID') {
                     $st['proforma_void_cnt']++;
                 } elseif (!empty($r->final_invoice_id)) {
@@ -1040,9 +1053,20 @@ class Md_acc_sales extends CI_Model
                     $st['proforma_sum_total'] = round($st['proforma_sum_total'] + ((float) $r->eff_grand_total * $kurs), 2);
                 }
             }
-            if ($r->status_posting === 'POSTED') {
+            if ($r->status_posting === 'POSTED' && $jf !== 'PROFORMA') {
                 $st['posted_cnt']++;
-                $st['sum_total']    = round($st['sum_total'] + ((float) $r->eff_grand_total * $kurs), 2);
+                $gtIdr  = round((float) $r->eff_grand_total * $kurs, 2);
+                $dppVal = ((float) ($r->dpp_dec ?? 0) > 0) ? (float) $r->dpp_dec : (float) $r->eff_grand_total;
+                $dppIdr = round($dppVal * $kurs, 2);
+                $st['sum_total']     = round($st['sum_total'] + $gtIdr, 2);
+                $st['sum_omset_dpp'] = round($st['sum_omset_dpp'] + $dppIdr, 2);
+                if ($mp === 'NON_PPN') {
+                    $st['cnt_non_ppn']++;
+                    $st['sum_omset_non_ppn'] = round($st['sum_omset_non_ppn'] + $dppIdr, 2);
+                } else {
+                    $st['cnt_ppn']++;
+                    $st['sum_omset_ppn'] = round($st['sum_omset_ppn'] + $dppIdr, 2);
+                }
                 $st['sum_sisa']     = round($st['sum_sisa'] + ((float) $r->eff_sisa_piutang * $kurs), 2);
                 $st['sum_terbayar'] = round($st['sum_terbayar'] + ((float) $r->total_terbayar_dec * $kurs), 2);
                 if ((float) $r->eff_sisa_piutang > 0.01) {
@@ -1706,12 +1730,14 @@ class Md_acc_sales extends CI_Model
         $ongkir    = round((float) $inv->ongkir_dec * $kurs, 2);
         $ppn       = ($modePajak === 'NON_PPN' || (int) $inv->ppn_dipungut_pemungut === 1) ? 0.0 : round((float) $inv->ppn_dec * $kurs, 2);
 
-        $coaAr    = $accEngine->getDefaultCoaId('coa_piutang_usaha');
-        $coaSales = $accEngine->getDefaultCoaId('coa_penjualan');
-        $coaDisc  = $accEngine->getDefaultCoaId('coa_diskon_penjualan');
-        $coaOngk  = $accEngine->getDefaultCoaId('coa_pendapatan_ongkir');
-        $coaPpn   = $accEngine->getDefaultCoaId('coa_ppn_keluaran');
-        $coaUmJual = $accEngine->getDefaultCoaId('coa_uang_muka_penjualan');
+        $coaAr          = $accEngine->getDefaultCoaId('coa_piutang_usaha');
+        $coaSalesPpn    = $accEngine->getDefaultCoaId('coa_penjualan');
+        $coaSalesNonPpn = $accEngine->getDefaultCoaId('coa_penjualan_non_ppn') ?: $coaSalesPpn;
+        $coaSales       = ($modePajak === 'NON_PPN') ? $coaSalesNonPpn : $coaSalesPpn;
+        $coaDisc        = $accEngine->getDefaultCoaId('coa_diskon_penjualan');
+        $coaOngk        = $accEngine->getDefaultCoaId('coa_pendapatan_ongkir');
+        $coaPpn         = $accEngine->getDefaultCoaId('coa_ppn_keluaran');
+        $coaUmJual      = $accEngine->getDefaultCoaId('coa_uang_muka_penjualan');
         if (!$coaUmJual) {
             $umRow = $this->db->where('is_header', 0)->where('is_active', 1)
                 ->group_start()->like('nama_akun', 'Uang Muka Penjualan')->or_like('kode_akun', '2-14', 'after')->group_end()
@@ -1724,7 +1750,7 @@ class Md_acc_sales extends CI_Model
         }
 
         $coaCreditMain = ($jenisFaktur === 'FAKTUR_DIMUKA') ? $coaUmJual : $coaSales;
-        $creditLabel   = ($jenisFaktur === 'FAKTUR_DIMUKA') ? 'Uang Muka Penjualan ' : 'Penjualan ';
+        $creditLabel   = ($jenisFaktur === 'FAKTUR_DIMUKA') ? 'Uang Muka Penjualan ' : ($modePajak === 'NON_PPN' ? 'Penjualan Non-PPN ' : 'Penjualan PPN ');
 
         $lines = [];
         if ($piutang > 0) {

@@ -556,6 +556,7 @@ class Md_omset_marketing extends CI_Model
         $marketingId   = (int) ($params['marketing_id'] ?? 0);
         $produkSearch  = trim((string) ($params['produk'] ?? ''));
         $visilabFilter = (string) ($params['visilab_only'] ?? 'all');
+        $pajakFilter   = strtoupper(trim((string) ($params['pajak_filter'] ?? '')));
         $marketingOnly = !empty($params['marketing_only']) && (string) $params['marketing_only'] !== '0';
 
         $range      = $this->getDateRange($periode, $tahun, $bulan, $minggu, $tanggal);
@@ -598,6 +599,8 @@ class Md_omset_marketing extends CI_Model
         $transactions = [];
 
         $totalOmset      = 0.0;
+        $totalOmsetPpn   = 0.0;
+        $totalOmsetNon   = 0.0;
         $totalDpp        = 0.0;
         $totalGrandTotal = 0.0;
         $totalTrx        = 0;
@@ -672,9 +675,23 @@ class Md_omset_marketing extends CI_Model
 
             $dppVal        = (float) $row['nominal_dpp'];
             $grandTotalVal = (float) $row['nominal_grand_total'];
+            $isNonPpnRow   = isset($row['is_non_ppn'])
+                ? (bool) $row['is_non_ppn']
+                : ($grandTotalVal <= ($dppVal + 1.0));
+            if ($pajakFilter === 'PPN' && $isNonPpnRow) {
+                continue;
+            }
+            if ($pajakFilter === 'NON_PPN' && !$isNonPpnRow) {
+                continue;
+            }
             $activeVal     = ($nilaiMode === 'grand_total') ? $grandTotalVal : $dppVal;
 
             $totalOmset      += $activeVal;
+            if ($isNonPpnRow) {
+                $totalOmsetNon += $activeVal;
+            } else {
+                $totalOmsetPpn += $activeVal;
+            }
             $totalDpp        += $dppVal;
             $totalGrandTotal += $grandTotalVal;
             $totalTrx++;
@@ -985,9 +1002,11 @@ class Md_omset_marketing extends CI_Model
                 'server_time'   => date('d M Y H:i:s') . ' WIB',
             ],
             'summary' => [
-                'total_omset'       => round($totalOmset, 2),
-                'total_dpp'         => round($totalDpp, 2),
-                'total_grand_total' => round($totalGrandTotal, 2),
+                'total_omset'         => round($totalOmset, 2),
+                'total_omset_ppn'     => round($totalOmsetPpn, 2),
+                'total_omset_non_ppn' => round($totalOmsetNon, 2),
+                'total_dpp'           => round($totalDpp, 2),
+                'total_grand_total'   => round($totalGrandTotal, 2),
                 'total_transaksi'   => $totalTrx,
                 'avg_transaksi'     => $totalTrx > 0 ? round($totalOmset / $totalTrx, 2) : 0.0,
                 'total_target'      => round($totalTarget, 2),
@@ -1032,6 +1051,7 @@ class Md_omset_marketing extends CI_Model
             i.total_retur_dec,
             i.total_keseluruhan,
             i.kurs,
+            i.mode_pajak,
             i.status_bayar,
             c.nama_customer,
             u.nama AS user_nama,
@@ -1151,6 +1171,7 @@ class Md_omset_marketing extends CI_Model
                 'is_visilab'          => $useVis,
                 'nominal_dpp'         => $net['dpp_idr'],
                 'nominal_grand_total' => $net['grand_total_idr'],
+                'is_non_ppn'          => strtoupper((string) ($r->mode_pajak ?? 'PPN_EXCLUDE')) === 'NON_PPN',
                 'produk_ringkas'      => '',
                 'status_label'        => strtoupper((string) ($r->status_bayar ?: 'POSTED')),
                 'detail_url'          => base_url('acc_penjualan/print_invoice/' . (int) $r->id_invoice),

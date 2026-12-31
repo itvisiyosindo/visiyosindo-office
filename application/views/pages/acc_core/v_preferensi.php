@@ -175,8 +175,12 @@ $renderCoaSelect = function ($fieldName, $selectedVal) use ($coa_options) {
                                 <?= $renderCoaSelect('coa_piutang_usaha', $pengaturan->coa_piutang_usaha ?? null) ?>
                             </div>
                             <div class="form-group mb-2">
-                                <label class="acc-form-label">Akun Penjualan / Pendapatan Utama</label>
+                                <label class="acc-form-label">Akun Penjualan / Pendapatan Utama (PPN)</label>
                                 <?= $renderCoaSelect('coa_penjualan', $pengaturan->coa_penjualan ?? null) ?>
+                            </div>
+                            <div class="form-group mb-2">
+                                <label class="acc-form-label">Akun Penjualan / Pendapatan Non-PPN <small class="text-muted">(opsional, jika kosong ikut Penjualan Utama)</small></label>
+                                <?= $renderCoaSelect('coa_penjualan_non_ppn', $pengaturan->coa_penjualan_non_ppn ?? null) ?>
                             </div>
                             <div class="form-group mb-2">
                                 <label class="acc-form-label">Akun Pendapatan Ongkos Kirim</label>

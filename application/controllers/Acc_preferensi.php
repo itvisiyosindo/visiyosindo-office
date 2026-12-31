@@ -67,7 +67,7 @@ class Acc_preferensi extends CI_Controller
 
         $coaFields = [
             'coa_piutang_usaha', 'coa_hutang_usaha', 'coa_persediaan', 'coa_barang_terkirim',
-            'coa_hutang_belum_ditagih', 'coa_hpp', 'coa_penjualan', 'coa_pendapatan_ongkir',
+            'coa_hutang_belum_ditagih', 'coa_hpp', 'coa_penjualan', 'coa_penjualan_non_ppn', 'coa_pendapatan_ongkir',
             'coa_diskon_penjualan', 'coa_retur_penjualan', 'coa_ppn_keluaran', 'coa_ppn_dipungut_pemungut',
             'coa_ppn_masukan', 'coa_ppn_masukan_impor', 'coa_um_pph22', 'coa_um_pph23',
             'coa_hutang_pph21', 'coa_hutang_pph23', 'coa_hutang_pph42', 'coa_laba_kurs_real',

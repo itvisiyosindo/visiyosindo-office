@@ -39,6 +39,12 @@ assert_omset($n4['dpp_idr'] === 15500000.0 && $n4['grand_total_idr'] === 1550000
 $vOmset = file_get_contents(__DIR__ . '/../application/views/pages/marketing/v_omset_marketing.php');
 $vWidget = file_get_contents(__DIR__ . '/../application/views/pages/marketing/_widget_omset_dashboard.php');
 assert_omset(strpos($vOmset, 'value="auto"') !== false && strpos($vOmset, 'value="invoice"') !== false, 'v_omset_marketing exposes auto and invoice sources');
+assert_omset(strpos($vOmset, 'id="fltPajak"') !== false && strpos($vOmset, 'id="kpiPajakSplit"') !== false, 'v_omset_marketing exposes PPN vs Non-PPN omset split');
 assert_omset(strpos($vWidget, 'source=auto&marketing_only=1') !== false, '_widget_omset_dashboard uses source=auto');
+
+$vPref = file_get_contents(__DIR__ . '/../application/views/pages/acc_core/v_preferensi.php');
+$vPenj = file_get_contents(__DIR__ . '/../application/views/pages/acc_core/v_penjualan.php');
+assert_omset(strpos($vPref, 'coa_penjualan_non_ppn') !== false, 'v_preferensi exposes coa_penjualan_non_ppn');
+assert_omset(strpos($vPenj, 'id="invKpiPpn"') !== false && strpos($vPenj, 'id="invKpiNonPpn"') !== false, 'v_penjualan exposes PPN vs Non-PPN KPI breakdown');
 
 echo "ALL OMSET MARKETING INVOICE SOURCE TESTS PASSED!\n";

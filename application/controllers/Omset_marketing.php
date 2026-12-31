@@ -78,6 +78,7 @@ class Omset_marketing extends CI_Controller
             'marketing_id'   => $this->input->get('marketing_id', true),
             'produk'         => $this->input->get('produk', true),
             'visilab_only'   => $this->input->get('visilab_only', true),
+            'pajak_filter'   => $this->input->get('pajak_filter', true),
             'marketing_only' => $this->input->get('marketing_only', true),
         ];
 
