@@ -244,21 +244,31 @@ class Md_barang extends CI_Model
             $this->datatables->where('b.kode_barang', trim($this->input->post('scan_barcode', TRUE)));
         }
     }
-    private function _applyStockFilterAndOrder($gudangCondition = "")
+    private function _applyStockFilterAndOrder($gudangCondition = "", $includeTransit = true)
     {
         $gudangSql = $gudangCondition ? " AND {$gudangCondition}" : "";
-        $stockSubquery = "(SELECT COALESCE(SUM(db.current_stock), 0) FROM detail_barang db LEFT JOIN penerimaan_barang pb ON pb.id_penerimaan_barang = db.id_penerimaan_barang LEFT JOIN gudang g ON g.id_gudang = pb.id_gudang WHERE db.id_barang = b.id_barang AND db.status = 1{$gudangSql})";
+        $stockSubquery = "(SELECT COALESCE(SUM(db.current_stock), 0) FROM detail_barang db LEFT JOIN penerimaan_barang pb ON pb.id_penerimaan_barang = db.id_penerimaan_barang LEFT JOIN gudang g ON g.id_gudang = pb.id_gudang WHERE db.id_barang = b.id_barang AND db.status = 1 AND (pb.status = 1 OR pb.id_penerimaan_barang IS NULL){$gudangSql})";
         $transitSubquery = "(SELECT COALESCE(SUM(dbps.current_qty), 0) FROM detail_barang_pengiriman_stok dbps LEFT JOIN pengiriman_stok ps ON ps.id_pengiriman_stok = dbps.id_pengiriman_stok WHERE dbps.id_barang = b.id_barang AND dbps.status = 1)";
 
         $filterStok = $this->input->post('filter_stok');
-        if ($filterStok == '1') {
-            $this->datatables->where("({$stockSubquery} > 0 OR {$transitSubquery} > 0)");
-        } else if ($filterStok == '2') {
-            $this->datatables->where("({$stockSubquery} <= 0 AND {$transitSubquery} <= 0)");
+        if ($includeTransit) {
+            if ($filterStok == '1') {
+                $this->datatables->where("({$stockSubquery} > 0 OR {$transitSubquery} > 0)");
+            } else if ($filterStok == '2') {
+                $this->datatables->where("({$stockSubquery} <= 0 AND {$transitSubquery} <= 0)");
+            }
+            $this->db->order_by("({$stockSubquery} > 0 OR {$transitSubquery} > 0)", "DESC", FALSE);
+        } else {
+            // Khusus Data Sparepart: filter stok hanya menghitung 3 gudang sparepart agar unit non-sparepart yang transit tidak ikut masuk
+            if ($filterStok == '1') {
+                $this->datatables->where("({$stockSubquery} > 0)");
+            } else if ($filterStok == '2') {
+                $this->datatables->where("({$stockSubquery} <= 0)");
+            }
+            $this->db->order_by("({$stockSubquery} > 0)", "DESC", FALSE);
         }
 
         // Utamakan barang yang memiliki stok (> 0) tampil di urutan paling atas
-        $this->db->order_by("({$stockSubquery} > 0 OR {$transitSubquery} > 0)", "DESC", FALSE);
         $this->db->order_by($stockSubquery, "DESC", FALSE);
     }
 
@@ -419,7 +429,7 @@ class Md_barang extends CI_Model
         $this->_applyCommonBarangFilters();
 
 
-        $this->_applyStockFilterAndOrder("g.id_gudang IN (5, 27, 31)");
+        $this->_applyStockFilterAndOrder("g.id_gudang IN (5, 27, 31)", false);
 
         return $this->datatables
             ->select('  

@@ -164,10 +164,15 @@
 									</a>
 								</li>-->
               <li
-                class="<?= in_array($page_name, ['v_stock_gudang_default', 'v_stock_gudang_pusat', 'v_stock_gudang_jkt', 'v_stock_gudang_yogya', 'v_stock_gudang_jual', 'v_stock_gudang_demo', 'v_stock_gudang_rusak', 'v_stock_gudang_marketing', 'v_stock_gudang_sparepart', 'v_stock_gudang_customer']) ? 'nav-active' : '' ?>">
+                class="<?= in_array($page_name, ['v_stock_gudang_default', 'v_stock_gudang_pusat', 'v_stock_gudang_jkt', 'v_stock_gudang_yogya', 'v_stock_gudang_jual', 'v_stock_gudang_demo', 'v_stock_gudang_rusak', 'v_stock_gudang_marketing', 'v_stock_gudang_customer']) ? 'nav-active' : '' ?>">
                 <a class="nav-link" href="<?= base_url('stock_gudang/show/default') ?>">
                   Stock Gudang
                   <!--<strong>Beta</strong>-->
+                </a>
+              </li>
+              <li class="<?= $page_name == 'v_stock_gudang_sparepart' ? 'nav-active' : '' ?>">
+                <a class="nav-link" href="<?= base_url('stock_gudang/show/sparepart') ?>">
+                  Data Sparepart
                 </a>
               </li>
               <li class="<?= in_array($page_name, ['stock/v_stock']) ? 'nav-active' : '' ?>">

@@ -10,6 +10,37 @@
 	<div class="col">
 		<br>
 		<div class="card-body">
+			<?php if (!empty($sparepart_summary)) { ?>
+			<div class="row mb-3">
+				<div class="col-md-4 mb-2 mb-md-0">
+					<div class="p-3 bg-light border rounded d-flex justify-content-between align-items-center">
+						<div>
+							<div class="text-muted small font-weight-semibold">Total SKU Sparepart Ready</div>
+							<div class="h4 mb-0 font-weight-bold text-primary"><?= number_format($sparepart_summary['total_sku']) ?> SKU</div>
+						</div>
+						<i class="fas fa-cogs fa-lg text-primary"></i>
+					</div>
+				</div>
+				<div class="col-md-4 mb-2 mb-md-0">
+					<div class="p-3 bg-light border rounded d-flex justify-content-between align-items-center">
+						<div>
+							<div class="text-muted small font-weight-semibold">Total Stok Sparepart</div>
+							<div class="h4 mb-0 font-weight-bold text-success"><?= number_format($sparepart_summary['total_stok']) ?> Unit</div>
+						</div>
+						<i class="fas fa-boxes fa-lg text-success"></i>
+					</div>
+				</div>
+				<div class="col-md-4">
+					<div class="p-3 bg-light border rounded d-flex justify-content-between align-items-center">
+						<div>
+							<div class="text-muted small font-weight-semibold">SKU Dilengkapi Foto</div>
+							<div class="h4 mb-0 font-weight-bold text-info"><?= number_format($sparepart_summary['sku_berfoto']) ?> / <?= number_format($sparepart_summary['total_sku']) ?></div>
+						</div>
+						<i class="fas fa-camera fa-lg text-info"></i>
+					</div>
+				</div>
+			</div>
+			<?php } ?>
 			<div class="row">
 				<div class="col-md-2">
 					<small>Filter By Kategori:</small>
@@ -23,8 +54,8 @@
 				<div class="col-md-2">
 						<small>Filter Stok:</small>
 						<select class="form-control " name="filter_stok" id="filter_stok">
-								<option value="">Semua</option>
-								<option value="1">STOCK READY</option>
+								<option value="1" selected>STOCK READY (&gt; 0)</option>
+								<option value="">Semua Barang</option>
 						</select>
 				</div>
 				<div class="col-md-2">
@@ -74,6 +105,7 @@
 						<tr>
 							<!--<th> # </th>-->
 							<th> Nama Barang</th>
+							<th style="width: 90px;"> Foto</th>
 							<?php foreach ($gudang as $row) { ?>
 								<th> <?= $row->nama_gudang ?> </th>
 							<?php } ?>
@@ -185,11 +217,17 @@
 						columnDefs: [
 				{
 					targets: 0,
-					className: 'text-left'
+					className: 'text-left align-middle'
+				},
+				{
+					targets: 1,
+					orderable: false,
+					searchable: false,
+					className: 'text-center align-middle'
 				},
 				{
 					targets: '_all',
-					className: 'text-center'
+					className: 'text-center align-middle'
 				}
 			]
 		})

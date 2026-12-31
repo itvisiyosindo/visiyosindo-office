@@ -28,16 +28,50 @@ class Stock_gudang extends CI_Controller
         return $id_navbar;
     }
 
+    private function _renderFotoCellHtml($fotoItems)
+    {
+        if (empty($fotoItems)) {
+            return '<span class="text-muted small">-</span>';
+        }
+
+        $first = $fotoItems[0];
+        $url = htmlspecialchars($first['url'] ?? '', ENT_QUOTES, 'UTF-8');
+        $preview = htmlspecialchars($first['preview_url'] ?? '', ENT_QUOTES, 'UTF-8');
+        $label = htmlspecialchars($first['label'] ?? 'Foto', ENT_QUOTES, 'UTF-8');
+        $extraCount = count($fotoItems) - 1;
+
+        if ($preview !== '') {
+            $fallbackIcon = !empty($first['is_drive']) ? 'fab fa-google-drive' : 'far fa-image';
+            $html = '<a href="' . $url . '" target="_blank" rel="noopener noreferrer" class="d-inline-block" title="Klik untuk buka ' . $label . '">'
+                . '<img src="' . $preview . '" alt="' . $label . '" loading="lazy" style="width:48px;height:48px;object-fit:cover;border-radius:6px;border:1px solid #cbd5e1;background:#f8fafc;" onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'inline-flex\';">'
+                . '<span class="badge badge-light border text-primary px-2 py-1" style="display:none;align-items:center;gap:4px;"><i class="' . $fallbackIcon . '"></i> Lihat</span>'
+                . '</a>';
+        } else {
+            $icon = !empty($first['is_folder']) ? 'fas fa-folder-open text-warning' : (!empty($first['is_drive']) ? 'fab fa-google-drive text-primary' : 'fas fa-external-link-alt text-primary');
+            $btnText = !empty($first['is_folder']) ? 'Folder' : 'Lihat';
+            $html = '<a href="' . $url . '" target="_blank" rel="noopener noreferrer" class="badge badge-light border text-dark px-2 py-1" style="font-size:11px;" title="Buka ' . $label . '">'
+                . '<i class="' . $icon . ' mr-1"></i>' . $btnText
+                . '</a>';
+        }
+
+        if ($extraCount > 0) {
+            $html .= '<div><span class="badge badge-info mt-1" style="font-size:10px;" title="Klik angka stok untuk melihat semua foto">+' . $extraCount . ' foto</span></div>';
+        }
+
+        return $html;
+    }
+
     /**
      * Helper method: Build pagination data rows menggunakan bulk queries
      * Menggantikan N+1 query pattern yang sangat lambat
      * 
-     * @param array $dt         DataTables result dari model (berisi 'data', 'recordsTotal', dll)
-     * @param array $dt_gudang  Array of gudang objects
-     * @param array $dt_transit Array of transit records (untuk cek apakah ada transit)
+     * @param array $dt           DataTables result dari model (berisi 'data', 'recordsTotal', dll)
+     * @param array $dt_gudang    Array of gudang objects
+     * @param array $dt_transit   Array of transit records (untuk cek apakah ada transit)
+     * @param bool  $include_foto Sertakan kolom thumbnail foto produk (detail_barang + fallback audit_warehouse_records)
      * @return array Modified $dt dengan data rows yang sudah di-build
      */
-    private function _buildPaginationData($dt, $dt_gudang, $dt_transit)
+    private function _buildPaginationData($dt, $dt_gudang, $dt_transit, $include_foto = false)
     {
         $time_start = microtime(true);
         $has_transit = !empty($dt_transit);
@@ -56,6 +90,9 @@ class Stock_gudang extends CI_Controller
         // Bulk query: ambil semua stock per gudang dalam 1 query (mengganti N+1 queries)
         $stock_lookup = $this->md_barang->getBulkStokByGudangIds($gudang_ids, $barang_ids);
 
+        // Bulk query opsional: ambil foto produk (detail_barang + fallback audit_warehouse_records)
+        $foto_lookup = $include_foto ? $this->md_detail_barang->getBulkFotoProdukByGudangIds($gudang_ids, $barang_ids) : [];
+
         // Bulk query: ambil semua transit stock dalam 1 query (mengganti N+1 queries)
         $transit_lookup = [];
         if ($has_transit) {
@@ -69,6 +106,10 @@ class Stock_gudang extends CI_Controller
             $satuan = !empty($row->nama_satuan) ? htmlspecialchars($row->nama_satuan, ENT_QUOTES, 'UTF-8') : 'Unit';
             $th = array();
             $th[] = '<span class="font-weight-semibold">' . $safeNamaBarang . '</span> <span class="badge badge-secondary ml-1" style="font-size:10px; font-weight:normal;">' . $satuan . '</span>';
+
+            if ($include_foto) {
+                $th[] = $this->_renderFotoCellHtml($foto_lookup[$id] ?? []);
+            }
 
             // Stock per gudang dari lookup
             foreach ($dt_gudang as $row3) {
@@ -226,13 +267,50 @@ class Stock_gudang extends CI_Controller
             $page_data['switch']            = $this->id_navbar();
             $page_data['gudang']             = $this->md_gudang->getByWhere(['g.status' => 1, 'g.jenis' => 5]);
             $page_data['kategori_barang']      = $this->md_kategori_barang->getByWhere();
+            $sparepartGudangIds = [];
             foreach ($page_data['gudang'] as $row) {
+                $sparepartGudangIds[] = (int)$row->id_gudang;
                 $row->id_gudang = encrypt($row->id_gudang);
             }
+            $summary = ['total_sku' => 0, 'total_stok' => 0, 'sku_berfoto' => 0];
+            if (!empty($sparepartGudangIds)) {
+                $gList = implode(',', $sparepartGudangIds);
+                $sumRow = $this->db->query("
+                    SELECT COUNT(DISTINCT db.id_barang) AS total_sku,
+                           COALESCE(SUM(db.current_stock), 0) AS total_stok
+                    FROM detail_barang db
+                    JOIN penerimaan_barang pb ON pb.id_penerimaan_barang = db.id_penerimaan_barang AND pb.status = 1
+                    JOIN barang b ON b.id_barang = db.id_barang AND b.status = 1
+                    WHERE db.status = 1 AND db.current_stock > 0 AND pb.id_gudang IN ({$gList})
+                ")->row();
+                if ($sumRow) {
+                    $summary['total_sku']  = (int)$sumRow->total_sku;
+                    $summary['total_stok'] = (int)$sumRow->total_stok;
+                }
+                $hasAuditTbl = $this->db->table_exists('audit_warehouse_records');
+                $auditJoin = $hasAuditTbl
+                    ? "LEFT JOIN audit_warehouse_records aw ON aw.id_barang = db.id_barang AND aw.id_gudang IN ({$gList}) AND aw.link_foto_fisik IS NOT NULL AND TRIM(aw.link_foto_fisik) <> ''"
+                    : "";
+                $fotoCond = $hasAuditTbl
+                    ? "((db.foto_produk IS NOT NULL AND TRIM(db.foto_produk) <> '') OR aw.id IS NOT NULL)"
+                    : "(db.foto_produk IS NOT NULL AND TRIM(db.foto_produk) <> '')";
+                $fotoRow = $this->db->query("
+                    SELECT COUNT(DISTINCT db.id_barang) AS sku_berfoto
+                    FROM detail_barang db
+                    JOIN penerimaan_barang pb ON pb.id_penerimaan_barang = db.id_penerimaan_barang AND pb.status = 1
+                    JOIN barang b ON b.id_barang = db.id_barang AND b.status = 1
+                    {$auditJoin}
+                    WHERE db.status = 1 AND db.current_stock > 0 AND pb.id_gudang IN ({$gList}) AND {$fotoCond}
+                ")->row();
+                if ($fotoRow) {
+                    $summary['sku_berfoto'] = (int)$fotoRow->sku_berfoto;
+                }
+            }
+            $page_data['sparepart_summary']    = $summary;
             $page_data['transit']              = $this->md_pengiriman_stok->getByWhere(['ps.status' => 1]) ? 1 : 0;
             $page_data['page_name']          = 'v_stock_gudang_sparepart';
-            $page_data['page_title']         = 'Stock di Gudang';
-            $page_data['page_desc']          = 'List Stock Barang yg ada di Stock Sparepart';
+            $page_data['page_title']         = 'Data Sparepart';
+            $page_data['page_desc']          = 'Daftar Stok & Foto Sparepart (Pusat, Jakarta, & Yogyakarta)';
             $this->load->view('index', $page_data);
         } else if ($param == 'customer') {
             $page_data['switch']            = $this->id_navbar();
@@ -340,7 +418,7 @@ class Stock_gudang extends CI_Controller
             $dt_gudang = $this->md_gudang->getByWhere(['g.status' => 1, 'g.jenis' => 5]);
             $dt_transit = $this->md_detail_barang_pengiriman_stok->get(['status' => 1]);
 
-            $dt = $this->_buildPaginationData($dt, $dt_gudang, $dt_transit);
+            $dt = $this->_buildPaginationData($dt, $dt_gudang, $dt_transit, true);
             echo json_encode($dt);
             die;
         } else if ($param == 'customer') {
@@ -1014,12 +1092,14 @@ class Stock_gudang extends CI_Controller
         return 0;
     }
 
-    private function _formatDetailStockItem($row)
+    private function _formatDetailStockItem($row, $auditFotoRaw = '')
     {
-        $tglMfgDb  = Md_detail_barang::parseDateInput($row->tgl_manufaktur ?? '');
-        $tanpaMfg  = !empty($row->tanpa_manufaktur) && empty($tglMfgDb);
-        $fotoItems = Md_detail_barang::extractFotoItems($row->foto_produk ?? '');
-        $fotoLinks = array_map(function ($it) { return $it['raw']; }, $fotoItems);
+        $tglMfgDb     = Md_detail_barang::parseDateInput($row->tgl_manufaktur ?? '');
+        $tanpaMfg     = !empty($row->tanpa_manufaktur) && empty($tglMfgDb);
+        $ownFotoItems = Md_detail_barang::extractFotoItems($row->foto_produk ?? '');
+        $fotoLinks    = array_map(function ($it) { return $it['raw']; }, $ownFotoItems);
+        // Gabungkan foto detail_barang dengan fallback foto Audit Warehouse (read-only) tanpa mengubah input form Edit
+        $fotoItems    = Md_detail_barang::mergeFotoItems($row->foto_produk ?? '', $auditFotoRaw);
 
         return [
             'id_detail_barang'     => encrypt($row->id_detail_barang),
@@ -1064,14 +1144,15 @@ class Stock_gudang extends CI_Controller
             exit;
         }
 
-        $barangRows = $this->md_barang->getById($id_barang);
-        $gudangRows = $this->md_gudang->getById($id_gudang);
-        $rows       = $this->md_detail_barang->getStockDetailByBarangGudang($id_barang, $id_gudang);
+        $barangRows   = $this->md_barang->getById($id_barang);
+        $gudangRows   = $this->md_gudang->getById($id_gudang);
+        $rows         = $this->md_detail_barang->getStockDetailByBarangGudang($id_barang, $id_gudang);
+        $auditFotoRaw = $this->md_detail_barang->getAuditWarehouseFotoByBarangGudang($id_barang, $id_gudang);
 
         $items = [];
         $totalStock = 0;
         foreach ($rows as $r) {
-            $item = $this->_formatDetailStockItem($r);
+            $item = $this->_formatDetailStockItem($r, $auditFotoRaw);
             $totalStock += $item['current_stock'];
             $items[] = $item;
         }

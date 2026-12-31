@@ -440,10 +440,14 @@ class Md_detail_barang extends CI_Model
                 $isDrive  = stripos($entry, 'drive.google.com') !== false;
                 $isFolder = $isDrive && stripos($entry, '/folders/') !== false;
                 $fileId   = $isFolder ? '' : self::extractGoogleDriveFileId($entry);
+                $urlPath  = (string)parse_url($entry, PHP_URL_PATH);
+                $isDirectImage = !$isDrive && (bool)preg_match('/\.(jpg|jpeg|png|webp|gif)$/i', $urlPath);
                 $items[]  = [
                     'raw'         => $entry,
                     'url'         => $entry,
-                    'preview_url' => $fileId !== '' ? ('https://drive.google.com/thumbnail?id=' . $fileId . '&sz=w400') : '',
+                    'preview_url' => $fileId !== ''
+                        ? ('https://drive.google.com/thumbnail?id=' . $fileId . '&sz=w400')
+                        : ($isDirectImage ? $entry : ''),
                     'is_drive'    => $isDrive,
                     'is_folder'   => $isFolder,
                     'label'       => $isFolder ? ('Folder Drive ' . $idx) : ('Foto ' . $idx),
@@ -464,6 +468,153 @@ class Md_detail_barang extends CI_Model
             }
         }
         return $items;
+    }
+
+    /**
+     * Kunci deduplikasi URL foto (menyamakan link Drive dengan/tanpa query ?usp=drive_link).
+     */
+    public static function normalizeFotoKey($url)
+    {
+        $u = trim((string)$url);
+        if ($u === '') {
+            return '';
+        }
+        if (stripos($u, 'drive.google.com') !== false) {
+            if (preg_match('#/folders/([a-zA-Z0-9_-]{10,})#', $u, $m)) {
+                return 'gdrive_folder:' . $m[1];
+            }
+            $fileId = self::extractGoogleDriveFileId($u);
+            if ($fileId !== '') {
+                return 'gdrive_file:' . $fileId;
+            }
+        }
+        $qPos = strpos($u, '?');
+        return rtrim($qPos === false ? $u : substr($u, 0, $qPos), '/');
+    }
+
+    /**
+     * Gabungkan foto dari detail_barang.foto_produk dengan fallback foto dari audit_warehouse_records tanpa duplikat.
+     */
+    public static function mergeFotoItems($primaryStored, $fallbackStored = '')
+    {
+        $merged = [];
+        $seen   = [];
+        $idx    = 1;
+
+        foreach (self::extractFotoItems($primaryStored) as $item) {
+            $key = self::normalizeFotoKey($item['url'] ?? ($item['raw'] ?? ''));
+            if ($key === '' || isset($seen[$key])) {
+                continue;
+            }
+            $seen[$key] = true;
+            $item['label'] = !empty($item['is_folder']) ? ('Folder Drive ' . $idx) : ('Foto ' . $idx);
+            $merged[] = $item;
+            $idx++;
+        }
+
+        foreach (self::extractFotoItems($fallbackStored) as $item) {
+            $key = self::normalizeFotoKey($item['url'] ?? ($item['raw'] ?? ''));
+            if ($key === '' || isset($seen[$key])) {
+                continue;
+            }
+            $seen[$key] = true;
+            $item['label'] = !empty($item['is_folder']) ? ('Folder Drive ' . $idx) : ('Foto ' . $idx);
+            $merged[] = $item;
+            $idx++;
+        }
+
+        return $merged;
+    }
+
+    /**
+     * Ambil link foto fisik terbaru dari audit_warehouse_records sebagai fallback read-only untuk (id_barang, id_gudang).
+     */
+    public function getAuditWarehouseFotoByBarangGudang($id_barang, $id_gudang)
+    {
+        $id_barang = (int)$id_barang;
+        $id_gudang = (int)$id_gudang;
+        if ($id_barang <= 0 || $id_gudang <= 0 || !$this->db->table_exists('audit_warehouse_records')) {
+            return '';
+        }
+
+        $row = $this->db->select('link_foto_fisik')
+            ->from('audit_warehouse_records')
+            ->where('id_barang', $id_barang)
+            ->where('id_gudang', $id_gudang)
+            ->where('link_foto_fisik IS NOT NULL', null, false)
+            ->where("TRIM(link_foto_fisik) <> ''", null, false)
+            ->order_by('year', 'DESC')
+            ->order_by('updated_at', 'DESC')
+            ->order_by('id', 'DESC')
+            ->limit(1)
+            ->get()
+            ->row();
+
+        return $row ? trim((string)$row->link_foto_fisik) : '';
+    }
+
+    /**
+     * Bulk read-only: ambil foto produk per id_barang pada daftar gudang (detail_barang + fallback audit_warehouse_records).
+     * Return: [id_barang => array of extracted foto items]
+     */
+    public function getBulkFotoProdukByGudangIds($gudang_ids, $barang_ids = [])
+    {
+        $gudang_ids = array_values(array_unique(array_filter(array_map('intval', (array)$gudang_ids))));
+        $barang_ids = array_values(array_unique(array_filter(array_map('intval', (array)$barang_ids))));
+        if (empty($gudang_ids) || empty($barang_ids)) {
+            return [];
+        }
+
+        $primaryByBarang = [];
+        $rowsDb = $this->db->select('db.id_barang, db.foto_produk')
+            ->from('detail_barang db')
+            ->join('penerimaan_barang pb', 'pb.id_penerimaan_barang = db.id_penerimaan_barang AND pb.status = 1', 'INNER')
+            ->where('db.status', 1)
+            ->where('db.current_stock >', 0)
+            ->where_in('pb.id_gudang', $gudang_ids)
+            ->where_in('db.id_barang', $barang_ids)
+            ->where('db.foto_produk IS NOT NULL', null, false)
+            ->where("TRIM(db.foto_produk) <> ''", null, false)
+            ->order_by('db.id_detail_barang', 'DESC')
+            ->get()
+            ->result();
+
+        foreach ($rowsDb as $r) {
+            $bid = (int)$r->id_barang;
+            $primaryByBarang[$bid][] = trim((string)$r->foto_produk);
+        }
+
+        $fallbackByBarang = [];
+        if ($this->db->table_exists('audit_warehouse_records')) {
+            $rowsAudit = $this->db->select('id_barang, link_foto_fisik')
+                ->from('audit_warehouse_records')
+                ->where_in('id_gudang', $gudang_ids)
+                ->where_in('id_barang', $barang_ids)
+                ->where('link_foto_fisik IS NOT NULL', null, false)
+                ->where("TRIM(link_foto_fisik) <> ''", null, false)
+                ->order_by('year', 'DESC')
+                ->order_by('updated_at', 'DESC')
+                ->order_by('id', 'DESC')
+                ->get()
+                ->result();
+
+            foreach ($rowsAudit as $r) {
+                $bid = (int)$r->id_barang;
+                $fallbackByBarang[$bid][] = trim((string)$r->link_foto_fisik);
+            }
+        }
+
+        $result = [];
+        foreach ($barang_ids as $bid) {
+            $primaryStr  = !empty($primaryByBarang[$bid]) ? implode("\n", $primaryByBarang[$bid]) : '';
+            $fallbackStr = !empty($fallbackByBarang[$bid]) ? implode("\n", $fallbackByBarang[$bid]) : '';
+            $items = self::mergeFotoItems($primaryStr, $fallbackStr);
+            if (!empty($items)) {
+                $result[$bid] = $items;
+            }
+        }
+
+        return $result;
     }
 
     public static function formatFisikLabel($fisik)
