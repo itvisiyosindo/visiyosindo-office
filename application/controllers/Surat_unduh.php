@@ -42,7 +42,18 @@ class Surat_unduh extends CI_Controller
       return;
     }
 
-    $tahun = (int) $this->input->get('tahun');
+    // Rentang bulan hanya berlaku di dalam satu tahun; tanpa tahun, semua surat ikut
+    $tahun  = (int) $this->input->get('tahun');
+    $dari   = min(12, max(1, (int) ($this->input->get('dari') ?: 1)));
+    $sampai = min(12, max(1, (int) ($this->input->get('sampai') ?: 12)));
+    if ($dari > $sampai) {
+      list($dari, $sampai) = [$sampai, $dari];
+    }
+    $periode = '';
+    if ($tahun > 0) {
+      $bulan   = [1 => 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+      $periode = ($dari === 1 && $sampai === 12 ? '' : $bulan[$dari] . ($dari === $sampai ? '' : ' - ' . $bulan[$sampai]) . ' ') . $tahun;
+    }
 
     @ini_set('memory_limit', '1024M');
     @set_time_limit(600);
@@ -55,24 +66,29 @@ class Surat_unduh extends CI_Controller
     // Prosesnya bisa lama: lepas kunci sesi agar halaman lain tetap bisa dibuka
     session_write_close();
 
-    $sesuaiTahun = function ($tanggal) use ($tahun) {
-      return $tahun <= 0 || (int) date('Y', strtotime((string) $tanggal)) === $tahun;
+    $sesuaiPeriode = function ($tanggal) use ($tahun, $dari, $sampai) {
+      if ($tahun <= 0) {
+        return true;
+      }
+      $waktu = strtotime((string) $tanggal);
+      $bln   = (int) date('n', $waktu);
+      return (int) date('Y', $waktu) === $tahun && $bln >= $dari && $bln <= $sampai;
     };
 
     $semuaSurat = [];
     foreach ($daftar['data'] as $row) {
-      // Kalau tanggalnya sudah ada di daftar, lewati tahun lain sebelum mengambil detailnya
-      if (isset($row->$tglKolom) && !$sesuaiTahun($row->$tglKolom)) {
+      // Kalau tanggalnya sudah ada di daftar, lewati periode lain sebelum mengambil detailnya
+      if (isset($row->$tglKolom) && !$sesuaiPeriode($row->$tglKolom)) {
         continue;
       }
       $surat = $cfg['ambil']($row->$idKolom)[0] ?? null;
-      if (!$surat || !$sesuaiTahun($surat->$tglKolom)) {
+      if (!$surat || !$sesuaiPeriode($surat->$tglKolom)) {
         continue;
       }
       $semuaSurat[(int) $row->$idKolom] = $surat;
     }
     if (!$semuaSurat) {
-      $this->_gagal(404, 'Belum ada surat yang bisa diunduh' . ($tahun > 0 ? ' untuk tahun ' . $tahun : '') . '.');
+      $this->_gagal(404, 'Belum ada surat yang bisa diunduh' . ($periode !== '' ? ' untuk ' . $periode : '') . '.');
       return;
     }
     uksort($semuaSurat, function ($a, $b) use ($semuaSurat, $tglKolom) {
@@ -93,7 +109,7 @@ class Surat_unduh extends CI_Controller
     }
 
     $namaFile = str_replace(' ', '_', $cfg['nama']) . '_' . ($cakupan === 'milik' ? 'Saya' : 'Semua')
-      . ($tahun > 0 ? '_' . $tahun : '') . '_' . date('Y-m-d') . '.pdf';
+      . ($periode !== '' ? '_' . str_replace([' - ', ' '], ['-', '_'], $periode) : '') . '_' . date('Y-m-d') . '.pdf';
 
     while (ob_get_level() > 0) {
       @ob_end_clean();
