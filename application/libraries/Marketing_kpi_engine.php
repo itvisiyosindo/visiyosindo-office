@@ -782,6 +782,66 @@ class Marketing_kpi_engine
     }
 
     /**
+     * Bulan dianggap punya data bila ada input manual atau minimal satu aktual lebih dari 0.
+     */
+    public static function hasKpi6Data(array $penilaian): bool
+    {
+        if (!empty($penilaian['has_manual'])) {
+            return true;
+        }
+        foreach ($penilaian['indicators'] ?? [] as $ind) {
+            if ((float)($ind['actual'] ?? 0) > 0) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Rata-rata Penilaian KPI 6 indikator untuk beberapa bulan.
+     * $monthly: [nomor bulan => hasil computePenilaianKpi6, atau null bila tidak ada barisnya].
+     * - Bulan tanpa data sama sekali tidak ikut dihitung (bukan dianggap 0%).
+     * - Per indikator: rata-rata persentase bulanan, hanya bulan yang punya target.
+     * - Total: rata-rata Total Penilaian bulanan.
+     */
+    public static function averagePenilaianKpi6(array $monthly): array
+    {
+        $sum = array_fill_keys(self::KPI6_KEYS, 0.0);
+        $cnt = array_fill_keys(self::KPI6_KEYS, 0);
+        $totSum  = 0.0;
+        $counted = [];
+        $skipped = [];
+        foreach ($monthly as $bulan => $p) {
+            if ($p === null || $p['total_penilaian'] === null || !self::hasKpi6Data($p)) {
+                $skipped[] = (int)$bulan;
+                continue;
+            }
+            $counted[] = (int)$bulan;
+            $totSum += (float)$p['total_penilaian'];
+            foreach (self::KPI6_KEYS as $k) {
+                if ($p['indicators'][$k]['pct'] !== null) {
+                    $sum[$k] += (float)$p['indicators'][$k]['pct'];
+                    $cnt[$k]++;
+                }
+            }
+        }
+        $pct = [];
+        foreach (self::KPI6_KEYS as $k) {
+            $pct[$k] = $cnt[$k] > 0 ? round($sum[$k] / $cnt[$k], 2) : null;
+        }
+        $total = $counted ? round($totSum / count($counted), 2) : null;
+
+        return [
+            'pct'             => $pct,
+            'month_counts'    => $cnt,
+            'months_counted'  => $counted,
+            'months_skipped'  => $skipped,
+            'total_penilaian' => $total,
+            'kategori'        => self::resolveKategoriPenilaian($total),
+        ];
+    }
+
+    /**
      * Kategori Persentase Penilaian KPI:
      * 90-100+ : Sangat Baik (Hijau)
      * 80-89   : Baik (Biru)

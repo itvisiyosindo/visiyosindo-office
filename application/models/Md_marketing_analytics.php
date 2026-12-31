@@ -138,10 +138,30 @@ class Md_marketing_analytics extends CI_Model
         // Reuse by_marketing dari $invoiceSummary agar tidak mengulang query invoice per marketing (hindari N+1)
         $kpiReport = $this->getMarketingKpiReport($tahun, $bulan, $marketingId, $invoiceSummary['by_marketing'] ?? null);
 
+        // 8. Rata-rata Penilaian KPI untuk rentang bulan (opsional, hanya dihitung bila filternya dipakai)
+        $kpiDari   = (int)($filters['kpi_dari'] ?? 0);
+        $kpiSampai = (int)($filters['kpi_sampai'] ?? 0);
+        $kpiRange  = null;
+        if ($kpiDari >= 1 && $kpiDari <= 12 && $kpiSampai >= 1 && $kpiSampai <= 12) {
+            if ($kpiDari > $kpiSampai) {
+                [$kpiDari, $kpiSampai] = [$kpiSampai, $kpiDari];
+            }
+            $kpiRange = [
+                'dari'   => $kpiDari,
+                'sampai' => $kpiSampai,
+                'rows'   => $this->getMarketingKpiRange($tahun, $kpiDari, $kpiSampai, $marketingId, [$bulan => $kpiReport]),
+            ];
+        } else {
+            $kpiDari = $kpiSampai = null;
+        }
+
         return [
+            'kpi_range'         => $kpiRange,
             'filters'           => [
                 'tahun'                   => $tahun,
                 'bulan'                   => $bulan,
+                'kpi_dari'                => $kpiDari,
+                'kpi_sampai'              => $kpiSampai,
                 'selected_ym'             => $selectedYm,
                 'marketing_id'            => $marketingId,
                 'prospect_id'             => $prospectId,
@@ -541,6 +561,48 @@ class Md_marketing_analytics extends CI_Model
             'duplicate_groups'  => $dupGroups ? (int)$dupGroups->cnt : 0,
             'recent_prospects'  => $newRows,
         ];
+    }
+
+    /**
+     * Rata-rata Penilaian KPI per marketing untuk rentang bulan dalam satu tahun.
+     * $preloaded: laporan bulanan yang sudah dihitung, [bulan => baris getMarketingKpiReport].
+     */
+    public function getMarketingKpiRange(int $tahun, int $dari, int $sampai, ?int $marketingId = null, array $preloaded = []): array
+    {
+        $names   = [];
+        $monthly = [];
+        for ($b = $dari; $b <= $sampai; $b++) {
+            $report = $preloaded[$b] ?? $this->getMarketingKpiReport($tahun, $b, $marketingId);
+            foreach ($report as $row) {
+                $uid = (int)$row['marketing_id'];
+                $names[$uid]       = $row['nama_marketing'];
+                $monthly[$uid][$b] = $row['penilaian_kpi'];
+            }
+        }
+
+        $out = [];
+        foreach ($names as $uid => $nama) {
+            $months = [];
+            for ($b = $dari; $b <= $sampai; $b++) {
+                $months[$b] = $monthly[$uid][$b] ?? null;
+            }
+            $avg = Marketing_kpi_engine::averagePenilaianKpi6($months);
+            $detail = [];
+            foreach ($months as $b => $p) {
+                $detail[] = [
+                    'bulan'      => $b,
+                    'counted'    => in_array($b, $avg['months_counted'], true),
+                    'has_manual' => !empty($p['has_manual']),
+                    'pct'        => $p ? array_map(function ($ind) { return $ind['pct']; }, $p['indicators']) : null,
+                    'total'      => $p['total_penilaian'] ?? null,
+                ];
+            }
+            $out[] = ['marketing_id' => $uid, 'nama_marketing' => $nama, 'average' => $avg, 'months' => $detail];
+        }
+        usort($out, function ($a, $b) {
+            return ($b['average']['total_penilaian'] ?? -1) <=> ($a['average']['total_penilaian'] ?? -1);
+        });
+        return $out;
     }
 
     /**
