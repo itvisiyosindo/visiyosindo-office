@@ -670,7 +670,7 @@ $accentBdr   = $instansi_info['border_soft'];
                                 <th style="width: 165px;" class="text-center">Status</th>
                                 <th style="width: 28%;">Ringkasan Isi &amp; Poin Perubahan</th>
                                 <th style="width: 150px;">Terakhir Update</th>
-                                <th style="width: 135px;" class="text-center">Aksi</th>
+                                <th style="width: 155px;" class="text-center">Aksi</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -752,6 +752,9 @@ $accentBdr   = $instansi_info['border_soft'];
                                                 <i class="fas fa-eye"></i>
                                             </button>
                                             <?php if ($can_manage): ?>
+                                                <button type="button" class="btn btn-xs btn-success btn-rkc-send-wa" data-type="update" data-id="<?= (int) $upd['id'] ?>" data-judul="<?= htmlspecialchars($upd['judul'], ENT_QUOTES, 'UTF-8') ?>" title="Kirim ke WA Grup <?= htmlspecialchars($wa_group_target, ENT_QUOTES, 'UTF-8') ?>">
+                                                    <i class="fab fa-whatsapp"></i>
+                                                </button>
                                                 <button type="button" class="btn btn-xs btn-warning text-white btn-rkc-edit-update" data-id="<?= (int) $upd['id'] ?>" title="Edit">
                                                     <i class="fas fa-pencil-alt"></i>
                                                 </button>
@@ -845,6 +848,9 @@ $accentBdr   = $instansi_info['border_soft'];
                                 </div>
                                 <?php if ($can_manage): ?>
                                     <div class="d-flex align-items-center" style="gap: 6px;">
+                                        <button type="button" class="btn btn-xs btn-success font-weight-semibold btn-rkc-send-wa" data-type="konsultasi" data-id="<?= (int) $kon['id'] ?>" data-judul="<?= htmlspecialchars($kon['judul'], ENT_QUOTES, 'UTF-8') ?>" title="Kirim ke WA Grup <?= htmlspecialchars($wa_group_target, ENT_QUOTES, 'UTF-8') ?>">
+                                            <i class="fab fa-whatsapp mr-1"></i> Kirim WA
+                                        </button>
                                         <button type="button" class="btn btn-xs btn-warning text-white font-weight-semibold btn-rkc-edit-konsultasi" data-id="<?= (int) $kon['id'] ?>">
                                             <i class="fas fa-pencil-alt mr-1"></i> Edit Alur
                                         </button>
@@ -1103,6 +1109,9 @@ $accentBdr   = $instansi_info['border_soft'];
                                             <i class="fas fa-user mr-1"></i><?= htmlspecialchars($updBy, ENT_QUOTES, 'UTF-8') ?>
                                         </span>
                                         <?php if ($can_manage): ?>
+                                            <button type="button" class="btn btn-xs btn-success btn-rkc-send-wa" data-type="guidance" data-id="<?= (int) $g['id'] ?>" data-judul="<?= htmlspecialchars($g['judul'], ENT_QUOTES, 'UTF-8') ?>" title="Kirim ke WA Grup <?= htmlspecialchars($wa_group_target, ENT_QUOTES, 'UTF-8') ?>">
+                                                <i class="fab fa-whatsapp"></i>
+                                            </button>
                                             <button type="button" class="btn btn-xs btn-warning text-white btn-rkc-edit-guidance" data-id="<?= (int) $g['id'] ?>" title="Edit">
                                                 <i class="fas fa-pencil-alt"></i>
                                             </button>
@@ -1461,6 +1470,7 @@ document.addEventListener('DOMContentLoaded', function() {
     var INSTANSI_AKTIF  = '<?= htmlspecialchars($instansi_aktif, ENT_QUOTES, 'UTF-8') ?>';
     var ACTIVE_TAB      = '<?= htmlspecialchars($active_tab, ENT_QUOTES, 'UTF-8') ?>';
     var TODAY_ISO       = '<?= date('Y-m-d') ?>';
+    var WA_GROUP_TARGET = '<?= htmlspecialchars($wa_group_target ?? 'IZIN K3 ISO CDAKB VYM', ENT_QUOTES, 'UTF-8') ?>';
 
     function escHtml(str) {
         return String(str == null ? '' : str)
@@ -1605,8 +1615,11 @@ document.addEventListener('DOMContentLoaded', function() {
                 fileBtn += '<a href="' + escHtml(fUrl) + '" target="_blank" rel="noopener" class="btn btn-sm btn-primary mr-2"><i class="fas fa-download mr-1"></i> Unduh Dokumen' + (d.file_nama_asli ? ' (' + escHtml(d.file_nama_asli) + ')' : '') + '</a>';
             }
             if (d.link_eksternal) {
-                fileBtn += '<a href="' + escHtml(d.link_eksternal) + '" target="_blank" rel="noopener" class="btn btn-sm btn-outline-primary"><i class="fas fa-external-link-alt mr-1"></i> Buka Tautan Sumber</a>';
+                fileBtn += '<a href="' + escHtml(d.link_eksternal) + '" target="_blank" rel="noopener" class="btn btn-sm btn-outline-primary mr-2"><i class="fas fa-external-link-alt mr-1"></i> Buka Tautan Sumber</a>';
             }
+            <?php if ($can_manage): ?>
+            fileBtn += '<button type="button" class="btn btn-sm btn-success btn-rkc-send-wa" data-type="update" data-id="' + escHtml(d.id) + '" data-judul="' + escHtml(d.judul) + '"><i class="fab fa-whatsapp mr-1"></i> Kirim ke WA</button>';
+            <?php endif; ?>
             var html = ''
                 + '<div class="d-flex align-items-center flex-wrap mb-2" style="gap:8px;">'
                 + '  <span class="badge badge-dark text-uppercase">' + escHtml(d.instansi) + '</span>'
@@ -1631,6 +1644,41 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 
     <?php if ($can_manage): ?>
+    // =========================================================================
+    // KIRIM KE WA GRUP IZIN K3 (UPDATE / KONSULTASI / GUIDANCE)
+    // =========================================================================
+    $(document).on('click', '.btn-rkc-send-wa', function() {
+        var $btn  = $(this);
+        var type  = $btn.attr('data-type') || '';
+        var id    = $btn.attr('data-id') || 0;
+        var judul = $btn.attr('data-judul') || 'item ini';
+        Swal.fire({
+            title: 'Kirim ke WA Grup?',
+            text: '"' + judul + '" akan dikirim ke grup ' + WA_GROUP_TARGET + '.',
+            icon: 'question',
+            showCancelButton: true,
+            confirmButtonColor: '#28a745',
+            cancelButtonColor: '#64748b',
+            confirmButtonText: 'Ya, Kirim WA',
+            cancelButtonText: 'Batal'
+        }).then(function(res) {
+            if (!res.isConfirmed && !res.value) return;
+            $btn.prop('disabled', true);
+            Swal.fire({ title: 'Mengirim ke WA...', allowOutsideClick: false, showConfirmButton: false, didOpen: function() { Swal.showLoading(); } });
+            $.post(BASE_URL + 'regulatory_knowledge/ajax_send_wa', postDataWithCsrf({ type: type, id: id }), function(resp) {
+                $btn.prop('disabled', false);
+                if (resp && resp.status === 'success') {
+                    Swal.fire('Terkirim!', resp.msg || ('Berhasil dikirim ke grup ' + WA_GROUP_TARGET + '.'), 'success');
+                } else {
+                    Swal.fire('Gagal', (resp && resp.msg) || 'Gagal mengirim notifikasi WA.', 'error');
+                }
+            }, 'json').fail(function() {
+                $btn.prop('disabled', false);
+                Swal.fire('Error', 'Terjadi kesalahan saat menghubungi server.', 'error');
+            });
+        });
+    });
+
     // =========================================================================
     // CRUD 1: REGULATORY UPDATE
     // =========================================================================

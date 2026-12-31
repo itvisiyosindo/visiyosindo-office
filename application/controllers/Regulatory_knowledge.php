@@ -3,6 +3,8 @@ defined('BASEPATH') or exit('No direct script access allowed');
 
 class Regulatory_knowledge extends CI_Controller
 {
+    const WA_GROUP_IZIN = 'IZIN K3 ISO CDAKB VYM';
+
     private $allowedDocTypes       = 'pdf|doc|docx|xls|xlsx|ppt|pptx|jpg|jpeg|png|webp|zip';
     private $allowedFlowchartTypes = 'jpg|jpeg|png|webp|gif|pdf';
     private $maxFileSizeKb         = 10240; // 10 MB
@@ -12,7 +14,9 @@ class Regulatory_knowledge extends CI_Controller
         parent::__construct();
         date_default_timezone_set('Asia/Jakarta');
         $this->load->model('md_dokumen');
+        $this->load->model('md_pengguna');
         $this->load->model('Md_regulatory_knowledge', 'md_rkc');
+        $this->load->helper('whatsapp_helper');
     }
 
     private function id_navbar()
@@ -102,6 +106,7 @@ class Regulatory_knowledge extends CI_Controller
         $page_data['instansi_list']   = $catalog;
         $page_data['active_tab']      = $activeTab;
         $page_data['can_manage']      = $canManage;
+        $page_data['wa_group_target'] = self::WA_GROUP_IZIN;
         $page_data['counts']          = $this->md_rkc->getCountsByInstansi($canManage);
         $page_data['list_updates']    = $this->md_rkc->getUpdates($instansi);
         $page_data['list_konsultasi'] = $this->md_rkc->getKonsultasi($instansi, $canManage);
@@ -565,6 +570,76 @@ class Regulatory_knowledge extends CI_Controller
         $this->md_rkc->deleteGuidance($id, (int) sessPenggunaId());
         addlog('Knowledge Center Regulatory', 'Hapus Guidance Document (' . strtoupper($row['instansi']) . '): ' . $row['judul']);
         ajaxReturnDie('success', 'Guidance Document berhasil dihapus.', true);
+    }
+
+    /* =========================================================================
+       AJAX: KIRIM NOTIFIKASI WA KE GRUP IZIN K3
+       ========================================================================= */
+
+    public function ajax_send_wa()
+    {
+        grantAccessFor('all');
+        $this->_requireManage();
+
+        $type = strtolower(trim((string) $this->input->post('type', true)));
+        $id   = (int) $this->input->post('id', true);
+
+        $tabMap = [
+            'update'     => 'regulatory_update',
+            'konsultasi' => 'konsultasi',
+            'guidance'   => 'guidance',
+        ];
+        if (!isset($tabMap[$type]) || $id <= 0) {
+            ajaxReturnDie('error', 'Parameter pengiriman WA tidak valid.');
+        }
+
+        if ($type === 'update') {
+            $row = $this->md_rkc->getUpdateById($id);
+        } elseif ($type === 'konsultasi') {
+            $row = $this->md_rkc->getKonsultasiById($id);
+        } else {
+            $row = $this->md_rkc->getGuidanceById($id);
+        }
+
+        if (!$row) {
+            ajaxReturnDie('error', 'Data Regulatory Affairs tidak ditemukan.');
+        }
+
+        $instansi      = strtolower((string) ($row['instansi'] ?? 'oss'));
+        $catalog       = $this->md_rkc->getInstansiCatalog();
+        $instansiLabel = $catalog[$instansi]['nama'] ?? strtoupper($instansi);
+        $senderName    = $this->_currentUserName();
+        $pageUrl       = 'https://office.visiyosindo.id/regulatory_knowledge/instansi/' . $instansi . '?tab=' . $tabMap[$type];
+
+        $pesanRaw = Md_regulatory_knowledge::buildWaMessage($type, $row, $instansiLabel, $senderName, $pageUrl);
+        if ($pesanRaw === '') {
+            ajaxReturnDie('error', 'Gagal menyusun pesan WhatsApp.');
+        }
+
+        $sent = false;
+        if (function_exists('sendWaGroup')) {
+            $sent = (bool) @sendWaGroup([
+                'devId'    => function_exists('hostWa') ? hostWa('2') : '',
+                'penerima' => self::WA_GROUP_IZIN,
+                'pesan'    => rawurlencode($pesanRaw),
+            ]);
+        }
+
+        if (!$sent) {
+            ajaxReturnDie('error', 'Gagal mengirim notifikasi WhatsApp ke grup ' . self::WA_GROUP_IZIN . '. Silakan cek koneksi gateway WA.');
+        }
+
+        addlog('Knowledge Center Regulatory WA', 'Kirim WA (' . $type . ' #' . $id . ' - ' . strtoupper($instansi) . ') ke grup ' . self::WA_GROUP_IZIN . ': ' . ($row['judul'] ?? '-'));
+        ajaxReturnDie('success', 'Notifikasi WhatsApp berhasil dikirim ke grup ' . self::WA_GROUP_IZIN . '.', true);
+    }
+
+    private function _currentUserName()
+    {
+        $u = $this->md_pengguna->getById(sessPenggunaId());
+        if (!empty($u[0]->nama)) {
+            return $u[0]->nama;
+        }
+        return (string) ($this->session->userdata('nama') ?: 'Divisi Regulatory');
     }
 
     /* =========================================================================

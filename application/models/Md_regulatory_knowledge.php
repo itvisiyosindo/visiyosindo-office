@@ -641,4 +641,171 @@ class Md_regulatory_knowledge extends CI_Model
             'updated_at' => date('Y-m-d H:i:s'),
         ]);
     }
+
+    /**
+     * Format pesan WhatsApp untuk dibagikan ke grup IZIN K3 ISO CDAKB VYM.
+     */
+    public static function buildWaMessage($type, array $row, $instansiLabel, $senderName, $pageUrl, $publicBaseUrl = 'https://office.visiyosindo.id/')
+    {
+        $bulanIndo = [
+            1 => 'Jan', 2 => 'Feb', 3 => 'Mar', 4 => 'Apr', 5 => 'Mei', 6 => 'Jun',
+            7 => 'Jul', 8 => 'Agu', 9 => 'Sep', 10 => 'Okt', 11 => 'Nov', 12 => 'Des',
+        ];
+        $fmtDate = function ($raw) use ($bulanIndo) {
+            $raw = trim((string) $raw);
+            if ($raw === '' || $raw === '0000-00-00') {
+                return '-';
+            }
+            $ts = strtotime($raw);
+            if ($ts === false) {
+                return $raw;
+            }
+            return date('d', $ts) . ' ' . ($bulanIndo[(int) date('n', $ts)] ?? date('M', $ts)) . ' ' . date('Y', $ts);
+        };
+        $resolveUrl = function ($path) use ($publicBaseUrl) {
+            $path = trim((string) $path);
+            if ($path === '') {
+                return '';
+            }
+            if (preg_match('#^https?://#i', $path)) {
+                return $path;
+            }
+            return rtrim((string) $publicBaseUrl, '/') . '/' . ltrim($path, '/');
+        };
+
+        $instLabel = trim((string) $instansiLabel) !== '' ? trim((string) $instansiLabel) : strtoupper((string) ($row['instansi'] ?? 'REGULATORY'));
+        $judul     = trim((string) ($row['judul'] ?? '-'));
+        $lines     = [];
+
+        if ($type === 'update') {
+            $statusMap = [
+                'berlaku'      => 'Berlaku',
+                'akan_berlaku' => 'Akan Berlaku',
+                'revisi'       => 'Revisi / Perubahan',
+                'dicabut'      => 'Dicabut / Tidak Berlaku',
+            ];
+            $stLabel = $statusMap[$row['status_peraturan'] ?? 'berlaku'] ?? 'Berlaku';
+
+            $lines[] = '*REGULATORY AFFAIRS — REGULATORY UPDATE (' . strtoupper($instLabel) . ')*';
+            $lines[] = '';
+            if (!empty($row['nomor_peraturan'])) {
+                $lines[] = '• No. Peraturan : *' . trim((string) $row['nomor_peraturan']) . '*';
+            }
+            $lines[] = '• Judul : *' . $judul . '*';
+            $lines[] = '• Tanggal Berlaku : ' . $fmtDate($row['tanggal_berlaku'] ?? '');
+            $lines[] = '• Status : *' . $stLabel . '*';
+
+            if (!empty($row['ringkasan'])) {
+                $lines[] = '';
+                $lines[] = '*Ringkasan Isi & Poin Perubahan:*';
+                $lines[] = trim((string) $row['ringkasan']);
+            }
+
+            $fileUrl = $resolveUrl($row['file_path'] ?? '');
+            $extUrl  = trim((string) ($row['link_eksternal'] ?? ''));
+            if ($fileUrl !== '' || $extUrl !== '') {
+                $lines[] = '';
+                if ($fileUrl !== '') {
+                    $lines[] = '• Dokumen : ' . $fileUrl;
+                }
+                if ($extUrl !== '') {
+                    $lines[] = '• Tautan Sumber : ' . $extUrl;
+                }
+            }
+        } elseif ($type === 'konsultasi') {
+            $layananMap = [
+                'offline' => 'Offline / Tatap Muka',
+                'online'  => 'Online / Daring',
+                'hybrid'  => 'Online & Offline',
+            ];
+            $layLabel = $layananMap[$row['jenis_layanan'] ?? 'offline'] ?? 'Offline / Tatap Muka';
+
+            $lines[] = '*REGULATORY AFFAIRS — ALUR KONSULTASI (' . strtoupper($instLabel) . ')*';
+            $lines[] = '';
+            $lines[] = '• Judul : *' . $judul . '*';
+            $lines[] = '• Jenis Layanan : ' . $layLabel;
+            if (!empty($row['estimasi_waktu'])) {
+                $lines[] = '• Estimasi Waktu : ' . trim((string) $row['estimasi_waktu']);
+            }
+            if (!empty($row['ringkasan'])) {
+                $lines[] = '• Ringkasan : ' . trim((string) $row['ringkasan']);
+            }
+            if (!empty($row['catatan_penting'])) {
+                $lines[] = '';
+                $lines[] = '*Catatan Penting:*';
+                $lines[] = trim((string) $row['catatan_penting']);
+            }
+
+            $steps = $row['langkah'] ?? [];
+            if (!is_array($steps) && !empty($row['langkah_json'])) {
+                $decoded = json_decode((string) $row['langkah_json'], true);
+                $steps   = is_array($decoded) ? $decoded : [];
+            }
+            if (!empty($steps)) {
+                $lines[] = '';
+                $lines[] = '*Langkah Flowchart:*';
+                foreach ($steps as $idx => $st) {
+                    $stJudul = trim((string) ($st['judul'] ?? ('Langkah ' . ($idx + 1))));
+                    $stEst   = trim((string) ($st['estimasi'] ?? ''));
+                    $stDesk  = trim((string) ($st['deskripsi'] ?? ''));
+                    $header  = ($idx + 1) . '. *' . $stJudul . '*' . ($stEst !== '' ? ' (' . $stEst . ')' : '');
+                    $lines[] = $header;
+                    if ($stDesk !== '') {
+                        $lines[] = '   ' . $stDesk;
+                    }
+                }
+            }
+
+            $fileUrl  = $resolveUrl($row['flowchart_file'] ?? '');
+            $extUrl   = trim((string) ($row['link_eksternal'] ?? ''));
+            $driveUrl = trim((string) ($row['link_drive'] ?? ''));
+            if ($fileUrl !== '' || $extUrl !== '' || $driveUrl !== '') {
+                $lines[] = '';
+                if ($fileUrl !== '') {
+                    $lines[] = '• Diagram Flowchart : ' . $fileUrl;
+                }
+                if ($extUrl !== '') {
+                    $lines[] = '• Portal / Ticketing : ' . $extUrl;
+                }
+                if ($driveUrl !== '') {
+                    $lines[] = '• Google Drive : ' . $driveUrl;
+                }
+            }
+        } elseif ($type === 'guidance') {
+            $lines[] = '*REGULATORY AFFAIRS — GUIDANCE DOCUMENT (' . strtoupper($instLabel) . ')*';
+            $lines[] = '';
+            $lines[] = '• Judul : *' . $judul . '*';
+            $lines[] = '• Kategori : ' . (trim((string) ($row['kategori'] ?? '')) ?: 'Panduan Umum');
+            $lines[] = '• Versi : ' . (trim((string) ($row['versi'] ?? '')) ?: 'v1.0');
+            $lines[] = '• Tanggal Update : ' . $fmtDate($row['tanggal_dokumen'] ?? ($row['created_at'] ?? ''));
+
+            if (!empty($row['deskripsi'])) {
+                $lines[] = '';
+                $lines[] = '*Deskripsi / Catatan Panduan:*';
+                $lines[] = trim((string) $row['deskripsi']);
+            }
+
+            $fileUrl = $resolveUrl($row['file_path'] ?? '');
+            $extUrl  = trim((string) ($row['link_eksternal'] ?? ''));
+            if ($fileUrl !== '' || $extUrl !== '') {
+                $lines[] = '';
+                if ($fileUrl !== '') {
+                    $lines[] = '• File Dokumen : ' . $fileUrl;
+                }
+                if ($extUrl !== '') {
+                    $lines[] = '• Tautan Eksternal : ' . $extUrl;
+                }
+            }
+        } else {
+            return '';
+        }
+
+        $lines[] = '';
+        $lines[] = 'Dikirim oleh: ' . (trim((string) $senderName) ?: 'Divisi Regulatory');
+        if (trim((string) $pageUrl) !== '') {
+            $lines[] = 'Buka di Office: ' . trim((string) $pageUrl);
+        }
+
+        return implode("\n", $lines);
+    }
 }
