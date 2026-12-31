@@ -103,7 +103,7 @@ class Acc_coa extends CI_Controller
         $isActive   = $this->input->post('is_active', true) === '0' ? 0 : 1;
 
         if ($id === 0 && $kodeAkun === '' && $namaAkun !== '') {
-            $sug = $this->md_acc_core->suggestNextCoaCode($parentId, '', $tipeAkun);
+            $sug = $this->md_acc_core->suggestNextCoaCode($parentId, '', $tipeAkun, [], [], $isHeader === 1);
             $kodeAkun = $sug['kode_akun'];
             if ($parentId <= 0 && !empty($sug['parent_id'])) {
                 $parentId = (int) $sug['parent_id'];
@@ -205,7 +205,8 @@ class Acc_coa extends CI_Controller
         $this->_requireAjaxAccess();
         $parentId = (int) $this->input->get_post('parent_id', true);
         $tipeAkun = trim((string) $this->input->get_post('tipe_akun', true));
-        $sug = $this->md_acc_core->suggestNextCoaCode($parentId, '', $tipeAkun);
+        $isHeader = $this->input->get_post('is_header', true) === '1';
+        $sug = $this->md_acc_core->suggestNextCoaCode($parentId, '', $tipeAkun, [], [], $isHeader);
         ajaxReturnDie('success', 'OK', $sug);
     }
 
@@ -242,6 +243,60 @@ class Acc_coa extends CI_Controller
         $this->md_acc_core->deleteCoa($row->id);
         addlog('Hapus COA', 'Menghapus akun ' . $row->kode_akun . ' - ' . $row->nama_akun);
         ajaxReturnDie('success', 'Akun Perkiraan berhasil dihapus.', true);
+    }
+
+    public function ajax_bulk_delete()
+    {
+        $this->_requireAjaxAccess();
+        $rawIds = $this->input->post('ids');
+        if (!is_array($rawIds)) {
+            $rawIds = array_filter(explode(',', (string) $rawIds));
+        }
+        $ids = array_values(array_unique(array_filter(array_map('intval', $rawIds), function ($v) { return $v > 0; })));
+        if (empty($ids)) {
+            ajaxReturnDie('error', 'Pilih minimal 1 akun untuk dihapus.');
+        }
+
+        // Urutkan level terdalam dulu agar bila induk custom + anak sama-sama dicentang, anak terhapus lebih dulu
+        $rows = $this->db->where_in('id', $ids)
+            ->order_by('level_akun', 'DESC')
+            ->order_by('id', 'DESC')
+            ->get('acc_coa')
+            ->result();
+
+        $deleted = 0;
+        $skipped = [];
+        foreach ($rows as $row) {
+            if ((int) $row->is_system === 1) {
+                $skipped[] = $row->kode_akun . ' (akun sistem)';
+                continue;
+            }
+            if ($this->md_acc_core->hasCoaChildren($row->id)) {
+                $skipped[] = $row->kode_akun . ' (masih punya sub-akun)';
+                continue;
+            }
+            if ($this->md_acc_core->isCoaUsedInJournal($row->id)) {
+                $skipped[] = $row->kode_akun . ' (sudah dipakai di jurnal)';
+                continue;
+            }
+            $this->md_acc_core->deleteCoa($row->id);
+            $deleted++;
+        }
+
+        if ($deleted === 0) {
+            ajaxReturnDie('error', 'Tidak ada akun yang bisa dihapus. ' . implode(', ', array_slice($skipped, 0, 5)));
+        }
+
+        addlog('Hapus COA Massal', 'Menghapus ' . $deleted . ' akun COA terpilih');
+        $msg = $deleted . ' akun berhasil dihapus.';
+        if (!empty($skipped)) {
+            $msg .= ' ' . count($skipped) . ' akun dilewati (' . implode(', ', array_slice($skipped, 0, 4)) . (count($skipped) > 4 ? ', ...' : '') . ').';
+        }
+        ajaxReturnDie('success', $msg, [
+            'deleted'        => $deleted,
+            'skipped'        => count($skipped),
+            'parent_options' => $this->md_acc_core->getCoaHeaderOptions(),
+        ]);
     }
 
     public function download_template()

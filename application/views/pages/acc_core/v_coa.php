@@ -93,12 +93,16 @@
             <button type="button" class="btn-acc-outline" id="btnResetFilterCoa">
                 <i class="fas fa-undo"></i> Reset
             </button>
+            <button type="button" class="btn btn-sm btn-danger ml-auto" id="btnBulkDelCoa" style="display:none; font-weight:600;">
+                <i class="fas fa-trash-alt mr-1"></i> Hapus Terpilih (<span id="cntSelCoa">0</span>)
+            </button>
         </div>
 
         <div class="acc-table-wrap">
             <table class="acc-table" id="tblCoa">
                 <thead>
                     <tr>
+                        <th style="width: 36px;" class="text-center"><input type="checkbox" id="chkAllCoa" title="Pilih semua akun non-sistem"></th>
                         <th style="width: 130px;">Kode Akun</th>
                         <th>Nama Akun Perkiraan</th>
                         <th style="width: 185px;">Tipe Akun</th>
@@ -112,7 +116,7 @@
                 </thead>
                 <tbody id="tbodyCoa">
                     <tr>
-                        <td colspan="9" class="text-center py-4 text-muted">Memuat daftar akun...</td>
+                        <td colspan="10" class="text-center py-4 text-muted">Memuat daftar akun...</td>
                     </tr>
                 </tbody>
             </table>
@@ -257,10 +261,12 @@ document.addEventListener('DOMContentLoaded', function() {
             kategori_laporan: $('#filterKategori').val(),
             is_active: $('#filterStatus').val()
         };
-        $('#tbodyCoa').html('<tr><td colspan="9" class="text-center py-4 text-muted"><i class="fas fa-spinner fa-spin mr-1"></i> Memuat daftar akun...</td></tr>');
+        $('#chkAllCoa').prop('checked', false);
+        updateBulkDelBtn();
+        $('#tbodyCoa').html('<tr><td colspan="10" class="text-center py-4 text-muted"><i class="fas fa-spinner fa-spin mr-1"></i> Memuat daftar akun...</td></tr>');
         $.getJSON(baseUrl + 'acc_coa/ajax_list', params, function(res) {
             if (res.status !== 'success') {
-                $('#tbodyCoa').html('<tr><td colspan="9" class="text-center py-4 text-danger">' + esc(res.msg) + '</td></tr>');
+                $('#tbodyCoa').html('<tr><td colspan="10" class="text-center py-4 text-danger">' + esc(res.msg) + '</td></tr>');
                 return;
             }
             var data = res.data || {};
@@ -273,7 +279,7 @@ document.addEventListener('DOMContentLoaded', function() {
             $('#statLR').text(stats.lr_cnt || 0);
 
             if (!rows.length) {
-                $('#tbodyCoa').html('<tr><td colspan="9" class="text-center py-4 text-muted">Tidak ada akun yang cocok dengan filter.</td></tr>');
+                $('#tbodyCoa').html('<tr><td colspan="10" class="text-center py-4 text-muted">Tidak ada akun yang cocok dengan filter.</td></tr>');
                 return;
             }
 
@@ -317,7 +323,12 @@ document.addEventListener('DOMContentLoaded', function() {
                 var saldoStr = Math.round(saldoVal).toLocaleString('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
                 var saldoCls = saldoVal < -0.005 ? 'text-danger' : (saldoVal > 0.005 ? 'text-primary' : 'text-muted');
 
+                var chkCell = isSys
+                    ? '<td class="text-center"><input type="checkbox" disabled title="Akun bawaan sistem tidak dapat dihapus"></td>'
+                    : '<td class="text-center"><input type="checkbox" class="chk-coa-row" value="' + r.id + '"></td>';
+
                 html += '<tr class="' + trClass + '">' +
+                    chkCell +
                     '<td class="acc-code">' + esc(r.kode_akun) + '</td>' +
                     '<td>' + namaHtml + '</td>' +
                     '<td>' + esc(r.tipe_label || r.tipe_akun) + '</td>' +
@@ -330,8 +341,53 @@ document.addEventListener('DOMContentLoaded', function() {
                     '</tr>';
             });
             $('#tbodyCoa').html(html);
+            updateBulkDelBtn();
         });
     }
+
+    function updateBulkDelBtn() {
+        var cnt = $('.chk-coa-row:checked').length;
+        $('#cntSelCoa').text(cnt);
+        $('#btnBulkDelCoa').toggle(cnt > 0);
+    }
+    $('#chkAllCoa').on('change', function() {
+        $('.chk-coa-row').prop('checked', $(this).is(':checked'));
+        updateBulkDelBtn();
+    });
+    $(document).on('change', '.chk-coa-row', function() {
+        var total = $('.chk-coa-row').length;
+        var checked = $('.chk-coa-row:checked').length;
+        $('#chkAllCoa').prop('checked', total > 0 && checked === total);
+        updateBulkDelBtn();
+    });
+    $('#btnBulkDelCoa').on('click', function() {
+        var ids = [];
+        $('.chk-coa-row:checked').each(function() { ids.push($(this).val()); });
+        if (!ids.length) return;
+        Swal.fire({
+            title: 'Hapus ' + ids.length + ' Akun Terpilih?',
+            text: 'Akun non-sistem yang belum dipakai di jurnal akan dihapus permanen.',
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonColor: '#c62828',
+            confirmButtonText: 'Ya, Hapus (' + ids.length + ')',
+            cancelButtonText: 'Batal'
+        }).then(function(r) {
+            if (r.isConfirmed || r.value) {
+                $.post(baseUrl + 'acc_coa/ajax_bulk_delete', { ids: ids }, function(res) {
+                    if (res.status === 'success') {
+                        if (res.data && res.data.parent_options) {
+                            refreshParentOptions(res.data.parent_options);
+                        }
+                        Swal.fire({ icon: 'success', title: 'Selesai', text: res.msg, timer: 2000, showConfirmButton: false });
+                        loadCoaList();
+                    } else {
+                        Swal.fire('Tidak Bisa Dihapus', res.msg, 'error');
+                    }
+                }, 'json');
+            }
+        });
+    });
 
     function refreshParentOptions(options) {
         if (!Array.isArray(options)) return;
@@ -362,7 +418,8 @@ document.addEventListener('DOMContentLoaded', function() {
         if (parseInt($('#coa_id').val() || '0', 10) > 0 || coaCodeManual) return;
         $.getJSON(baseUrl + 'acc_coa/ajax_next_kode', {
             parent_id: $('#coa_parent_id').val() || 0,
-            tipe_akun: $('#coa_tipe_akun').val() || ''
+            tipe_akun: $('#coa_tipe_akun').val() || '',
+            is_header: $('#coa_is_header').is(':checked') ? '1' : '0'
         }, function(res) {
             if (res && res.status === 'success' && res.data && res.data.kode_akun) {
                 if (!coaCodeManual) $('#coa_kode_akun').val(res.data.kode_akun);
@@ -373,7 +430,7 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     }
     $('#coa_kode_akun').on('input', function() { coaCodeManual = ($(this).val().trim() !== ''); });
-    $('#coa_parent_id, #coa_tipe_akun').on('change', function() {
+    $('#coa_parent_id, #coa_tipe_akun, #coa_is_header').on('change', function() {
         if (parseInt($('#coa_id').val() || '0', 10) === 0) {
             coaCodeManual = false;
             suggestNextCoaCode();

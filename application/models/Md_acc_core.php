@@ -1108,7 +1108,7 @@ class Md_acc_core extends CI_Model
      * parent '6-0000' + sibling ['6-1001'..'6-1007'] -> '6-1008';
      * parent '1-1100' tanpa sibling -> '1-1101'; parent '1-1105' tanpa sibling -> '1-1105.01'.
      */
-    public static function computeNextChildCode($parentCode, array $siblingCodes, array $allExistingCodes = [])
+    public static function computeNextChildCode($parentCode, array $siblingCodes, array $allExistingCodes = [], $isHeader = false)
     {
         $used = [];
         foreach ($allExistingCodes as $c) {
@@ -1127,27 +1127,52 @@ class Md_acc_core extends CI_Model
         $prefix = '';
         $num    = 0;
         $padLen = 0;
+        $step   = 1;
 
-        $bestNum = -1;
+        $bestNum    = -1;
+        $parsedVals = [];
         foreach ($siblingCodes as $sc) {
             $sc = trim((string) $sc);
             if (preg_match('/^(.*?)(\d+)$/', $sc, $m)) {
                 $val = (int) $m[2];
+                $parsedVals[] = $val;
                 if ($val >= $bestNum) {
                     $bestNum = $val;
                     $prefix  = $m[1];
-                    $num     = $val + 1;
                     $padLen  = strlen($m[2]);
                 }
             }
         }
 
-        if ($bestNum < 0) {
+        if ($bestNum >= 0) {
+            // Detect ratusan (+100) / ribuan (+1000) step automatically when siblings are group headers (e.g. 1-1100..1-1500 -> 1-1600)
+            $allDiv1000 = !empty($parsedVals);
+            $allDiv100  = !empty($parsedVals);
+            foreach ($parsedVals as $pv) {
+                if ($pv === 0 || ($pv % 1000) !== 0) {
+                    $allDiv1000 = false;
+                }
+                if ($pv === 0 || ($pv % 100) !== 0) {
+                    $allDiv100 = false;
+                }
+            }
+            if ($allDiv1000 && (count($parsedVals) >= 2 || $isHeader)) {
+                $step = 1000;
+            } elseif ($allDiv100 && (count($parsedVals) >= 2 || $isHeader)) {
+                $step = 100;
+            }
+            $num = $bestNum + $step;
+        } else {
             $p = trim((string) $parentCode);
             if ($p !== '' && preg_match('/^(.*?)(\d+)$/', $p, $pm)) {
                 $tail    = $pm[2];
                 $tailVal = (int) $tail;
-                if (substr($tail, -1) === '0') {
+                if ($isHeader && strlen($tail) >= 4 && substr($tail, -3) === '000') {
+                    $prefix = $pm[1];
+                    $step   = 100;
+                    $num    = $tailVal + 100;
+                    $padLen = strlen($tail);
+                } elseif (substr($tail, -1) === '0') {
                     $prefix = $pm[1];
                     $num    = $tailVal + 1;
                     $padLen = strlen($tail);
@@ -1172,7 +1197,7 @@ class Md_acc_core extends CI_Model
             if (!isset($used[strtoupper($cand)])) {
                 return $cand;
             }
-            $num++;
+            $num += $step;
         }
         return $prefix . $num;
     }
@@ -1210,7 +1235,7 @@ class Md_acc_core extends CI_Model
         return null;
     }
 
-    public function suggestNextCoaCode($parentId = 0, $parentRef = '', $tipeRaw = '', array $extraUsed = [], array $extraSiblings = [])
+    public function suggestNextCoaCode($parentId = 0, $parentRef = '', $tipeRaw = '', array $extraUsed = [], array $extraSiblings = [], $isHeader = false)
     {
         $meta = $tipeRaw !== '' ? $this->resolveCoaType($tipeRaw) : null;
         $parent = null;
@@ -1236,7 +1261,7 @@ class Md_acc_core extends CI_Model
             foreach ($sibRows as $sr) {
                 $siblings[] = (string) $sr->kode_akun;
             }
-            $nextCode = self::computeNextChildCode((string) $parent->kode_akun, $siblings, $allCodes);
+            $nextCode = self::computeNextChildCode((string) $parent->kode_akun, $siblings, $allCodes, (bool) $isHeader);
             return [
                 'kode_akun'   => $nextCode,
                 'parent_id'   => (int) $parent->id,
@@ -1350,7 +1375,8 @@ class Md_acc_core extends CI_Model
                         $parentKd,
                         $meta['kode'],
                         $usedCodesBatch,
-                        $sibCodesByParent[$pKey] ?? []
+                        $sibCodesByParent[$pKey] ?? [],
+                        $isHeader === 1
                     );
                     $kode = $sug['kode_akun'];
                     if ($parentKd === '' && !empty($sug['parent_kode'])) {

@@ -45,4 +45,18 @@ for ($i = 0; $i < 3; $i++) {
 }
 assert_coa($gen === ['1-1106', '1-1107', '1-1108'], 'Batch generates 1-1106, 1-1107, 1-1108');
 
+// 7. Header group siblings (ratusan +100): 1-1000 with 1-1100..1-1500 -> 1-1600 (NOT 1-1506!)
+$nHdr100 = Md_acc_core::computeNextChildCode('1-1000', ['1-1100', '1-1200', '1-1300', '1-1400', '1-1500'], ['1-1000', '1-1100', '1-1500', '1-1501', '1-1505'], true);
+assert_coa($nHdr100 === '1-1600', 'Next group under 1-1000 is 1-1600 (got ' . $nHdr100 . ')');
+
+// 8. Top-level group siblings (ribuan +1000): 1-0000 with 1-1000, 1-2000 -> 1-3000
+$nHdr1000 = Md_acc_core::computeNextChildCode('1-0000', ['1-1000', '1-2000'], ['1-0000', '1-1000', '1-2000'], true);
+assert_coa($nHdr1000 === '1-3000', 'Next group under 1-0000 is 1-3000 (got ' . $nHdr1000 . ')');
+
+// 9. Wiring check for bulk delete selected COA
+$vCoa = file_get_contents(__DIR__ . '/../application/views/pages/acc_core/v_coa.php');
+$cCoa = file_get_contents(__DIR__ . '/../application/controllers/Acc_coa.php');
+assert_coa(strpos($vCoa, 'btnBulkDelCoa') !== false && strpos($vCoa, 'acc_coa/ajax_bulk_delete') !== false, 'v_coa exposes bulk delete selected button');
+assert_coa(strpos($cCoa, 'function ajax_bulk_delete') !== false, 'Acc_coa implements ajax_bulk_delete');
+
 echo "ALL COA AUTO-NUMBER TESTS PASSED!\n";
