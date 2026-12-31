@@ -16,6 +16,8 @@ class Marketing_kpi_engine
     public const ALL_FUNNEL_STATUSES    = ['COOL', 'WARM', 'HOT', 'HOLD', 'CLOSED-WON', 'CLOSED-LOST'];
     public const CLOSED_FUNNEL_STATUSES = ['CLOSED-WON', 'CLOSED-LOST'];
 
+    public const KPI6_KEYS = ['laporan_funnel', 'omset', 'new_customer', 'closing_deal', 'penawaran', 'demo_presentasi'];
+
     public const WEEKLY_ACTIVITY_TYPES = [
         'FU BY PHONE',
         'VISIT',
@@ -720,8 +722,17 @@ class Marketing_kpi_engine
      * 5. Penawaran (Min 40) | 6. Demo / Presentasi (Min 4)
      * Total Penilaian = rata-rata persentase capaian dari seluruh indikator aktif (tanpa cap).
      */
-    public static function computePenilaianKpi6(array $actuals, array $targets): array
+    public static function computePenilaianKpi6(array $actuals, array $targets, array $manual = []): array
     {
+        // Aktual manual (bila diisi) menggantikan hitungan otomatis per indikator; null = tetap otomatis
+        $manualKeys = [];
+        foreach (self::KPI6_KEYS as $k) {
+            if (isset($manual[$k])) {
+                $actuals[$k]  = (float)$manual[$k];
+                $manualKeys[] = $k;
+            }
+        }
+
         $defs = [
             'laporan_funnel'  => ['label' => 'Laporan Funnel',    'short' => 'LAPORAN FUNEL',      'target_key' => 'target_laporan_funnel',    'is_money' => false],
             'omset'           => ['label' => 'Omzet',             'short' => 'OMZET',              'target_key' => 'target_omzet',             'is_money' => true],
@@ -754,6 +765,7 @@ class Marketing_kpi_engine
                 'target'   => ($tgt !== null && $tgt > 0.0) ? ($meta['is_money'] ? round($tgt, 2) : (int)round($tgt)) : null,
                 'pct'      => $pct,
                 'is_money' => $meta['is_money'],
+                'is_manual' => in_array($key, $manualKeys, true),
             ];
         }
 
@@ -763,6 +775,7 @@ class Marketing_kpi_engine
         return [
             'indicators'      => $indicators,
             'active_count'    => $activeCnt,
+            'has_manual'      => !empty($manualKeys),
             'total_penilaian' => $totalPenilaian,
             'kategori'        => $kategori,
         ];

@@ -832,6 +832,7 @@ class Md_marketing_analytics extends CI_Model
         }
 
         // Sertakan user aktif non-marketing (mis. GM/Yolanda) yang memiliki Opportunity/Aktivitas/Target di periode ini agar Marketing Contribution tidak terputus
+        $manualByUser = $this->mkt_sys->getKpiManualMonth($tahun, $bulan);
         $knownUids = [];
         foreach ($mktUsers as $muCheck) {
             $knownUids[(int)$muCheck['pengguna_id']] = true;
@@ -841,7 +842,8 @@ class Md_marketing_analytics extends CI_Model
             array_keys($closingDealByUser),
             array_keys($actsByUser),
             array_keys($plansByUser),
-            array_keys($customKpiTargetByUser)
+            array_keys($customKpiTargetByUser),
+            array_keys($manualByUser)
         ));
         $missingUids = [];
         foreach ($extraUids as $eUid) {
@@ -1021,7 +1023,7 @@ class Md_marketing_analytics extends CI_Model
                 'closing_deal'    => count($closingDealOpps),
                 'penawaran'       => $penawaranActual,
                 'demo_presentasi' => $demoActual,
-            ], $targets6);
+            ], $targets6, $manualByUser[$uid] ?? []);
 
             $rows[] = [
                 'marketing_id'        => $uid,

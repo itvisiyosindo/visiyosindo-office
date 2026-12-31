@@ -324,5 +324,18 @@ assertEq(Marketing_kpi_engine::resolveKategoriPenilaian(65.0)['label'], 'Buruk',
 assertEq(Marketing_kpi_engine::resolveKategoriPenilaian(55.0)['label'], 'Sangat Buruk', 'Kategori <60 => Sangat Buruk');
 assertEq(Marketing_kpi_engine::resolveKategoriPenilaian(null)['label'], 'Belum Dinilai', 'Kategori null => Belum Dinilai');
 
+// Input manual menggantikan aktual otomatis per indikator; 0 manual tetap dipakai, null tetap otomatis
+$manualKpi = Marketing_kpi_engine::computePenilaianKpi6(
+    ['laporan_funnel' => 0, 'penawaran' => 40, 'new_customer' => 2],
+    ['target_laporan_funnel' => 32, 'target_penawaran' => 40, 'target_new_customer' => 4],
+    ['laporan_funnel' => '16', 'penawaran' => null, 'new_customer' => '0', 'bulan' => '12']
+);
+assertEq($manualKpi['indicators']['laporan_funnel']['pct'], 50.0, 'KPI6 manual: Laporan Funnel memakai angka manual');
+assertEq($manualKpi['indicators']['laporan_funnel']['is_manual'], true, 'KPI6 manual: indikator ditandai manual');
+assertEq($manualKpi['indicators']['penawaran']['pct'], 100.0, 'KPI6 manual: kolom kosong tetap otomatis');
+assertEq($manualKpi['indicators']['penawaran']['is_manual'], false, 'KPI6 manual: kolom kosong tidak ditandai manual');
+assertEq($manualKpi['indicators']['new_customer']['pct'], 0.0, 'KPI6 manual: 0 manual tetap dipakai');
+assertEq($manualKpi['total_penilaian'], 50.0, 'KPI6 manual: total rata-rata');
+
 echo "\nTotal Passed: {$passed}, Failed: {$failed}\n";
 exit($failed > 0 ? 1 : 0);

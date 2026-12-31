@@ -93,6 +93,7 @@ class Marketing_dashboard extends CI_Controller
         $page_data['page_desc']           = 'KPI 4 Komponen, Demand Forecast Stok Gudang & Realisasi Omzet Invoice Accounting';
         $page_data['dashboard']           = $payload;
         $page_data['is_manager']          = $isManager;
+        $page_data['can_input_kpi']       = $this->mkt_sys->canManageConfig();
         $page_data['marketing_users']       = $this->mkt_sys->getMarketingUsers();
         $page_data['selected_prospect_opt'] = $this->mkt_sys->getProspectOptionById($filters['prospect_id']);
         $page_data['opportunity_options']   = $this->mkt_ana->getOpportunityOptions($isManager ? null : (int)sessPenggunaId());
@@ -174,6 +175,27 @@ class Marketing_dashboard extends CI_Controller
                 $ct['new_customer_count'],
                 $ct['invoice_revenue'],
             ]], null, 'A' . $r++);
+        }
+
+        // Sheet Penilaian KPI 6 indikator (nilai yang tampil di tab KPI Marketing)
+        $sp = $spreadsheet->createSheet();
+        $sp->setTitle('Penilaian KPI');
+        $head = ['Marketing'];
+        foreach (['Laporan Funnel', 'Omzet', 'New Customer', 'Closing Deal', 'Penawaran', 'Demo/Presentasi'] as $lbl) {
+            array_push($head, $lbl . ' Aktual', $lbl . ' Target', $lbl . ' (%)');
+        }
+        array_push($head, 'Total Penilaian (%)', 'Kategori', 'Sumber');
+        $sp->fromArray([$head], null, 'A1');
+        $r = 2;
+        foreach ($payload['kpi_report'] as $row) {
+            $p6   = $row['penilaian_kpi'];
+            $line = [$row['nama_marketing']];
+            foreach (Marketing_kpi_engine::KPI6_KEYS as $k) {
+                $ind = $p6['indicators'][$k];
+                array_push($line, $ind['actual'], $ind['target'] ?? '-', $ind['pct'] ?? '-');
+            }
+            array_push($line, $p6['total_penilaian'] ?? '-', $p6['kategori']['label'], $p6['has_manual'] ? 'Ada input manual' : 'Otomatis');
+            $sp->fromArray([$line], null, 'A' . $r++, true);
         }
 
         // Sheet 2: Opportunity Pipeline
