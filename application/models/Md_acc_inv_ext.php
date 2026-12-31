@@ -244,6 +244,8 @@ class Md_acc_inv_ext extends CI_Model
         $id = (int) ($d['id_gudang'] ?? 0);
         $nm = trim((string) ($d['nama_gudang'] ?? ''));
         if ($nm === '') return ['ok' => false, 'error' => 'Nama gudang wajib diisi.'];
+        $dup = $this->db->query('SELECT COUNT(*) AS cnt FROM gudang WHERE status = 1 AND LOWER(TRIM(nama_gudang)) = ? AND id_gudang != ?', [strtolower($nm), $id])->row();
+        if (!empty($dup) && (int) $dup->cnt > 0) return ['ok' => false, 'error' => 'Nama gudang sudah terdaftar.'];
         $payload = ['nama_gudang' => $nm, 'lokasi' => trim((string) ($d['lokasi'] ?? '')), 'jenis' => trim((string) ($d['jenis'] ?? 'Gudang')), 'status' => 1];
         if ($id > 0) { $this->db->where('id_gudang', $id)->update('gudang', $payload); return ['ok' => true, 'id' => $id]; }
         $this->db->insert('gudang', $payload);

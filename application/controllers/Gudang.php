@@ -34,11 +34,15 @@ class Gudang extends CI_Controller
     {
         grantAccessFor('all');
 
-        $data['nama_gudang'] = $this->input->post('nama_gudang');
+        $data['nama_gudang'] = trim((string)$this->input->post('nama_gudang'));
         $data['alamat_gudang'] = $this->input->post('alamat_gudang');
         $data['penanggung_jawab'] = $this->input->post('penanggung_jawab');
         $data['lokasi'] = $this->input->post('lokasi');
         checkEmptyForm($data);
+
+        if ($this->md_gudang->existsByName($data['nama_gudang'])) {
+            ajaxReturnDie('error', 'Nama gudang sudah ada!');
+        }
 
         $this->md_gudang->add($data);
 
@@ -90,11 +94,16 @@ class Gudang extends CI_Controller
         grantAccessFor('all');
         
         $id = decrypt($this->input->post('id_gudang'));
-        $data['nama_gudang'] = $this->input->post('nama_gudang');
+        $data['nama_gudang'] = trim((string)$this->input->post('nama_gudang'));
         $data['alamat_gudang'] = $this->input->post('alamat_gudang');
         $data['penanggung_jawab'] = $this->input->post('penanggung_jawab');
         $data['lokasi'] = $this->input->post('lokasi');
         checkEmptyForm($data);
+
+        if ($this->md_gudang->existsByName($data['nama_gudang'], $id)) {
+            ajaxReturnDie('error', 'Nama gudang sudah ada!');
+        }
+
         $this->md_gudang->update(['id_gudang' => $id], $data);
 
         //add log

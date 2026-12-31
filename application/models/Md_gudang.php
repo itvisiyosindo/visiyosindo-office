@@ -20,6 +20,13 @@ class Md_gudang extends CI_Model {
         return $this->db->get_where('gudang g', array('g.id_gudang' => $id))->result();
     }
 
+    function existsByName($nama_gudang, $exclude_id = 0)
+    {
+        $sql = 'SELECT COUNT(*) AS cnt FROM gudang WHERE status = 1 AND LOWER(TRIM(nama_gudang)) = ? AND id_gudang != ?';
+        $row = $this->db->query($sql, [strtolower(trim((string)$nama_gudang)), (int)$exclude_id])->row();
+        return !empty($row) && (int)$row->cnt > 0;
+    }
+
     function getByWhere($where="")
     {
         $this->db->where($where);
