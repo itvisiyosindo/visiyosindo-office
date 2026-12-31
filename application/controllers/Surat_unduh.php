@@ -7,7 +7,7 @@ use Mpdf\Mpdf;
 defined('BASEPATH') or exit('No direct script access allowed');
 
 /**
- * Unduh semua surat satu jenis dalam satu PDF (tombol "Download Semua" di daftar surat).
+ * Unduh semua surat satu jenis dalam satu ZIP, satu file PDF per surat (tombol "Download Semua" di daftar surat).
  *
  * Cakupan mengikuti halaman daftarnya:
  * - semua : isi daftar persetujuan, hanya untuk yang punya akses ke daftar itu
@@ -28,7 +28,7 @@ class Surat_unduh extends CI_Controller
     $this->load->helper('encrypt_helper');
   }
 
-  public function pdf($jenis = '', $cakupan = 'semua')
+  public function zip($jenis = '', $cakupan = 'semua')
   {
     grantAccessFor('all');
 
@@ -95,81 +95,122 @@ class Surat_unduh extends CI_Controller
       return [strtotime((string) $semuaSurat[$a]->$tglKolom), $a] <=> [strtotime((string) $semuaSurat[$b]->$tglKolom), $b];
     });
 
+    $namaZip = str_replace(' ', '_', $cfg['nama']) . '_' . ($cakupan === 'milik' ? 'Saya' : 'Semua')
+      . ($periode !== '' ? '_' . str_replace([' - ', ' '], ['-', '_'], $periode) : '') . '_' . date('Y-m-d') . '.zip';
+
     $obAwal = ob_get_level();
     try {
-      $pdf = $this->_render($cfg, $semuaSurat);
+      $berkas = $this->_buatZip($cfg, $semuaSurat);
     } catch (\Throwable $e) {
       // Buang sisa tampilan surat yang gagal di tengah jalan
       while (ob_get_level() > $obAwal) {
         @ob_end_clean();
       }
       log_message('error', 'surat_unduh/' . $jenis . ': ' . $e->getMessage());
-      $this->_gagal(500, 'PDF gagal dibuat. Silakan coba lagi.');
+      $this->_gagal(500, 'File ZIP gagal dibuat. Silakan coba lagi.');
       return;
     }
-
-    $namaFile = str_replace(' ', '_', $cfg['nama']) . '_' . ($cakupan === 'milik' ? 'Saya' : 'Semua')
-      . ($periode !== '' ? '_' . str_replace([' - ', ' '], ['-', '_'], $periode) : '') . '_' . date('Y-m-d') . '.pdf';
 
     while (ob_get_level() > 0) {
       @ob_end_clean();
     }
-    header('Content-Type: application/pdf');
-    header('Content-Disposition: attachment; filename="' . $namaFile . '"');
-    header('Content-Length: ' . strlen($pdf));
+    header('Content-Type: application/zip');
+    header('Content-Disposition: attachment; filename="' . $namaZip . '"');
+    header('Content-Length: ' . filesize($berkas));
     header('Cache-Control: private, no-store');
-    echo $pdf;
+    readfile($berkas);
     exit;
   }
 
-  private function _render($cfg, $semuaSurat)
+  /** Buat ZIP berisi satu PDF per surat, kembalikan path file sementaranya */
+  private function _buatZip($cfg, $semuaSurat)
   {
-    $perView = [];
-    foreach ($semuaSurat as $id => $surat) {
-      $perView[is_callable($cfg['view']) ? $cfg['view']($id) : $cfg['view']][$id] = $surat;
+    if (!class_exists('ZipArchive')) {
+      throw new RuntimeException('Ekstensi PHP ZipArchive tidak tersedia di server.');
+    }
+    $berkas = tempnam($this->_tempDir(), 'unduh_');
+    // Dihapus di akhir request, juga kalau gagal atau unduhannya dibatalkan
+    register_shutdown_function(function () use ($berkas) {
+      @unlink($berkas);
+    });
+
+    $zip = new ZipArchive();
+    if ($zip->open($berkas, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
+      throw new RuntimeException('Arsip ZIP tidak bisa dibuat.');
     }
 
-    if (count($perView) === 1) {
-      $halaman = [];
-      $mpdf = $this->_renderView($cfg, key($perView), $semuaSurat, $halaman);
-    } else {
-      // Tampilan lama dan baru punya CSS yang saling menimpa, jadi dirender terpisah lalu digabung sesuai urutan
-      $mpdf   = $this->_mpdf(['margin_left' => 0, 'margin_right' => 0, 'margin_top' => 0, 'margin_bottom' => 0]);
-      $sumber = [];
-      foreach ($perView as $view => $suratView) {
-        $halaman = [];
-        $pdfView = $this->_renderView($cfg, $view, $suratView, $halaman)->Output('', 'S');
-        foreach ($halaman as $id => $rentang) {
-          $sumber[$id] = [$pdfView, $rentang];
-        }
-      }
-      foreach ($semuaSurat as $id => $surat) {
-        list($pdfView, $rentang) = $sumber[$id];
-        $mpdf->setSourceFile(\setasign\Fpdi\PdfParser\StreamReader::createByString($pdfView));
-        for ($hal = $rentang[0]; $hal <= $rentang[1]; $hal++) {
-          $mpdf->AddPage();
-          if ($hal === $rentang[0]) {
-            $mpdf->Bookmark((string) ($surat->{$cfg['kode']} ?? $id));
-          }
-          $mpdf->useTemplate($mpdf->importPage($hal), 0, 0, 210);
-        }
-      }
+    $no  = 0;
+    $pdf = $this->_pdfPerSurat($cfg, $semuaSurat);
+    foreach ($semuaSurat as $id => $surat) {
+      $zip->addFromString($this->_namaPdf(++$no, $cfg, $id, $surat), $pdf[$id]);
     }
-    $mpdf->SetTitle($cfg['nama']);
 
     // Lampiran surat berupa tautan (bukan file di server), jadi disertakan sebagai daftar tautan
     if (property_exists(reset($semuaSurat), 'lampiran')) {
+      $mpdf = $this->_mpdf();
+      $mpdf->SetTitle('Daftar Lampiran ' . $cfg['nama']);
       $mpdf->AddPage('P', '', '1', '', '', '5', '5', '10', '10');
-      $mpdf->Bookmark('Daftar Lampiran');
       $mpdf->WriteHTML($this->load->view('pages/v_print/print_daftar_lampiran', [
         'judul'     => $cfg['nama'],
         'daftar'    => $semuaSurat,
         'kolomKode' => $cfg['kode'],
         'kolomTgl'  => $cfg['tgl'],
       ], true));
+      $zip->addFromString('Daftar_Lampiran.pdf', $mpdf->Output('', 'S'));
     }
 
-    return $mpdf->Output('', 'S');
+    if (!$zip->close()) {
+      throw new RuntimeException('Arsip ZIP gagal disimpan.');
+    }
+    return $berkas;
+  }
+
+  /** Contoh: 001_012-STA-HRGA-VYM-VII-2026_Nama_Penerima.pdf (nomor urut menjaga urutan dan mencegah nama kembar) */
+  private function _namaPdf($no, $cfg, $id, $surat)
+  {
+    $kode = trim(preg_replace('/[^A-Za-z0-9_.]+/', '-', (string) ($surat->{$cfg['kode']} ?? '')), '-');
+    $nama = '';
+    foreach (['penerima', 'pegawai', 'namasp', 'nama_kyw', 'pengaju'] as $kolom) {
+      if (!empty($surat->$kolom)) {
+        $nama = (string) $surat->$kolom;
+        if ($kolom === 'nama_kyw' && ctype_digit($nama)) { // berisi id pengguna
+          $orang = $this->db->select('nama')->get_where('pengguna', ['pengguna_id' => $nama])->row();
+          $nama  = $orang->nama ?? '';
+        }
+        $nama = trim(preg_replace('/[^A-Za-z0-9]+/', '_', $nama), '_');
+        break;
+      }
+    }
+    return sprintf('%03d_%s%s.pdf', $no, $kode !== '' ? $kode : $id, $nama !== '' ? '_' . substr($nama, 0, 60) : '');
+  }
+
+  /**
+   * PDF tiap surat: [id surat => isi PDF].
+   * Dirender sekaligus per tampilan cetak lalu dipecah, karena membaca CSS ulang di tiap surat membuatnya berkali lipat lebih lama.
+   */
+  private function _pdfPerSurat($cfg, $semuaSurat)
+  {
+    $perView = [];
+    foreach ($semuaSurat as $id => $surat) {
+      $perView[is_callable($cfg['view']) ? $cfg['view']($id) : $cfg['view']][$id] = $surat;
+    }
+
+    $hasil = [];
+    foreach ($perView as $view => $suratView) {
+      $halaman = [];
+      $sumber  = $this->_renderView($cfg, $view, $suratView, $halaman)->Output('', 'S');
+      foreach ($halaman as $id => list($awal, $akhir)) {
+        $mpdf = $this->_mpdf(['margin_left' => 0, 'margin_right' => 0, 'margin_top' => 0, 'margin_bottom' => 0]);
+        $mpdf->SetTitle((string) ($suratView[$id]->{$cfg['kode']} ?? $cfg['nama']));
+        $mpdf->setSourceFile(\setasign\Fpdi\PdfParser\StreamReader::createByString($sumber));
+        for ($hal = $awal; $hal <= $akhir; $hal++) {
+          $mpdf->AddPage();
+          $mpdf->useTemplate($mpdf->importPage($hal), 0, 0, 210);
+        }
+        $hasil[$id] = $mpdf->Output('', 'S');
+      }
+    }
+    return $hasil;
   }
 
   /** Render surat dengan satu tampilan cetak. $halaman diisi [halaman awal, halaman akhir] per id surat. */
@@ -189,7 +230,6 @@ class Surat_unduh extends CI_Controller
       if (isset($khusus['footer'])) {
         $mpdf->SetHTMLFooter($khusus['footer']);
       }
-      $mpdf->Bookmark((string) ($surat->{$cfg['kode']} ?? $id));
       $awal = $mpdf->page;
 
       // CSS di <head> cukup dibaca sekali, surat berikutnya hanya isinya
@@ -215,13 +255,18 @@ class Surat_unduh extends CI_Controller
     }, $html);
   }
 
-  private function _mpdf(array $opsi = [])
+  private function _tempDir()
   {
     $tempDir = APPPATH . 'cache/mpdf';
     if (!is_dir($tempDir)) {
       @mkdir($tempDir, 0755, true);
     }
-    return new Mpdf($opsi + ['format' => 'A4', 'tempDir' => $tempDir]);
+    return $tempDir;
+  }
+
+  private function _mpdf(array $opsi = [])
+  {
+    return new Mpdf($opsi + ['format' => 'A4', 'tempDir' => $this->_tempDir()]);
   }
 
   private function _gagal($status, $pesan)
