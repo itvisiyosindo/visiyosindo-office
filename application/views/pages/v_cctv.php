@@ -505,6 +505,7 @@ document.addEventListener('DOMContentLoaded', function() {
 	var SNAP_GRID_INTERVAL_MS = 10000;
 	var SNAP_ZOOM_INTERVAL_MS = 5000;
 	var SNAP_STAGGER_MS = 400;
+	var SNAP_WAITING_BACKOFF_MS = 30000;
 	var snapStaggerTimers = [];
 	var zoomModal = window.jQuery ? window.jQuery('#modalCctvZoom') : null;
 	var zoomFrame = document.getElementById('modalCctvZoomFrame');
@@ -531,11 +532,13 @@ document.addEventListener('DOMContentLoaded', function() {
 		}
 	}
 
-	function fetchSnapshotInto(imgEl, badgeEl, placeholderEl) {
+	function fetchSnapshotInto(imgEl, badgeEl, placeholderEl, forceNow) {
 		if (!imgEl || sessionExpired) return;
 		var baseUrl = imgEl.getAttribute('data-snap-url');
 		if (!baseUrl) return;
 		if (imgEl.dataset.loading === '1') return;
+		var nextTry = parseInt(imgEl.dataset.nextTry || '0', 10) || 0;
+		if (!forceNow && nextTry > Date.now()) return;
 		imgEl.dataset.loading = '1';
 
 		var sep = baseUrl.indexOf('?') === -1 ? '?' : '&';
@@ -561,6 +564,7 @@ document.addEventListener('DOMContentLoaded', function() {
 			imgEl.onload = function() {
 				if (prevUrl) URL.revokeObjectURL(prevUrl);
 			};
+			imgEl.dataset.nextTry = '0';
 			imgEl.dataset.objUrl = nextUrl;
 			imgEl.src = nextUrl;
 			imgEl.classList.remove('d-none');
@@ -568,6 +572,8 @@ document.addEventListener('DOMContentLoaded', function() {
 			updateSnapBadge(badgeEl, data.snapTime, data.ageSec);
 		}).catch(function(err) {
 			if (err && err.message === 'forbidden') return;
+			// Backoff 30 detik untuk kamera 404/belum aktif agar tidak membuang request
+			imgEl.dataset.nextTry = String(Date.now() + SNAP_WAITING_BACKOFF_MS);
 			if (placeholderEl && imgEl.classList.contains('d-none')) {
 				var folder = imgEl.getAttribute('data-folder') || '';
 				var ch = imgEl.getAttribute('data-channel') || '1';
@@ -589,7 +595,7 @@ document.addEventListener('DOMContentLoaded', function() {
 			clearTimeout(snapStaggerTimers.pop());
 		}
 	}
-	function refreshAllSnapshots() {
+	function refreshAllSnapshots(forceNow) {
 		clearSnapStaggerTimers();
 		if (document.hidden || sessionExpired || zoomOpen || historyOpen) return;
 		snapImgs.forEach(function(img, idx) {
@@ -598,7 +604,7 @@ document.addEventListener('DOMContentLoaded', function() {
 				var wrap = img.closest('.cctv-player-wrap');
 				var badge = wrap ? wrap.querySelector('.cctv-snap-badge') : null;
 				var placeholder = wrap ? wrap.querySelector('.cctv-snap-placeholder') : null;
-				fetchSnapshotInto(img, badge, placeholder);
+				fetchSnapshotInto(img, badge, placeholder, !!forceNow);
 			}, idx * SNAP_STAGGER_MS);
 			snapStaggerTimers.push(tid);
 		});
@@ -644,7 +650,8 @@ document.addEventListener('DOMContentLoaded', function() {
 					zoomFrame.classList.add('d-none');
 				}
 				zoomImg.setAttribute('data-snap-url', url);
-				fetchSnapshotInto(zoomImg, zoomBadge, null);
+				zoomImg.dataset.nextTry = '0';
+				fetchSnapshotInto(zoomImg, zoomBadge, null, true);
 				zoomTimer = setInterval(function() {
 					if (!document.hidden) fetchSnapshotInto(zoomImg, zoomBadge, null);
 				}, SNAP_ZOOM_INTERVAL_MS);
@@ -854,7 +861,7 @@ document.addEventListener('DOMContentLoaded', function() {
 				var src = iframe.getAttribute('src');
 				if (src) iframe.setAttribute('src', src);
 			});
-			refreshAllSnapshots();
+			refreshAllSnapshots(true);
 		});
 	}
 
