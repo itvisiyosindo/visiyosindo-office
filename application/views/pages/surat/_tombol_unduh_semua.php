@@ -1,4 +1,15 @@
-<?php // $jenis: kunci di Surat_unduh::_jenis(), $cakupan: 'semua' (default) atau 'milik' ?>
+<?php
+// $jenis: kunci di Surat_unduh::_jenis(), $cakupan: 'semua' (default) atau 'milik'
+// $pilihTahun: false kalau halamannya sudah punya filter #tahun, supaya tidak ada dua pilihan tahun
+?>
+<?php if ($pilihTahun ?? true) { ?>
+	<select id="tahun-unduh" class="form-control form-control-sm d-inline-block align-middle" style="width: auto; font-weight: 600;" title="Tahun surat yang diunduh">
+		<option value="">Semua Tahun</option>
+		<?php for ($y = (int) date('Y'); $y >= (int) date('Y') - 4; $y--) { ?>
+			<option value="<?= $y ?>"><?= $y ?></option>
+		<?php } ?>
+	</select>
+<?php } ?>
 <button type="button" id="btn-download-semua" class="btn btn-sm btn-success font-weight-bold text-nowrap">
 	<i class="fas fa-download mr-1"></i> Download Semua (PDF)
 </button>
@@ -9,7 +20,7 @@
 			const label = btn.html()
 			btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin mr-1"></i> Menyiapkan PDF, mohon tunggu...')
 			try {
-				const tahun = $('#tahun').val() || ''
+				const tahun = $('#tahun-unduh, #tahun').first().val() || ''
 				const res = await fetch('<?= base_url('surat_unduh/pdf/' . $jenis . '/' . ($cakupan ?? 'semua')) ?>?tahun=' + encodeURIComponent(tahun), {
 					credentials: 'same-origin'
 				})

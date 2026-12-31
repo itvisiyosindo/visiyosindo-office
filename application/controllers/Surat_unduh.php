@@ -55,10 +55,18 @@ class Surat_unduh extends CI_Controller
     // Prosesnya bisa lama: lepas kunci sesi agar halaman lain tetap bisa dibuka
     session_write_close();
 
+    $sesuaiTahun = function ($tanggal) use ($tahun) {
+      return $tahun <= 0 || (int) date('Y', strtotime((string) $tanggal)) === $tahun;
+    };
+
     $semuaSurat = [];
     foreach ($daftar['data'] as $row) {
+      // Kalau tanggalnya sudah ada di daftar, lewati tahun lain sebelum mengambil detailnya
+      if (isset($row->$tglKolom) && !$sesuaiTahun($row->$tglKolom)) {
+        continue;
+      }
       $surat = $cfg['ambil']($row->$idKolom)[0] ?? null;
-      if (!$surat || ($tahun > 0 && (int) date('Y', strtotime((string) $surat->$tglKolom)) !== $tahun)) {
+      if (!$surat || !$sesuaiTahun($surat->$tglKolom)) {
         continue;
       }
       $semuaSurat[(int) $row->$idKolom] = $surat;

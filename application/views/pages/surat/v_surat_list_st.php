@@ -30,7 +30,7 @@
 							?>
 						</select>
 					</div>
-					<?php $this->load->view('pages/surat/_tombol_unduh_semua', ['jenis' => 'st', 'cakupan' => 'semua']); ?>
+					<?php $this->load->view('pages/surat/_tombol_unduh_semua', ['jenis' => 'st', 'cakupan' => 'semua', 'pilihTahun' => false]); ?>
 				</div>
 			</div>
 

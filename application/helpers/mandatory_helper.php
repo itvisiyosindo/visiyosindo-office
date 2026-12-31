@@ -687,19 +687,25 @@ function perkecil_png($sumber, $tujuan, $maks = 1200)
  */
 function ringankan_gambar_cetak($html)
 {
-	return preg_replace_callback('~(<img[^>]*\ssrc=")(uploads/[^"]*\.png)"~i', function ($m) {
-		$asli = FCPATH . rawurldecode($m[2]);
-		$info = is_file($asli) ? @getimagesize($asli) : FALSE;
-		if (!$info || max($info[0], $info[1]) <= 2000) {
-			return $m[0];
-		}
-		$dir = APPPATH . 'cache/ttd_kecil/';
-		if (!is_dir($dir)) {
-			@mkdir($dir, 0755, TRUE);
-		}
-		$kecil = $dir . md5($m[2] . filemtime($asli) . filesize($asli)) . '.png';
-		return (is_file($kecil) || perkecil_png($asli, $kecil)) ? $m[1] . $kecil . '"' : $m[0];
+	return preg_replace_callback('~(<img[^>]*\ssrc=")(?:' . preg_quote(FCPATH, '~') . ')?(uploads/[^"]*\.png)"~i', function ($m) {
+		$kecil = salinan_kecil_png(FCPATH . rawurldecode($m[2]));
+		return $kecil ? $m[1] . $kecil . '"' : $m[0];
 	}, $html);
+}
+
+/** Path salinan kecil untuk PNG di atas 2000 px (dibuat sekali di cache), FALSE kalau tidak perlu atau gagal. */
+function salinan_kecil_png($asli)
+{
+	$info = is_file($asli) ? @getimagesize($asli) : FALSE;
+	if (!$info || max($info[0], $info[1]) <= 2000) {
+		return FALSE;
+	}
+	$dir = APPPATH . 'cache/ttd_kecil/';
+	if (!is_dir($dir)) {
+		@mkdir($dir, 0755, TRUE);
+	}
+	$kecil = $dir . md5($asli . filemtime($asli) . filesize($asli)) . '.png';
+	return (is_file($kecil) || perkecil_png($asli, $kecil)) ? $kecil : FALSE;
 }
 
 
@@ -733,7 +739,9 @@ function img_to_base64($relativePath)
 
 	foreach ($possiblePaths as $path) {
 		if (file_exists($path) && is_readable($path)) {
-			$data = @file_get_contents($path);
+			// Tanda tangan raksasa dipakai salinan kecilnya, kalau tidak PDF bisa gagal dibuat
+			$kecil = $ext === 'png' ? salinan_kecil_png($path) : FALSE;
+			$data = @file_get_contents($kecil ?: $path);
 			if ($data !== false && strlen($data) > 0) {
 				break;
 			}
