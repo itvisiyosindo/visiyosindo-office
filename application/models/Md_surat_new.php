@@ -554,6 +554,42 @@ class Md_surat_new extends CI_Model
 
 		
 
+		// Semua STA lengkap dengan rincian asetnya (properti ->detail), urut dari yang terlama.
+		// $idTerima diisi = hanya surat yang ditujukan ke pengguna itu.
+		function getStaUntukUnduh($idTerima = null)
+		{
+				$this->db->select('
+						f.id_serah as idGc,
+						f.kode,
+						f.tanggal,
+						f.keterangan,
+						f.id_terima,
+						f.id_pengaju as idPengaju,
+						f.status,
+						f.kota_aju,
+						f.ttd,
+						p.short_name as pengaju,
+						p.jabatan as jabatan,
+						p.no_pegawai as nppaju,
+						p2.short_name as penerima,
+						p2.no_pegawai as nppterima,
+						p2.jabatan as jabatan2
+				')
+				->from('surat_serah f')
+				->join('pengguna p', 'f.id_pengaju=p.pengguna_id')
+				->join('pengguna p2', 'f.id_terima=p2.pengguna_id')
+				->where('f.jenis', 1);
+				if ($idTerima !== null) {
+					$this->db->where('f.id_terima', $idTerima);
+				}
+				$daftar = $this->db->order_by('f.tanggal', 'ASC')->order_by('f.id_serah', 'ASC')->get()->result();
+
+				foreach ($daftar as $surat) {
+					$surat->detail = $this->getDetailSerahById($surat->idGc);
+				}
+				return $daftar;
+		}
+
 		//END Serah Terima Aset ==============================
 
 		function getStaDetailById($id)
