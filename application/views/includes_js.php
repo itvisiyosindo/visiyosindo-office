@@ -192,6 +192,30 @@
 
     // Global Approval Rejection Reason Prompt & AJAX Payload Injection
     (function() {
+        // Allow SweetAlert2 inputs to keep focus when opened over a Bootstrap 4 modal
+        if (typeof $ !== 'undefined' && $.fn && $.fn.modal && $.fn.modal.Constructor && $.fn.modal.Constructor.prototype) {
+            var bsModalProto = $.fn.modal.Constructor.prototype;
+            if (typeof bsModalProto._enforceFocus === 'function') {
+                bsModalProto._enforceFocus = function() {
+                    var self = this;
+                    $(document)
+                        .off('focusin.bs.modal')
+                        .on('focusin.bs.modal', function(event) {
+                            var el = self._element;
+                            if (
+                                el &&
+                                document !== event.target &&
+                                el !== event.target &&
+                                !$(el).has(event.target).length &&
+                                !$(event.target).closest('.swal2-container').length
+                            ) {
+                                el.focus();
+                            }
+                        });
+                };
+            }
+        }
+
         var pendingDenialPrompt = false;
         var lastRejectionReason = '';
         var rejectionUrlPattern = /(ttd_tolak|ttd_update\/[^\/]+\/2\/|ttd_approval\/2\/|update_tolak|updateCro3|updateTolak)/i;

@@ -1382,11 +1382,12 @@ document.addEventListener('DOMContentLoaded', function() {
             preConfirm: function(val) {
                 if (!isApprove && (!val || !val.trim())) {
                     Swal.showValidationMessage('Alasan penolakan wajib diisi.');
+                    return false;
                 }
-                return val || '';
+                return val ? val.trim() : '';
             }
         }).then(function(r) {
-            if (!r.isConfirmed && r.value === undefined) return;
+            if (!r.isConfirmed) return;
             $.post(BASE + '/ajax_acc_bukti', { id: id, action: action, acc_note: r.value || '' }, function(res) {
                 if (res && res.status === 'success') {
                     Swal.fire('Berhasil', res.msg, 'success');
@@ -1395,7 +1396,9 @@ document.addEventListener('DOMContentLoaded', function() {
                 } else {
                     Swal.fire('Gagal', res ? res.msg : 'Proses ACC gagal', 'error');
                 }
-            }, 'json');
+            }, 'json').fail(function() {
+                Swal.fire('Error', 'Terjadi kesalahan jaringan saat memproses ACC.', 'error');
+            });
         });
     });
 

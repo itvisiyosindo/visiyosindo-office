@@ -2660,6 +2660,11 @@ html.dark .wizard-progress .wizard-steps li.active a span {
 	justify-content: center !important;
 }
 
+.swal2-styled[style*="display: none"],
+.swal2-styled[style*="display:none"] {
+	display: none !important;
+}
+
 .swal2-styled.swal2-confirm {
 	background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%) !important;
 	color: #ffffff !important;
