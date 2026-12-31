@@ -1098,7 +1098,11 @@ class Md_acc_core extends CI_Model
 
     public function deleteCoa($id)
     {
-        return $this->db->where('id', (int) $id)->delete('acc_coa');
+        $idInt = (int) $id;
+        if ($this->_tableExistsDirect('acc_rekening_bank')) {
+            $this->db->where('id_coa', $idInt)->delete('acc_rekening_bank');
+        }
+        return $this->db->where('id', $idInt)->delete('acc_coa');
     }
 
     /**
@@ -1333,6 +1337,7 @@ class Md_acc_core extends CI_Model
             $parentKd = trim((string) ($r['parent_kode'] ?? ''));
             $isHeader = !empty($r['is_header']) ? 1 : 0;
             $curr     = strtoupper(trim((string) ($r['currency_code'] ?? 'IDR'))) ?: 'IDR';
+            $kodeAcc  = trim((string) ($r['kode_accurate'] ?? ''));
             $catatan  = trim((string) ($r['catatan'] ?? ''));
 
             if ($nama === '') {
@@ -1401,7 +1406,7 @@ class Md_acc_core extends CI_Model
                 'saldo_normal'     => $meta['saldo_normal'],
                 'is_header'        => $isHeader,
                 'currency_code'    => $curr,
-                'kode_accurate'    => $kode,
+                'kode_accurate'    => $kodeAcc !== '' ? $kodeAcc : $kode,
                 'catatan'          => $catatan !== '' ? $catatan : null,
                 'is_active'        => 1,
                 'updated_at'       => $now,

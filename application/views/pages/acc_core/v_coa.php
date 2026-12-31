@@ -102,7 +102,7 @@
             <table class="acc-table" id="tblCoa">
                 <thead>
                     <tr>
-                        <th style="width: 36px;" class="text-center"><input type="checkbox" id="chkAllCoa" title="Pilih semua akun non-sistem"></th>
+                        <th style="width: 36px;" class="text-center"><input type="checkbox" id="chkAllCoa" title="Pilih semua akun"></th>
                         <th style="width: 130px;">Kode Akun</th>
                         <th>Nama Akun Perkiraan</th>
                         <th style="width: 185px;">Tipe Akun</th>
@@ -221,7 +221,7 @@
                         <strong>Panduan Import dari Accurate Desktop / Accurate Online:</strong>
                         <ul class="mb-0 pl-3 mt-1">
                             <li>Export <strong>Daftar Akun</strong> dari Accurate ke Excel (<code>.xlsx</code> / <code>.xls</code>) atau CSV (<code>.csv</code>), atau gunakan <a href="<?= base_url('acc_coa/download_template') ?>" class="font-weight-bold">Template Excel VYM</a>.</li>
-                            <li>Kolom yang dikenali otomatis: <code>No. Akun</code> <em>(boleh dikosongkan — sistem otomatis membuat nomor berurut)</em>, <code>Nama Akun</code>, <code>Tipe Akun</code> (Bahasa Indonesia/Inggris Accurate), <code>Sub Akun Dari</code> (bisa isi kode seperti <code>1-1100</code> atau nama induk seperti <code>Kas &amp; Bank</code>), <code>Header (Ya/Tidak)</code>, <code>Mata Uang</code>.</li>
+                            <li>Kolom yang dikenali otomatis: <code>No. Akun</code> <em>(boleh dikosongkan — sistem otomatis membuat nomor berurut)</em>, <code>Nama Akun</code>, <code>Tipe Akun</code> (Bahasa Indonesia/Inggris Accurate), <code>Sub Akun Dari</code> (bisa isi kode seperti <code>1-1100</code> atau nama induk seperti <code>Kas &amp; Bank</code>), <code>Header (Ya/Tidak)</code>, <code>Mata Uang</code>, <code>Kode Mapping Accurate</code>, <code>Catatan</code>.</li>
                             <li>Jika Kode Akun sudah ada, sistem akan <strong>memperbarui</strong> nama/tipe/induk akun secara aman tanpa menghapus relasi jurnal.</li>
                         </ul>
                     </div>
@@ -313,19 +313,15 @@ document.addEventListener('DOMContentLoaded', function() {
 
                 var btns = '<div class="btn-group btn-group-sm">' +
                     '<button type="button" class="btn btn-outline-primary btn-edit-coa" data-id="' + r.id + '" title="Edit Akun"><i class="fas fa-edit"></i></button>' +
-                    '<button type="button" class="btn btn-outline-secondary btn-toggle-coa" data-id="' + r.id + '" title="' + (isAct ? 'Nonaktifkan' : 'Aktifkan') + '"><i class="fas fa-power-off"></i></button>';
-                if (!isSys) {
-                    btns += '<button type="button" class="btn btn-outline-danger btn-del-coa" data-id="' + r.id + '" data-nama="' + esc(r.kode_akun + ' - ' + r.nama_akun) + '" title="Hapus Akun"><i class="fas fa-trash"></i></button>';
-                }
-                btns += '</div>';
+                    '<button type="button" class="btn btn-outline-secondary btn-toggle-coa" data-id="' + r.id + '" title="' + (isAct ? 'Nonaktifkan' : 'Aktifkan') + '"><i class="fas fa-power-off"></i></button>' +
+                    '<button type="button" class="btn btn-outline-danger btn-del-coa" data-id="' + r.id + '" data-nama="' + esc(r.kode_akun + ' - ' + r.nama_akun) + '" title="Hapus Akun"><i class="fas fa-trash"></i></button>' +
+                    '</div>';
 
                 var saldoVal = Number(r.saldo_idr || 0);
                 var saldoStr = Math.round(saldoVal).toLocaleString('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
                 var saldoCls = saldoVal < -0.005 ? 'text-danger' : (saldoVal > 0.005 ? 'text-primary' : 'text-muted');
 
-                var chkCell = isSys
-                    ? '<td class="text-center"><input type="checkbox" disabled title="Akun bawaan sistem tidak dapat dihapus"></td>'
-                    : '<td class="text-center"><input type="checkbox" class="chk-coa-row" value="' + r.id + '"></td>';
+                var chkCell = '<td class="text-center"><input type="checkbox" class="chk-coa-row" value="' + r.id + '"></td>';
 
                 html += '<tr class="' + trClass + '">' +
                     chkCell +
@@ -366,7 +362,7 @@ document.addEventListener('DOMContentLoaded', function() {
         if (!ids.length) return;
         Swal.fire({
             title: 'Hapus ' + ids.length + ' Akun Terpilih?',
-            text: 'Akun non-sistem yang belum dipakai di jurnal akan dihapus permanen.',
+            text: 'Akun yang belum dipakai di jurnal akan dihapus permanen (termasuk akun berlabel Sistem).',
             icon: 'warning',
             showCancelButton: true,
             confirmButtonColor: '#c62828',

@@ -53,10 +53,12 @@ assert_coa($nHdr100 === '1-1600', 'Next group under 1-1000 is 1-1600 (got ' . $n
 $nHdr1000 = Md_acc_core::computeNextChildCode('1-0000', ['1-1000', '1-2000'], ['1-0000', '1-1000', '1-2000'], true);
 assert_coa($nHdr1000 === '1-3000', 'Next group under 1-0000 is 1-3000 (got ' . $nHdr1000 . ')');
 
-// 9. Wiring check for bulk delete selected COA
+// 9. Wiring check for bulk delete selected COA (including Sistem) & Kode Mapping Accurate in template
 $vCoa = file_get_contents(__DIR__ . '/../application/views/pages/acc_core/v_coa.php');
 $cCoa = file_get_contents(__DIR__ . '/../application/controllers/Acc_coa.php');
 assert_coa(strpos($vCoa, 'btnBulkDelCoa') !== false && strpos($vCoa, 'acc_coa/ajax_bulk_delete') !== false, 'v_coa exposes bulk delete selected button');
 assert_coa(strpos($cCoa, 'function ajax_bulk_delete') !== false, 'Acc_coa implements ajax_bulk_delete');
+assert_coa(strpos($cCoa, 'Kode Mapping Accurate') !== false, 'Acc_coa template & export include Kode Mapping Accurate');
+assert_coa(strpos($cCoa, 'Akun sistem bawaan tidak boleh dihapus') === false, 'Sistem COA accounts can now be deleted when unused in journals');
 
 echo "ALL COA AUTO-NUMBER TESTS PASSED!\n";

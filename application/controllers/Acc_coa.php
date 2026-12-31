@@ -230,9 +230,6 @@ class Acc_coa extends CI_Controller
         if (!$row) {
             ajaxReturnDie('error', 'Akun tidak ditemukan.');
         }
-        if ((int) $row->is_system === 1) {
-            ajaxReturnDie('error', 'Akun sistem bawaan tidak boleh dihapus. Anda dapat menonaktifkannya jika tidak dipakai.');
-        }
         if ($this->md_acc_core->hasCoaChildren($row->id)) {
             ajaxReturnDie('error', 'Akun ini memiliki sub-akun. Hapus atau pindahkan sub-akun terlebih dahulu.');
         }
@@ -257,7 +254,7 @@ class Acc_coa extends CI_Controller
             ajaxReturnDie('error', 'Pilih minimal 1 akun untuk dihapus.');
         }
 
-        // Urutkan level terdalam dulu agar bila induk custom + anak sama-sama dicentang, anak terhapus lebih dulu
+        // Urutkan level terdalam dulu agar bila induk + anak sama-sama dicentang, anak terhapus lebih dulu
         $rows = $this->db->where_in('id', $ids)
             ->order_by('level_akun', 'DESC')
             ->order_by('id', 'DESC')
@@ -267,10 +264,6 @@ class Acc_coa extends CI_Controller
         $deleted = 0;
         $skipped = [];
         foreach ($rows as $row) {
-            if ((int) $row->is_system === 1) {
-                $skipped[] = $row->kode_akun . ' (akun sistem)';
-                continue;
-            }
             if ($this->md_acc_core->hasCoaChildren($row->id)) {
                 $skipped[] = $row->kode_akun . ' (masih punya sub-akun)';
                 continue;
@@ -303,10 +296,10 @@ class Acc_coa extends CI_Controller
     {
         $this->_requirePageAccess();
 
-        $headers = ['No. Akun', 'Nama Akun', 'Tipe Akun', 'Sub Akun Dari', 'Header (Ya/Tidak)', 'Mata Uang', 'Catatan'];
+        $headers = ['No. Akun', 'Nama Akun', 'Tipe Akun', 'Sub Akun Dari', 'Header (Ya/Tidak)', 'Mata Uang', 'Kode Mapping Accurate', 'Catatan'];
         $samples = [
-            ['', 'Bank BNI Operasional (Kosongkan No. Akun = Otomatis)', 'Kas & Bank', '1-1100', 'Tidak', 'IDR', 'Nomor akun otomatis berurut'],
-            ['6-1008', 'Beban Alat Tulis & Kantor', 'Beban', '6-0000', 'Tidak', 'IDR', 'ATK operasional'],
+            ['', 'Bank BNI Operasional (Kosongkan No. Akun = Otomatis)', 'Kas & Bank', '1-1100', 'Tidak', 'IDR', '1101.04', 'Nomor akun otomatis berurut'],
+            ['6-1008', 'Beban Alat Tulis & Kantor', 'Beban', '6-0000', 'Tidak', 'IDR', '6101.08', 'ATK operasional'],
         ];
 
         if (class_exists('\PhpOffice\PhpSpreadsheet\Spreadsheet')) {
@@ -317,8 +310,8 @@ class Acc_coa extends CI_Controller
             $sheet->fromArray($headers, null, 'A1');
             $sheet->fromArray($samples, null, 'A2');
 
-            $sheet->getStyle('A1:G1')->getFont()->setBold(true);
-            foreach (range('A', 'G') as $col) {
+            $sheet->getStyle('A1:H1')->getFont()->setBold(true);
+            foreach (range('A', 'H') as $col) {
                 $sheet->getColumnDimension($col)->setAutoSize(true);
             }
 
@@ -347,7 +340,7 @@ class Acc_coa extends CI_Controller
 
         $rows    = $this->md_acc_core->getCoaList([]);
         $catalog = $this->md_acc_core->getCoaTypesCatalog();
-        $headers = ['No. Akun', 'Nama Akun', 'Tipe Akun', 'Laporan', 'Saldo Normal', 'Sub Akun Dari', 'Header', 'Mata Uang', 'Status'];
+        $headers = ['No. Akun', 'Nama Akun', 'Tipe Akun', 'Laporan', 'Saldo Normal', 'Sub Akun Dari', 'Header', 'Mata Uang', 'Kode Mapping Accurate', 'Status'];
 
         if (class_exists('\PhpOffice\PhpSpreadsheet\Spreadsheet')) {
             $spreadsheet = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
@@ -367,13 +360,14 @@ class Acc_coa extends CI_Controller
                     $r->parent_kode ?: '',
                     (int) $r->is_header === 1 ? 'Ya' : 'Tidak',
                     $r->currency_code,
+                    $r->kode_accurate ?: '',
                     (int) $r->is_active === 1 ? 'Aktif' : 'Nonaktif',
                 ], null, 'A' . $rIdx);
                 $rIdx++;
             }
 
-            $sheet->getStyle('A1:I1')->getFont()->setBold(true);
-            foreach (range('A', 'I') as $col) {
+            $sheet->getStyle('A1:J1')->getFont()->setBold(true);
+            foreach (range('A', 'J') as $col) {
                 $sheet->getColumnDimension($col)->setAutoSize(true);
             }
 
@@ -400,6 +394,7 @@ class Acc_coa extends CI_Controller
                 $r->parent_kode ?: '',
                 (int) $r->is_header === 1 ? 'Ya' : 'Tidak',
                 $r->currency_code,
+                $r->kode_accurate ?: '',
                 (int) $r->is_active === 1 ? 'Aktif' : 'Nonaktif',
             ]);
         }
@@ -482,6 +477,7 @@ class Acc_coa extends CI_Controller
                 'parent_kode'   => isset($colMap['parent_kode']) ? trim((string) ($row[$colMap['parent_kode']] ?? '')) : '',
                 'is_header'     => $isHeader,
                 'currency_code' => isset($colMap['currency_code']) ? trim((string) ($row[$colMap['currency_code']] ?? 'IDR')) : 'IDR',
+                'kode_accurate' => isset($colMap['kode_accurate']) ? trim((string) ($row[$colMap['kode_accurate']] ?? '')) : '',
                 'catatan'       => isset($colMap['catatan']) ? trim((string) ($row[$colMap['catatan']] ?? '')) : '',
             ];
         }
@@ -504,7 +500,9 @@ class Acc_coa extends CI_Controller
             if ($h === '') {
                 continue;
             }
-            if (!isset($map['kode_akun']) && (strpos($h, 'no. akun') !== false || strpos($h, 'no akun') !== false || strpos($h, 'kode akun') !== false || strpos($h, 'kode perkiraan') !== false || $h === 'account no' || $h === 'kode')) {
+            if (!isset($map['kode_accurate']) && (strpos($h, 'mapping') !== false || strpos($h, 'kode accurate') !== false || strpos($h, 'accurate') !== false)) {
+                $map['kode_accurate'] = $idx;
+            } elseif (!isset($map['kode_akun']) && (strpos($h, 'no. akun') !== false || strpos($h, 'no akun') !== false || strpos($h, 'kode akun') !== false || strpos($h, 'kode perkiraan') !== false || $h === 'account no' || $h === 'kode')) {
                 $map['kode_akun'] = $idx;
             } elseif (!isset($map['nama_akun']) && (strpos($h, 'nama akun') !== false || strpos($h, 'nama perkiraan') !== false || $h === 'account name' || $h === 'nama')) {
                 $map['nama_akun'] = $idx;
