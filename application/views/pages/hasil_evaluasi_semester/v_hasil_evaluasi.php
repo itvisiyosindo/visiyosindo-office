@@ -420,7 +420,14 @@
     <div class="card card-custom">
       <div class="card-header card-header-custom d-flex justify-content-between align-items-center">
         <h5 class="mb-0"><i class="fa fa-table mr-2"></i> Daftar Hasil Evaluasi Karyawan</h5>
-        <span class="badge badge-light text-dark" id="totalRecords" style="padding: 8px 16px; font-size: 13px;">0 Karyawan</span>
+        <div class="d-flex align-items-center">
+          <?php if (!empty($boleh_kirim_office)): ?>
+            <button type="button" class="btn btn-sm btn-light text-dark mr-2" id="btnKirimOfficeSemua">
+              <i class="fa fa-bell mr-1"></i> Kirim ke Semua Akun Office
+            </button>
+          <?php endif; ?>
+          <span class="badge badge-light text-dark" id="totalRecords" style="padding: 8px 16px; font-size: 13px;">0 Karyawan</span>
+        </div>
       </div>
       <div class="card-body">
         <!-- Custom Table Controls -->
@@ -647,6 +654,77 @@
 
       var newUrl = '<?= site_url('hasil_evaluasi_semester') ?>?tahun=' + tahun + '&semester=' + semester;
       window.history.pushState({}, '', newUrl);
+    });
+
+    // Kirim hasil evaluasi ke inbox akun Office karyawan
+    function kirimNotifOffice(url, data, judul, isiHtml) {
+      Swal.fire({
+        title: judul,
+        html: isiHtml,
+        icon: 'question',
+        showCancelButton: true,
+        confirmButtonColor: '#667eea',
+        cancelButtonColor: '#6c757d',
+        confirmButtonText: '<i class="fa fa-bell mr-1"></i> Kirim',
+        cancelButtonText: 'Batal'
+      }).then((result) => {
+        if (!result.isConfirmed) return;
+
+        Swal.fire({
+          title: 'Mengirim...',
+          html: 'Mohon tunggu, sedang mengirim ke akun Office.',
+          allowOutsideClick: false,
+          didOpen: () => {
+            Swal.showLoading();
+          }
+        });
+
+        $.ajax({
+          url: url,
+          type: 'POST',
+          data: data,
+          dataType: 'json',
+          success: function(res) {
+            var berhasil = res.status === true;
+            Swal.fire({
+              icon: berhasil ? 'success' : 'warning',
+              title: berhasil ? 'Selesai' : 'Perhatian',
+              text: res.message || res.msg || 'Notifikasi tidak terkirim.',
+              confirmButtonColor: '#667eea'
+            });
+            table.ajax.reload(null, false);
+          },
+          error: function(xhr) {
+            Swal.fire({
+              icon: 'error',
+              title: 'Error',
+              text: (xhr.responseJSON && xhr.responseJSON.msg) || 'Terjadi kesalahan saat mengirim notifikasi.',
+              confirmButtonColor: '#dc3545'
+            });
+            table.ajax.reload(null, false);
+          }
+        });
+      });
+    }
+
+    function labelPeriodeTerpilih() {
+      return $('#filterSemester option:selected').text() + ' ' + $('#filterTahun').val();
+    }
+
+    $(document).on('click', '.btn-send-office', function() {
+      var nama = $('<div>').text($(this).data('nama')).html();
+      kirimNotifOffice('<?= site_url('hasil_evaluasi_semester/send_office_notif') ?>', {
+        id_pengguna: $(this).data('id'),
+        tahun: $('#filterTahun').val(),
+        semester: $('#filterSemester').val()
+      }, 'Kirim ke Akun Office?', 'Kirim hasil evaluasi <strong>' + labelPeriodeTerpilih() + '</strong> ke akun Office:<br><strong>' + nama + '</strong>');
+    });
+
+    $('#btnKirimOfficeSemua').on('click', function() {
+      kirimNotifOffice('<?= site_url('hasil_evaluasi_semester/send_office_bulk') ?>', {
+        tahun: $('#filterTahun').val(),
+        semester: $('#filterSemester').val()
+      }, 'Kirim ke Semua Karyawan?', 'Setiap karyawan menerima hasil evaluasinya sendiri untuk <strong>' + labelPeriodeTerpilih() + '</strong>.<br><small class="text-muted">Karyawan yang belum dinilai atau sudah pernah dikirimi akan dilewati.</small>');
     });
 
     // Send WhatsApp Notification

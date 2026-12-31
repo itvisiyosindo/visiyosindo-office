@@ -20,6 +20,142 @@ class Hasil_evaluasi_semester extends CI_Controller
   }
 
   /**
+   * Yang boleh mengirim hasil evaluasi ke akun Office karyawan:
+   * Administrator, HRD, dan pengguna yang memiliki menu Hasil Evaluasi Semester
+   */
+  private function bolehKirimNotifOffice()
+  {
+    return isAdmin() || isHrd() || in_array((string)sessPenggunaId(), ['1', '744', '29', '69', '58'], true);
+  }
+
+  /**
+   * Validasi akses & periode untuk endpoint notifikasi Office.
+   * Return [tahun, semester], atau null jika respons error sudah dikirim.
+   */
+  private function periodeNotifOffice()
+  {
+    grantAccessFor('all');
+    header('Content-Type: application/json; charset=utf-8');
+
+    if (!$this->bolehKirimNotifOffice()) {
+      echo json_encode(['status' => false, 'message' => 'Anda tidak memiliki akses untuk mengirim hasil evaluasi']);
+      return null;
+    }
+
+    $tahun    = (int)$this->input->post('tahun');
+    $semester = (int)$this->input->post('semester');
+
+    if ($this->input->method() !== 'post' || $tahun < 2000 || $tahun > 2100 || !in_array($semester, [1, 2], true)) {
+      echo json_encode(['status' => false, 'message' => 'Periode tidak valid']);
+      return null;
+    }
+
+    return [$tahun, $semester];
+  }
+
+  /**
+   * Kirim hasil evaluasi satu karyawan ke inbox akun Office-nya.
+   * Return: 'terkirim' | 'belum_dinilai' | 'gagal'
+   */
+  private function kirimNotifOffice($id_pengguna, $tahun, $semester)
+  {
+    // Tanpa nilai evaluasi, total nilainya belum bermakna (akan terbaca predikat E)
+    if ($this->md_hasil_evaluasi_semester->getNilaiEvaluasi($id_pengguna, $semester, $tahun) <= 0) {
+      return 'belum_dinilai';
+    }
+
+    $start_date = $semester === 1 ? "$tahun-01-01" : "$tahun-07-01";
+    $end_date   = $semester === 1 ? "$tahun-06-30" : "$tahun-12-31";
+
+    $hasil    = $this->md_hasil_evaluasi_semester->getTotalNilaiEvaluasi($id_pengguna, $semester, $tahun, $start_date, $end_date);
+    $predikat = $this->md_hasil_evaluasi_semester->getPredikat($hasil['total_nilai']);
+
+    $notif_id = $this->md_notifikasi->pushInboxNotif(
+      $id_pengguna,
+      Md_hasil_evaluasi_semester::pesanNotifOffice($tahun, $semester, $hasil['total_nilai'], $predikat),
+      Md_hasil_evaluasi_semester::linkHasilSaya($tahun, $semester)
+    );
+
+    return $notif_id ? 'terkirim' : 'gagal';
+  }
+
+  /**
+   * Kirim hasil evaluasi ke akun Office satu karyawan (boleh dikirim ulang)
+   */
+  public function send_office_notif()
+  {
+    $periode = $this->periodeNotifOffice();
+    if (!$periode) {
+      return;
+    }
+    list($tahun, $semester) = $periode;
+
+    $id_pengguna = (int)$this->input->post('id_pengguna');
+    if ($id_pengguna <= 0 || !$this->md_hasil_evaluasi_semester->isPegawaiDievaluasi($id_pengguna)) {
+      echo json_encode(['status' => false, 'message' => 'Data pegawai tidak ditemukan']);
+      return;
+    }
+
+    $hasil = $this->kirimNotifOffice($id_pengguna, $tahun, $semester);
+
+    if ($hasil === 'terkirim') {
+      addlog('Hasil Evaluasi Semester', "Kirim notifikasi Office hasil evaluasi semester $semester/$tahun ke pengguna ID $id_pengguna");
+      echo json_encode(['status' => true, 'message' => 'Hasil evaluasi berhasil dikirim ke akun Office karyawan']);
+    } elseif ($hasil === 'belum_dinilai') {
+      echo json_encode(['status' => false, 'message' => 'Karyawan ini belum memiliki nilai evaluasi pada periode tersebut']);
+    } else {
+      echo json_encode(['status' => false, 'message' => 'Notifikasi tidak terkirim. Jika baru saja dikirim, tunggu 1 menit lalu coba lagi']);
+    }
+  }
+
+  /**
+   * Kirim hasil evaluasi ke akun Office semua karyawan.
+   * Yang sudah dikirimi pada periode ini dan yang belum dinilai dilewati.
+   */
+  public function send_office_bulk()
+  {
+    $periode = $this->periodeNotifOffice();
+    if (!$periode) {
+      return;
+    }
+    list($tahun, $semester) = $periode;
+    @set_time_limit(300);
+
+    $sudah_dikirim = $this->md_hasil_evaluasi_semester->getNotifOfficeTerkirim($tahun, $semester);
+    $jumlah = ['terkirim' => 0, 'sudah' => 0, 'belum_dinilai' => 0, 'gagal' => 0];
+
+    foreach ($this->md_hasil_evaluasi_semester->getPegawaiDatatables(-1, 0, null) as $p) {
+      if (isset($sudah_dikirim[(int)$p->pengguna_id])) {
+        $jumlah['sudah']++;
+        continue;
+      }
+      $jumlah[$this->kirimNotifOffice((int)$p->pengguna_id, $tahun, $semester)]++;
+    }
+
+    addlog('Hasil Evaluasi Semester', "Kirim notifikasi Office hasil evaluasi semester $semester/$tahun ke {$jumlah['terkirim']} karyawan");
+
+    echo json_encode([
+      'status'  => $jumlah['gagal'] === 0,
+      'message' => "{$jumlah['terkirim']} terkirim, {$jumlah['sudah']} sudah pernah dikirim, "
+        . "{$jumlah['belum_dinilai']} belum dinilai, {$jumlah['gagal']} gagal",
+      'jumlah'  => $jumlah
+    ]);
+  }
+
+  /**
+   * Hasil evaluasi milik karyawan yang sedang login (tujuan link notifikasi Office)
+   */
+  public function saya($tahun = null, $semester = null)
+  {
+    grantAccessFor('all');
+
+    $tahun    = (int)$tahun ?: (int)date('Y');
+    $semester = in_array((int)$semester, [1, 2], true) ? (int)$semester : (date('n') <= 6 ? 1 : 2);
+
+    $this->tampilkanDetail((int)sessPenggunaId(), $tahun, $semester, true);
+  }
+
+  /**
    * Private function untuk kirim WA - menggunakan helper sendWa yang sudah ada
    */
   private function sendWaEvaluasi($phone, $pesan)
@@ -162,6 +298,7 @@ class Hasil_evaluasi_semester extends CI_Controller
     $page_data['tahun']       = $data['tahun'];
     $page_data['semester']    = $data['semester'];
     $page_data['is_allowed_admin'] = $is_allowed_admin;
+    $page_data['boleh_kirim_office'] = $this->bolehKirimNotifOffice();
 
     // Pastikan path view ini benar
     $page_data['page_name']   = 'hasil_evaluasi_semester/v_hasil_evaluasi';
@@ -200,6 +337,9 @@ class Hasil_evaluasi_semester extends CI_Controller
     // 5. FOREACH: Loop data pegawai & hitung nilai satu per satu
     $data = array();
     $no   = $start + 1;
+
+    $boleh_kirim_office = $this->bolehKirimNotifOffice();
+    $office_terkirim    = $boleh_kirim_office ? $this->md_hasil_evaluasi_semester->getNotifOfficeTerkirim($tahun, $semester) : [];
 
     foreach ($list_pegawai as $p) {
       $row = array();
@@ -310,7 +450,17 @@ class Hasil_evaluasi_semester extends CI_Controller
       $no_hp = $p->no_hp ?: '';
       $btn_wa = '<button type="button" class="btn btn-sm btn-send-wa" style="background:linear-gradient(135deg,#25d366,#128c7e);border:none;padding:6px 12px;border-radius:8px;color:white;font-size:11px;" data-id="' . $p->pengguna_id . '" data-nama="' . htmlspecialchars($p->nama) . '" data-hp="' . $no_hp . '" title="Kirim via WhatsApp"><i class="fab fa-whatsapp"></i></button>';
 
-      $row[] = '<div class="d-flex justify-content-center gap-1">' . $btn_detail . $btn_wa . '</div>';
+      // Button kirim ke akun Office (hijau = sudah pernah dikirim untuk periode ini)
+      $btn_office = '';
+      if ($boleh_kirim_office) {
+        $waktu_kirim  = $office_terkirim[(int)$p->pengguna_id] ?? null;
+        $judul_office = $waktu_kirim
+          ? 'Sudah dikirim ke akun Office ' . date('d/m/Y H:i', strtotime($waktu_kirim)) . ' - klik untuk kirim ulang'
+          : 'Kirim ke akun Office';
+        $btn_office = '<button type="button" class="btn btn-sm btn-send-office mr-1 ' . ($waktu_kirim ? 'btn-success' : 'btn-primary') . '" style="border:none;padding:6px 12px;border-radius:8px;font-size:11px;" data-id="' . (int)$p->pengguna_id . '" data-nama="' . htmlspecialchars($p->nama, ENT_QUOTES, 'UTF-8') . '" title="' . $judul_office . '"><i class="fa ' . ($waktu_kirim ? 'fa-check' : 'fa-bell') . '"></i></button>';
+      }
+
+      $row[] = '<div class="d-flex justify-content-center gap-1">' . $btn_detail . $btn_office . $btn_wa . '</div>';
 
       $data[] = $row;
     }
@@ -338,6 +488,14 @@ class Hasil_evaluasi_semester extends CI_Controller
     $tahun       = $this->input->get('tahun') ?: date('Y');
     $semester    = $this->input->get('semester') ?: (date('n') <= 6 ? 1 : 2);
 
+    $this->tampilkanDetail($id_pengguna, $tahun, $semester);
+  }
+
+  /**
+   * Render detail evaluasi. $milik_sendiri = true menyembunyikan navigasi khusus pengelola.
+   */
+  private function tampilkanDetail($id_pengguna, $tahun, $semester, $milik_sendiri = false)
+  {
     if ($semester == 1) {
       $start_date = "$tahun-01-01";
       $end_date   = "$tahun-06-30";
@@ -394,7 +552,8 @@ class Hasil_evaluasi_semester extends CI_Controller
       'page_title'       => 'Detail Evaluasi Semester',
       'page_desc'        => 'Detail Kinerja ' . $pegawai->nama,
       'pegawai'          => $pegawai,
-      'id_encrypted'     => $id_encrypted,
+      'id_encrypted'     => encrypt($id_pengguna),
+      'milik_sendiri'    => $milik_sendiri,
       'tahun'            => $tahun,
       'semester'         => $semester,
       'periode_label'    => $periode_label,
