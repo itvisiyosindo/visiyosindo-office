@@ -6,7 +6,7 @@ class Md_jadwal_instalasi extends CI_Model
     protected $table = 'jadwal_instalasi_unit';
 
     const FORM_CUSTOMER_URL = 'https://docs.google.com/forms/d/1hbzLy6yq-XnAHJooouzI6UFErwuPH6w292XNhK1aKjM/viewform?edit_requested=true';
-    const SCHEMA_VERSION = '20261221_v8';
+    const SCHEMA_VERSION = '20261231_v9';
     const TARIF_UANG_SAKU = 110000;
     const TARIF_HOTEL_MALAM = 300000;
     const TARIF_BAGASI = 500000;
@@ -240,7 +240,7 @@ class Md_jadwal_instalasi extends CI_Model
                 `ceklis_catatan` TEXT DEFAULT NULL,
                 `ceklis_filled_by` INT(11) DEFAULT NULL,
                 `ceklis_filled_at` DATETIME DEFAULT NULL,
-                `dokumentasi` VARCHAR(255) DEFAULT NULL,
+                `dokumentasi` TEXT DEFAULT NULL,
                 `status` VARCHAR(32) NOT NULL DEFAULT 'draft',
                 `created_by` INT(11) DEFAULT NULL,
                 `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -336,6 +336,7 @@ class Md_jadwal_instalasi extends CI_Model
             @$this->db->query("ALTER TABLE `{$this->table}` MODIFY COLUMN `pengajuan_acc_gdrive` TEXT DEFAULT NULL");
             @$this->db->query("ALTER TABLE `{$this->table}` MODIFY COLUMN `pesawat_tiket_gdrive` TEXT DEFAULT NULL");
             @$this->db->query("ALTER TABLE `{$this->table}` MODIFY COLUMN `hotel_voucher_gdrive` TEXT DEFAULT NULL");
+            @$this->db->query("ALTER TABLE `{$this->table}` MODIFY COLUMN `dokumentasi` TEXT DEFAULT NULL");
         }
 
         if (!$this->db->table_exists('jadwal_instalasi_config')) {

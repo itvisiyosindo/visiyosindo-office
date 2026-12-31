@@ -1814,26 +1814,20 @@ class Jadwal_instalasi extends CI_Controller
             return $this->jsonOut(['status' => false, 'message' => 'Data tidak ditemukan'], 404);
         }
 
-        $uploadDir = FCPATH . 'uploads/jadwal_instalasi/';
-        if (!is_dir($uploadDir)) {
-            @mkdir($uploadDir, 0775, true);
+        $rawLink = trim((string) $this->input->post('dokumentasi_link'));
+        if ($rawLink === '') {
+            $rawLink = trim((string) $this->input->post('dokumentasi'));
+        }
+        $link = $this->normalizeLinkUrl($rawLink);
+        if (!$link) {
+            return $this->jsonOut([
+                'status' => false,
+                'message' => 'Link Google Drive dokumentasi wajib diisi dengan URL yang valid (contoh: https://drive.google.com/...).',
+            ], 422);
         }
 
-        $config = [
-            'upload_path' => $uploadDir,
-            'allowed_types' => 'jpg|jpeg|png|pdf',
-            'max_size' => 10240,
-            'encrypt_name' => true,
-        ];
-        $this->load->library('upload', $config);
-
-        if (!$this->upload->do_upload('dokumentasi')) {
-            return $this->jsonOut(['status' => false, 'message' => strip_tags($this->upload->display_errors())], 422);
-        }
-
-        $fileData = $this->upload->data();
         $update = [
-            'dokumentasi' => 'uploads/jadwal_instalasi/' . $fileData['file_name'],
+            'dokumentasi' => $link,
             'updated_by' => $roles['uid'],
         ];
         if ((int) $this->input->post('tandai_selesai') === 1) {
@@ -1848,7 +1842,8 @@ class Jadwal_instalasi extends CI_Controller
             $doneMsg = $this->formatNotifMessage('Instalasi Selesai', [
                 'Kode' => $updated->kode_jadwal,
                 'Customer' => $updated->nama_customer,
-                'Status' => 'Selesai & dokumentasi telah diunggah',
+                'Status' => 'Selesai & link dokumentasi telah disimpan',
+                'Dokumentasi' => $link,
             ]);
             if ($updated->created_by) {
                 $this->notifyUser($updated->created_by, $doneMsg, $roles['uid']);
@@ -1858,7 +1853,7 @@ class Jadwal_instalasi extends CI_Controller
             $this->notifyDivisionRoom('wa_visilab', $doneMsg, $roles['uid']);
         }
 
-        $this->jsonOut(['status' => true, 'message' => 'Dokumentasi instalasi berhasil diunggah.', 'data' => $updated]);
+        $this->jsonOut(['status' => true, 'message' => 'Link dokumentasi instalasi berhasil disimpan.', 'data' => $updated]);
     }
 
     public function export_rekap()
@@ -1917,7 +1912,10 @@ class Jadwal_instalasi extends CI_Controller
             $sheet->setCellValue('S' . $rNum, strtoupper($r->akomodasi_status));
             $sheet->setCellValue('T' . $rNum, (float) ($r->estimasi_biaya ?: 0));
             $sheet->setCellValue('U' . $rNum, !empty($r->ceklis_filled_at) ? ('SIAP BERANGKAT (' . $r->ceklis_filled_at . ')') : 'BELUM DIISI');
-            $sheet->setCellValue('V' . $rNum, $r->dokumentasi ? base_url($r->dokumentasi) : 'Belum ada');
+            $dokUrl = $r->dokumentasi
+                ? (preg_match('/^https?:\/\//i', $r->dokumentasi) ? $r->dokumentasi : base_url($r->dokumentasi))
+                : 'Belum ada';
+            $sheet->setCellValue('V' . $rNum, $dokUrl);
             $rNum++;
         }
 

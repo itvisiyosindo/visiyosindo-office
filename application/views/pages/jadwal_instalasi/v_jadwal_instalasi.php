@@ -619,6 +619,13 @@ document.addEventListener('DOMContentLoaded', function() {
         return /^https?:\/\/[^\s]+$/i.test(u) ? u : '';
     }
 
+    function dokumentasiHref(raw) {
+        var v = String(raw || '').trim();
+        if (!v) return '';
+        if (/^https?:\/\//i.test(v)) return safeHref(v);
+        return BASE + v.replace(/^\/+/, '');
+    }
+
     function detectLinkSource(url) {
         try {
             var host = new URL(url).hostname.replace(/^www\./i, '').toLowerCase();
@@ -1293,12 +1300,14 @@ document.addEventListener('DOMContentLoaded', function() {
             }
 
             // 7. Dokumentasi Instalasi
-            h += '<div class="ji-step-box mb-0"><h6><span>7. Dokumentasi Instalasi &amp; Penyelesaian</span>' + (d.dokumentasi ? badge('TERUNGGAH', 'success') : badge('BELUM ADA', 'secondary')) + '</h6>'
-                + (d.dokumentasi ? '<p class="small mb-2"><a href="' + BASE + esc(d.dokumentasi) + '" target="_blank" class="btn btn-xs btn-outline-success"><i class="fas fa-file mr-1"></i>Lihat Dokumentasi</a></p>' : '')
-                + '<form id="formDokumentasi" enctype="multipart/form-data" class="form-row align-items-center">'
-                + '<div class="col-md-6"><input type="file" name="dokumentasi" class="form-control-file form-control-sm" accept=".jpg,.jpeg,.png,.pdf" required></div>'
+            var dokHref = dokumentasiHref(d.dokumentasi);
+            var dokInputVal = (d.dokumentasi && /^https?:\/\//i.test(d.dokumentasi)) ? d.dokumentasi : '';
+            h += '<div class="ji-step-box mb-0"><h6><span>7. Dokumentasi Instalasi &amp; Penyelesaian</span>' + (dokHref ? badge('TERSIMPAN', 'success') : badge('BELUM ADA', 'secondary')) + '</h6>'
+                + (dokHref ? '<p class="small mb-2"><a href="' + esc(dokHref) + '" target="_blank" rel="noopener noreferrer" class="btn btn-xs btn-outline-success"><i class="fas fa-external-link-alt mr-1"></i>Buka Link Dokumentasi</a></p>' : '')
+                + '<form id="formDokumentasi" class="form-row align-items-center">'
+                + '<div class="col-md-6"><input type="text" name="dokumentasi_link" class="form-control form-control-sm" value="' + esc(dokInputVal) + '" placeholder="https://drive.google.com/..." required></div>'
                 + '<div class="col-md-3"><div class="form-check"><input type="checkbox" class="form-check-input" id="chkSelesai" name="tandai_selesai" value="1" checked><label class="form-check-label small" for="chkSelesai">Tandai Selesai</label></div></div>'
-                + '<div class="col-md-3"><button type="submit" class="btn btn-sm btn-primary btn-block">Upload Dokumentasi</button></div>'
+                + '<div class="col-md-3"><button type="submit" class="btn btn-sm btn-primary btn-block">Simpan Link</button></div>'
                 + '</form></div>';
 
             $('#detailBody').html(h);
@@ -1374,7 +1383,8 @@ document.addEventListener('DOMContentLoaded', function() {
         }, function(res) {
             var html = '';
             (res.data || []).forEach(function(r, i) {
-                var dok = r.dokumentasi ? '<a href="' + BASE + esc(r.dokumentasi) + '" target="_blank" class="btn btn-xs btn-outline-success">Lihat</a>' : '<span class="text-muted">-</span>';
+                var dokHref = dokumentasiHref(r.dokumentasi);
+                var dok = dokHref ? '<a href="' + esc(dokHref) + '" target="_blank" rel="noopener noreferrer" class="btn btn-xs btn-outline-success">Lihat</a>' : '<span class="text-muted">-</span>';
                 html += '<tr>'
                     + '<td>' + (i + 1) + '</td>'
                     + '<td>' + esc(r.tanggal_mulai || '-') + '</td>'
@@ -2161,19 +2171,19 @@ document.addEventListener('DOMContentLoaded', function() {
 
     $(document).on('submit', '#formDokumentasi', function(e) {
         e.preventDefault();
-        var fd = new FormData(this);
-        $.ajax({
-            url: BASE + 'jadwal_instalasi/upload_dokumentasi/' + currentDetail.id,
-            type: 'POST', data: fd, processData: false, contentType: false, dataType: 'json',
-            success: function(res) {
-                notify('success', 'Berhasil', res.message);
+        if (!currentDetail) return;
+        var f = this; setFormBusy(f, true);
+        $.post(BASE + 'jadwal_instalasi/upload_dokumentasi/' + currentDetail.id, $(f).serialize(), function(res) {
+            setFormBusy(f, false);
+            notify(res.status ? 'success' : 'error', res.status ? 'Berhasil' : 'Gagal', res.message);
+            if (res.status) {
                 openDetailModal(currentDetail.id);
                 refreshAll();
-            },
-            error: function(xhr) {
-                var r = xhr.responseJSON;
-                notify('error', 'Gagal', r && r.message ? r.message : 'Gagal mengunggah dokumentasi.');
             }
+        }, 'json').fail(function(xhr) {
+            setFormBusy(f, false);
+            var r = xhr.responseJSON;
+            notify('error', 'Gagal', r && r.message ? r.message : 'Gagal menyimpan link dokumentasi.');
         });
     });
 });
