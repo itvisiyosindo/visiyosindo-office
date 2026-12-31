@@ -337,5 +337,20 @@ assertEq($manualKpi['indicators']['penawaran']['is_manual'], false, 'KPI6 manual
 assertEq($manualKpi['indicators']['new_customer']['pct'], 0.0, 'KPI6 manual: 0 manual tetap dipakai');
 assertEq($manualKpi['total_penilaian'], 50.0, 'KPI6 manual: total rata-rata');
 
+// Rata-rata rentang bulan: bulan kosong dilewati, indikator tanpa target dilewati per bulan
+$tg = ['target_laporan_funnel' => 10, 'target_penawaran' => 40];
+$jan = Marketing_kpi_engine::computePenilaianKpi6(['laporan_funnel' => 10, 'penawaran' => 20], $tg);
+$feb = Marketing_kpi_engine::computePenilaianKpi6([], $tg);
+$mar = Marketing_kpi_engine::computePenilaianKpi6(['laporan_funnel' => 5], ['target_laporan_funnel' => 10]);
+$apr = Marketing_kpi_engine::computePenilaianKpi6([], $tg, ['laporan_funnel' => '0']);
+$avgK = Marketing_kpi_engine::averagePenilaianKpi6([1 => $jan, 2 => $feb, 3 => $mar, 4 => $apr, 5 => null]);
+assertEq($avgK['months_counted'], [1, 3, 4], 'Rentang KPI: bulan berdata (termasuk manual 0) dihitung');
+assertEq($avgK['months_skipped'], [2, 5], 'Rentang KPI: bulan tanpa data dilewati');
+assertEq($avgK['pct']['laporan_funnel'], 50.0, 'Rentang KPI: rata-rata funnel (100+50+0)/3');
+assertEq($avgK['pct']['penawaran'], 25.0, 'Rentang KPI: bulan tanpa target dilewati (50+0)/2');
+assertEq($avgK['pct']['omset'], null, 'Rentang KPI: indikator tanpa target sama sekali kosong');
+assertEq($avgK['total_penilaian'], 41.67, 'Rentang KPI: total rata-rata (75+50+0)/3');
+assertEq(Marketing_kpi_engine::averagePenilaianKpi6([1 => $feb])['kategori']['label'], 'Belum Dinilai', 'Rentang KPI: tanpa data => Belum Dinilai');
+
 echo "\nTotal Passed: {$passed}, Failed: {$failed}\n";
 exit($failed > 0 ? 1 : 0);

@@ -30,6 +30,8 @@ class Marketing_dashboard extends CI_Controller
         return [
             'tahun'                   => (int)($this->input->get('tahun') ?: date('Y')),
             'bulan'                   => (int)($this->input->get('bulan') ?: date('n')),
+            'kpi_dari'                => (int)$this->input->get('kpi_dari'),
+            'kpi_sampai'              => (int)$this->input->get('kpi_sampai'),
             'marketing_id'            => $isManager ? ($mktInput > 0 ? $mktInput : null) : $uid,
             'prospect_id'             => (int)$this->input->get('prospect_id') ?: null,
             'opportunity_id'          => (int)$this->input->get('opportunity_id') ?: null,
@@ -196,6 +198,32 @@ class Marketing_dashboard extends CI_Controller
             }
             array_push($line, $p6['total_penilaian'] ?? '-', $p6['kategori']['label'], $p6['has_manual'] ? 'Ada input manual' : 'Otomatis');
             $sp->fromArray([$line], null, 'A' . $r++, true);
+        }
+
+        // Sheet Rata-rata KPI (hanya bila filter rentang bulan dipakai)
+        if (!empty($payload['kpi_range'])) {
+            $range = $payload['kpi_range'];
+            $sa = $spreadsheet->createSheet();
+            $sa->setTitle('Rata-rata KPI');
+            $nmBulan = [1 => 'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+            $head = ['Marketing', 'Laporan Funnel (%)', 'Omzet (%)', 'New Customer (%)', 'Closing Deal (%)', 'Penawaran (%)', 'Demo/Presentasi (%)', 'Rata-rata Total (%)', 'Kategori', 'Bulan Dihitung'];
+            for ($b = $range['dari']; $b <= $range['sampai']; $b++) {
+                $head[] = 'Total ' . $nmBulan[$b] . ' (%)';
+            }
+            $sa->fromArray([[sprintf('Periode %s s/d %s %d', $nmBulan[$range['dari']], $nmBulan[$range['sampai']], $payload['filters']['tahun'])], $head], null, 'A1');
+            $r = 3;
+            foreach ($range['rows'] as $row) {
+                $avg  = $row['average'];
+                $line = [$row['nama_marketing']];
+                foreach (Marketing_kpi_engine::KPI6_KEYS as $k) {
+                    $line[] = $avg['pct'][$k] ?? '-';
+                }
+                array_push($line, $avg['total_penilaian'] ?? '-', $avg['kategori']['label'], count($avg['months_counted']));
+                foreach ($row['months'] as $mo) {
+                    $line[] = $mo['counted'] ? $mo['total'] : '-';
+                }
+                $sa->fromArray([$line], null, 'A' . $r++, true);
+            }
         }
 
         // Sheet 2: Opportunity Pipeline

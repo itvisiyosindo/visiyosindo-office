@@ -15,6 +15,7 @@ $overdue  = $d['overdue_alerts'];
 $planSum  = $d['plan_summary'];
 $actSum   = $d['activity_summary'];
 $prSum    = $d['prospect_summary'];
+$kpiRange = $d['kpi_range'] ?? null;
 $probCfg  = $d['prob_master'];
 $exportQs = http_build_query(array_filter($f, function ($v) { return $v !== null && $v !== ''; }));
 ?>
@@ -575,8 +576,13 @@ $exportQs = http_build_query(array_filter($f, function ($v) { return $v !== null
             ?>
             <div class="d-flex flex-wrap justify-content-between align-items-center mb-3" style="gap: 8px;">
                 <div class="small text-muted">
+                    <?php if ($kpiRange): ?>
+                    <strong>Rata-rata KPI Marketing <?= $namaBulanId[$kpiRange['dari']] ?> s/d <?= $namaBulanId[$kpiRange['sampai']] ?> <?= (int)$f['tahun'] ?>:</strong>
+                    Rata-rata dari penilaian tiap bulan.
+                    <?php else: ?>
                     <strong>Penilaian KPI Marketing <?= $semesterLbl ?> &mdash; <?= $bulanLbl ?> <?= (int)$f['tahun'] ?>:</strong>
-                    Rata-rata persentase capaian 6 indikator utama. Target per marketing dapat diatur di <a href="<?= base_url('marketing_config?tahun=' . (int)$f['tahun'] . '&tab=targets') ?>" class="font-weight-bold">Master Konfigurasi</a>.
+                    Rata-rata persentase capaian 6 indikator utama.
+                    <?php endif; ?> Target per marketing dapat diatur di <a href="<?= base_url('marketing_config?tahun=' . (int)$f['tahun'] . '&tab=targets') ?>" class="font-weight-bold">Master Konfigurasi</a>.
                 </div>
                 <div class="d-flex flex-wrap align-items-center" style="gap: 6px; font-size: 11.5px;">
                     <span class="badge px-2 py-1" style="background:#16a34a;color:#fff;">90–100: Sangat Baik</span>
@@ -592,6 +598,95 @@ $exportQs = http_build_query(array_filter($f, function ($v) { return $v !== null
                 <small class="text-muted ml-2">Angka manual menggantikan hitungan otomatis. Kolom yang kosong tetap dihitung sistem.</small>
             </div>
             <?php endif; ?>
+            <form method="get" action="<?= base_url('marketing_dashboard/kpi') ?>#tabKpi" class="border rounded p-2 mb-3" id="formKpiRange">
+                <?php foreach ($f as $fk => $fv): if (in_array($fk, ['tahun', 'kpi_dari', 'kpi_sampai', 'selected_ym'], true) || $fv === null || $fv === '') continue; ?>
+                    <input type="hidden" name="<?= htmlspecialchars($fk) ?>" value="<?= htmlspecialchars((string)$fv) ?>">
+                <?php endforeach; ?>
+                <div class="d-flex flex-wrap align-items-end" style="gap: 8px;">
+                    <?php foreach (['kpi_dari' => ['Dari bulan', $kpiRange['dari'] ?? 1], 'kpi_sampai' => ['Sampai bulan', $kpiRange['sampai'] ?? $bulanNum]] as $rk => $rv): ?>
+                    <div>
+                        <label class="small font-weight-bold mb-1" for="<?= $rk ?>"><?= $rv[0] ?></label>
+                        <select name="<?= $rk ?>" id="<?= $rk ?>" class="form-control form-control-sm">
+                            <?php foreach ($namaBulanId as $rb => $rbNama): ?>
+                                <option value="<?= $rb ?>" <?= $rb === (int)$rv[1] ? 'selected' : '' ?>><?= ucfirst(strtolower($rbNama)) ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                    <?php endforeach; ?>
+                    <div>
+                        <label class="small font-weight-bold mb-1" for="kpiRangeTahun">Tahun</label>
+                        <select name="tahun" id="kpiRangeTahun" class="form-control form-control-sm">
+                            <?php for ($y = min((int)$f['tahun'], (int)date('Y') - 1); $y <= max((int)$f['tahun'], (int)date('Y')); $y++): ?>
+                                <option value="<?= $y ?>" <?= $y === (int)$f['tahun'] ? 'selected' : '' ?>><?= $y ?></option>
+                            <?php endfor; ?>
+                        </select>
+                    </div>
+                    <button type="submit" class="btn btn-sm btn-primary"><i class="fas fa-calendar-alt mr-1"></i> Tampilkan Rata-rata</button>
+                    <?php if ($kpiRange): ?>
+                        <a href="<?= base_url('marketing_dashboard/kpi?' . http_build_query(array_filter(array_diff_key($f, ['kpi_dari' => 1, 'kpi_sampai' => 1, 'selected_ym' => 1]), function ($v) { return $v !== null && $v !== ''; }))) ?>#tabKpi" id="kpiRangeReset" class="btn btn-sm btn-outline-secondary">Kembali ke per bulan</a>
+                    <?php endif; ?>
+                </div>
+            </form>
+            <?php if ($kpiRange): ?>
+            <div class="table-responsive">
+                <table class="table table-sm table-bordered table-hover mb-0" id="tblKpiRange">
+                    <thead class="thead-light">
+                        <tr class="text-center">
+                            <th class="text-left align-middle">NAMA MARKETING</th>
+                            <?php foreach (['LAPORAN FUNEL', 'OMZET', 'NEW CUSTOMER', 'CLOSING DEAL', 'PENAWARAN', 'DEMO / PRESENTASI'] as $rh): ?>
+                                <th class="align-middle"><?= $rh ?></th>
+                            <?php endforeach; ?>
+                            <th class="align-middle">RATA-RATA TOTAL</th>
+                            <th class="align-middle">KATEGORI</th>
+                            <th class="align-middle">RINCIAN</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    <?php $rangeLen = $kpiRange['sampai'] - $kpiRange['dari'] + 1;
+                    foreach ($kpiRange['rows'] as $rr):
+                        $av = $rr['average'];
+                        if ($av['total_penilaian'] !== null) { $totalSum += $av['total_penilaian']; $totalCnt++; }
+                    ?>
+                        <tr>
+                            <td class="font-weight-bold align-middle"><?= htmlspecialchars($rr['nama_marketing']) ?></td>
+                            <?php foreach ($kpiColKeys as $ck):
+                                if ($av['pct'][$ck] !== null) { $colSums[$ck] += $av['pct'][$ck]; $colCounts[$ck]++; }
+                            ?>
+                                <td class="text-center align-middle font-weight-bold"><?= $av['pct'][$ck] !== null ? number_format($av['pct'][$ck], 2, ',', '.') . '%' : '<span class="text-muted">-</span>' ?></td>
+                            <?php endforeach; ?>
+                            <td class="text-center align-middle">
+                                <div class="font-weight-bold" style="font-size: 13.5px;"><?= $av['total_penilaian'] !== null ? number_format($av['total_penilaian'], 2, ',', '.') . '%' : '-' ?></div>
+                                <small class="text-muted text-nowrap"><?= count($av['months_counted']) ?> dari <?= $rangeLen ?> bulan</small>
+                            </td>
+                            <td class="text-center align-middle text-nowrap">
+                                <span class="badge px-2 py-1" style="background:<?= htmlspecialchars($av['kategori']['bg']) ?>;color:<?= htmlspecialchars($av['kategori']['color']) ?>;font-size:11.5px;"><?= htmlspecialchars($av['kategori']['label']) ?></span>
+                            </td>
+                            <td class="text-center align-middle">
+                                <button type="button" class="btn btn-xs btn-outline-primary btn-kpi-range-detail" data-kpi='<?= htmlspecialchars(json_encode($rr), ENT_QUOTES, 'UTF-8') ?>'><i class="fas fa-search-plus"></i> Per bulan</button>
+                                <?php if (!empty($can_input_kpi)): ?>
+                                <button type="button" class="btn btn-xs btn-outline-secondary btn-kpi-manual mt-1" data-marketing="<?= (int)$rr['marketing_id'] ?>"><i class="fas fa-edit"></i> Input</button>
+                                <?php endif; ?>
+                            </td>
+                        </tr>
+                    <?php endforeach; ?>
+                    </tbody>
+                    <?php $avgTotal = $totalCnt > 0 ? round($totalSum / $totalCnt, 2) : null;
+                    $avgKat = Marketing_kpi_engine::resolveKategoriPenilaian($avgTotal); ?>
+                    <tfoot>
+                        <tr class="bg-light font-weight-bold text-center">
+                            <td class="text-left">RATA-RATA TIM</td>
+                            <?php foreach ($kpiColKeys as $ck): ?>
+                                <td><?= $colCounts[$ck] > 0 ? number_format($colSums[$ck] / $colCounts[$ck], 2, ',', '.') . '%' : '-' ?></td>
+                            <?php endforeach; ?>
+                            <td><?= $avgTotal !== null ? number_format($avgTotal, 2, ',', '.') . '%' : '-' ?></td>
+                            <td><span class="badge px-2 py-1" style="background:<?= htmlspecialchars($avgKat['bg']) ?>;color:<?= htmlspecialchars($avgKat['color']) ?>;font-size:11.5px;"><?= htmlspecialchars($avgKat['label']) ?></span></td>
+                            <td></td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+            <p class="small text-muted mt-2 mb-0">Bulan yang belum ada datanya sama sekali tidak ikut dihitung. Indikator yang belum punya target di suatu bulan dilewati untuk bulan itu.</p>
+            <?php else: ?>
             <div class="table-responsive">
                 <table class="table table-sm table-bordered table-hover mb-0">
                     <thead class="thead-light">
@@ -687,6 +782,7 @@ $exportQs = http_build_query(array_filter($f, function ($v) { return $v !== null
                     <?php endif; ?>
                 </table>
             </div>
+            <?php endif; ?>
         </div>
 
         <!-- TAB 5: MONITORING WEEKLY PLAN, DAILY ACTIVITY, PROSPECT & OVERDUE ALERT -->
@@ -773,7 +869,7 @@ $exportQs = http_build_query(array_filter($f, function ($v) { return $v !== null
 <?php if (!empty($can_input_kpi)):
     $kmPeople = [];
     foreach ($marketing_users as $mu) { $kmPeople[(int)$mu['pengguna_id']] = $mu['nama']; }
-    foreach ($kpiRows as $kr) { $kmPeople[(int)$kr['marketing_id']] = $kr['nama_marketing']; }
+    foreach (array_merge($kpiRows, $kpiRange['rows'] ?? []) as $kr) { $kmPeople[(int)$kr['marketing_id']] = $kr['nama_marketing']; }
     $kmCols = ['laporan_funnel' => 'Laporan Funnel', 'omset' => 'Omzet (Rp)', 'new_customer' => 'New Customer', 'closing_deal' => 'Closing Deal', 'penawaran' => 'Penawaran', 'demo_presentasi' => 'Demo / Presentasi'];
 ?>
 <!-- MODAL INPUT MANUAL AKTUAL KPI -->
@@ -967,7 +1063,28 @@ document.addEventListener('DOMContentLoaded', function() {
             })
             .fail(() => { $('#kmSimpan').prop('disabled', false); Swal.fire('Error', 'Gagal terhubung ke server.', 'error'); });
     });
-    if (location.hash === '#tabKpi') $('a[href="#tabKpi"]').tab('show');
+    if (location.hash === '#tabKpi' || <?= $kpiRange ? 'true' : 'false' ?>) $('a[href="#tabKpi"]').tab('show');
+
+    $(document).on('click', '.btn-kpi-range-detail', function() {
+        const row = $(this).data('kpi');
+        const nm = <?= json_encode(array_map(function ($b) { return ucfirst(strtolower($b)); }, $namaBulanId)) ?>;
+        const keys = <?= json_encode($kpiColKeys) ?>;
+        const pc = v => v == null ? '-' : Number(v).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '%';
+        $('#kdName').text(row.nama_marketing + ' — Rata-rata: ' + pc(row.average.total_penilaian) + ' (' + row.average.kategori.label + ')');
+        let html = '<div class="table-responsive"><table class="table table-sm table-bordered mb-2"><thead class="thead-light"><tr><th>Bulan</th><th>Funnel</th><th>Omzet</th><th>New Cust.</th><th>Closing</th><th>Penawaran</th><th>Demo</th><th>Total</th><th>Sumber</th></tr></thead><tbody>';
+        row.months.forEach(m => {
+            html += `<tr class="${m.counted ? '' : 'text-muted'}"><td>${escHtml(nm[m.bulan])}</td>`;
+            if (m.counted) {
+                html += keys.map(k => `<td class="text-right">${pc(m.pct[k])}</td>`).join('') + `<td class="text-right font-weight-bold">${pc(m.total)}</td><td>${m.has_manual ? 'Ada input manual' : 'Otomatis'}</td>`;
+            } else {
+                html += '<td colspan="8">Belum ada data, tidak ikut dihitung</td>';
+            }
+            html += '</tr>';
+        });
+        html += '<tr class="table-light font-weight-bold"><td>Rata-rata</td>' + keys.map(k => `<td class="text-right">${pc(row.average.pct[k])}</td>`).join('') + `<td class="text-right">${pc(row.average.total_penilaian)}</td><td></td></tr></tbody></table></div>`;
+        $('#kdBody').html(html);
+        $('#modalKpiDetail').modal('show');
+    });
 
     $('#btnSendOverdueWa').on('click', function() {
         Swal.fire({
