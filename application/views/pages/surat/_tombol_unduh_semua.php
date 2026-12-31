@@ -20,7 +20,7 @@ foreach (['dari' => 1, 'sampai' => 12] as $batas => $awal) { ?>
 	</select>
 <?php } ?>
 <button type="button" id="btn-download-semua" class="btn btn-sm btn-success font-weight-bold text-nowrap">
-	<i class="fas fa-download mr-1"></i> Download Semua (PDF)
+	<i class="fas fa-download mr-1"></i> Download Semua (ZIP)
 </button>
 <script>
 	document.addEventListener('DOMContentLoaded', function() {
@@ -45,25 +45,25 @@ foreach (['dari' => 1, 'sampai' => 12] as $batas => $awal) { ?>
 		$('#btn-download-semua').on('click', async function() {
 			const btn = $(this)
 			const label = btn.html()
-			btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin mr-1"></i> Menyiapkan PDF, mohon tunggu...')
+			btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin mr-1"></i> Menyiapkan ZIP, mohon tunggu...')
 			try {
 				const periode = new URLSearchParams({
 					tahun: pilihanTahun.val() || '',
 					dari: dari.val(),
 					sampai: sampai.val()
 				})
-				const res = await fetch('<?= base_url('surat_unduh/pdf/' . $jenis . '/' . ($cakupan ?? 'semua')) ?>?' + periode, {
+				const res = await fetch('<?= base_url('surat_unduh/zip/' . $jenis . '/' . ($cakupan ?? 'semua')) ?>?' + periode, {
 					credentials: 'same-origin'
 				})
-				if (!res.ok || !(res.headers.get('Content-Type') || '').includes('application/pdf')) {
+				if (!res.ok || !(res.headers.get('Content-Type') || '').includes('application/zip')) {
 					const info = await res.json().catch(() => ({}))
-					throw new Error(info.msg || 'PDF gagal dibuat. Muat ulang halaman lalu coba lagi.')
+					throw new Error(info.msg || 'File ZIP gagal dibuat. Muat ulang halaman lalu coba lagi.')
 				}
 				const nama = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') || '')
 				const url = URL.createObjectURL(await res.blob())
 				const a = document.createElement('a')
 				a.href = url
-				a.download = nama ? nama[1] : 'Surat.pdf'
+				a.download = nama ? nama[1] : 'Surat.zip'
 				document.body.appendChild(a)
 				a.click()
 				a.remove()
