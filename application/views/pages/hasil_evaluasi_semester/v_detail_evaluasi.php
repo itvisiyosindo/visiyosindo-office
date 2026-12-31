@@ -442,12 +442,10 @@ $avatarColors = getAvatarColor($pegawai->nama);
 <!-- Back Button & Period Info -->
 <div class="row mb-4 align-items-center">
    <div class="col-md-6 mb-2 mb-md-0">
-      <?php if (empty($milik_sendiri)): ?>
       <a href="<?= site_url('hasil_evaluasi_semester') ?>?tahun=<?= $tahun ?>&semester=<?= $semester ?>"
          class="btn btn-light px-4" style="border-radius: 25px; font-weight: 500;">
          <i class="fa fa-arrow-left mr-2"></i> Kembali ke Daftar
       </a>
-      <?php endif; ?>
    </div>
    <div class="col-md-6 text-md-right">
       <span class="badge badge-primary px-4 py-2" style="font-size: 14px; border-radius: 25px; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); border: none;">
@@ -938,12 +936,10 @@ $avatarColors = getAvatarColor($pegawai->nama);
                            <i class="fa fa-edit fa-2x text-muted"></i>
                         </div>
                         <p class="text-muted mb-3">Belum ada nilai</p>
-                        <?php if (empty($milik_sendiri)): ?>
                         <a href="<?= site_url('hasil_evaluasi_semester/nilai_pk') ?>?tahun=<?= $tahun ?>&semester=<?= $semester ?>"
                            class="btn btn-warning px-4" style="border-radius: 25px;">
                            <i class="fa fa-edit mr-1"></i> Input Nilai
                         </a>
-                        <?php endif; ?>
                      </div>
                   <?php endif; ?>
                </div>

@@ -86,60 +86,6 @@ class Md_hasil_evaluasi_semester extends CI_Model
   }
 
   /**
-   * Cek apakah pengguna termasuk pegawai aktif yang dievaluasi (sama dengan isi daftar)
-   */
-  public function isPegawaiDievaluasi($id_pengguna)
-  {
-    if (in_array((int)$id_pengguna, $this->excluded_ids, true)) {
-      return false;
-    }
-
-    $this->db->from('pengguna');
-    $this->db->where('pengguna_id', (int)$id_pengguna);
-    $this->db->where('is_active', 1);
-    return $this->db->count_all_results() > 0;
-  }
-
-  /**
-   * Link halaman hasil evaluasi milik karyawan sendiri.
-   * Dipakai sebagai link notifikasi sekaligus penanda periode yang sudah dikirim.
-   */
-  public static function linkHasilSaya($tahun, $semester)
-  {
-    return 'hasil_evaluasi_semester/saya/' . (int)$tahun . '/' . (int)$semester;
-  }
-
-  /**
-   * Isi notifikasi inbox Office
-   */
-  public static function pesanNotifOffice($tahun, $semester, $total_nilai, $predikat)
-  {
-    $bulan = ((int)$semester === 1) ? 'Januari - Juni' : 'Juli - Desember';
-    return 'Hasil Evaluasi Semester ' . (int)$semester . ' (' . $bulan . ' ' . (int)$tahun . ') Anda: '
-      . number_format((float)$total_nilai, 2) . ' (' . $predikat['predikat'] . ' - ' . $predikat['label'] . ').'
-      . ' Klik untuk melihat rincian.';
-  }
-
-  /**
-   * Daftar pegawai yang sudah dikirimi notifikasi Office untuk suatu periode
-   * Return: [pengguna_id => waktu kirim terakhir]
-   */
-  public function getNotifOfficeTerkirim($tahun, $semester)
-  {
-    // encryptvym() deterministik, sehingga link terenkripsi bisa dicocokkan langsung
-    $this->db->select('id_pengguna, MAX(data_created) as terakhir');
-    $this->db->from('notifikasipengguna');
-    $this->db->where('link', encryptvym(self::linkHasilSaya($tahun, $semester)));
-    $this->db->group_by('id_pengguna');
-
-    $terkirim = [];
-    foreach ($this->db->get()->result() as $row) {
-      $terkirim[(int)$row->id_pengguna] = $row->terakhir;
-    }
-    return $terkirim;
-  }
-
-  /**
    * Menghitung Rata-rata Nilai Laporan Mingguan per Semester
    * Mengambil data dari:
    * 1. nilai_point (nilai laporan per item mingguan)

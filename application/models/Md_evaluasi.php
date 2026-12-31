@@ -558,6 +558,95 @@ class Md_evaluasi extends CI_Model
 	}
 
 	/* ====================================================================== */
+	/* NOTIFIKASI HASIL EVALUASI KE AKUN OFFICE KARYAWAN                      */
+	/* ====================================================================== */
+
+	/**
+	 * Rangkuman nilai evaluasi. Rumusnya sama dengan "Rangkuman Penilaian" di v_evaluasi_detail:
+	 * rata-rata per penilai, lalu rata-rata dari penilai yang sudah mengisi.
+	 * Return: ['penilai' => ['a' => .., 'f' => ..], 'jobdesc' => .., 'umum' => .., 'total' => ..]
+	 */
+	public static function hitungRangkuman($details, $umum)
+	{
+		$rata = function ($nilai) {
+			return count($nilai) > 0 ? array_sum($nilai) / count($nilai) : 0;
+		};
+		$terisi = function ($nilai) {
+			return array_filter($nilai, function ($n) {
+				return $n > 0;
+			});
+		};
+
+		$penilai = [];
+		$rataUmum = [];
+		foreach (range('a', 'f') as $kode) {
+			$nilaiJobdesc = [];
+			foreach ((array)$details as $row) {
+				if ($row->nilai == 1 && is_numeric($row->{"nilai$kode"})) {
+					$nilaiJobdesc[] = (float)$row->{"nilai$kode"};
+				}
+			}
+			$penilai[$kode] = $rata($nilaiJobdesc);
+
+			$nilaiUmum = [];
+			for ($i = 1; $i <= 5; $i++) {
+				$n = $umum->{"nilai$kode$i"} ?? null;
+				if (is_numeric($n)) {
+					$nilaiUmum[] = (float)$n;
+				}
+			}
+			$rataUmum[$kode] = $rata($nilaiUmum);
+		}
+
+		$jobdesc  = $rata($terisi($penilai));
+		$nilai_umum = $rata($terisi($rataUmum));
+
+		return [
+			'penilai' => $penilai,
+			'jobdesc' => $jobdesc,
+			'umum'    => $nilai_umum,
+			'total'   => $rata($terisi([$jobdesc, $nilai_umum]))
+		];
+	}
+
+	/**
+	 * Predikat sesuai "Indikator & Keterangan Nilai" di halaman detail evaluasi
+	 */
+	public static function getPredikat($nilai)
+	{
+		$skala = [96 => 'Istimewa', 90 => 'Sangat Baik', 85 => 'Baik', 80 => 'Cukup Baik', 75 => 'Cukup', 70 => 'Kurang'];
+		foreach ($skala as $batas => $label) {
+			if ($nilai >= $batas) {
+				return $label;
+			}
+		}
+		return 'Kurang Sekali';
+	}
+
+	/**
+	 * Isi notifikasi inbox Office untuk karyawan yang dievaluasi
+	 */
+	public static function pesanHasilEvaluasi($ev, $total)
+	{
+		$jenis = ($ev->jenis_evaluasi == 1) ? 'Semester ' . $ev->smt . ' Tahun ' . $ev->tahun : 'Kontrak';
+		return 'Hasil Evaluasi ' . $jenis . ' Anda: ' . number_format($total, 2)
+			. ' (' . self::getPredikat($total) . '). Klik untuk melihat rincian.';
+	}
+
+	/**
+	 * Waktu terakhir hasil evaluasi dikirim ke akun Office karyawan, atau null
+	 */
+	public function getHasilTerakhirDikirim($id_pengguna, $link)
+	{
+		// encryptvym() deterministik, sehingga link terenkripsi bisa dicocokkan langsung
+		$this->db->select_max('data_created', 'terakhir');
+		$this->db->where('id_pengguna', $id_pengguna);
+		$this->db->where('link', encryptvym($link));
+		$row = $this->db->get('notifikasipengguna')->row();
+		return $row ? $row->terakhir : null;
+	}
+
+	/* ====================================================================== */
 	/* FUNGSI RIWAYAT SEMESTER (Added Feature)                                */
 	/* ====================================================================== */
 

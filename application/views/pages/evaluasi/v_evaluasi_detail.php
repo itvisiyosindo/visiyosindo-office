@@ -371,6 +371,21 @@
 						</button>
 					<?php endif; ?>
 
+					<?php if (!empty($boleh_kirim_hasil)): ?>
+						<button type="button"
+							class="btn btn-primary float-right btn-kirim-hasil"
+							style="margin-right: 10px;"
+							data-id="<?= $data_job->id_po ?>"
+							data-nama="<?= htmlspecialchars($data_job->pegawai, ENT_QUOTES, 'UTF-8') ?>">
+							<i class="fas fa-bell"></i> <?= $hasil_dikirim_pada ? 'Kirim Ulang Hasil ke Karyawan' : 'Kirim Hasil ke Karyawan' ?>
+						</button>
+						<?php if ($hasil_dikirim_pada): ?>
+							<small class="text-success float-right" style="margin: 10px 10px 0 0;">
+								<i class="fas fa-check-circle"></i> Dikirim <?= date('d/m/Y H:i', strtotime($hasil_dikirim_pada)) ?>
+							</small>
+						<?php endif; ?>
+					<?php endif; ?>
+
 					<br><br>
 				</div>
 			</div>
@@ -1053,6 +1068,47 @@
 						}
 					});
 				}
+			});
+		});
+
+		// Kirim hasil evaluasi ke inbox akun Office karyawan yang dievaluasi
+		$(document).on('click', '.btn-kirim-hasil', function() {
+			var btn = $(this);
+			var labelAwal = btn.html();
+
+			Swal.fire({
+				title: 'Kirim Hasil ke Karyawan?',
+				text: 'Hasil evaluasi akan masuk ke notifikasi akun Office ' + btn.data('nama') + '.',
+				icon: 'question',
+				showCancelButton: true,
+				confirmButtonText: 'Ya, Kirim',
+				cancelButtonText: 'Batal'
+			}).then(function(result) {
+				if (!result.value) return;
+
+				$.ajax({
+					method: 'POST',
+					url: '<?= base_url("evaluasi/kirimHasil") ?>',
+					dataType: 'JSON',
+					data: {
+						id: btn.data('id'),
+						csrf_token: (typeof token !== 'undefined') ? token : ''
+					},
+					beforeSend: function() {
+						btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin"></i> Mengirim...');
+					},
+					success: function(resp) {
+						btn.prop('disabled', false).html(labelAwal);
+						// Tampilkan hasil dulu, baru muat ulang agar waktu kirim ikut tampil
+						Swal.fire(resp.status === 'success' ? 'Berhasil!' : 'Gagal!', resp.msg, resp.status === 'success' ? 'success' : 'error').then(function() {
+							if (resp.status === 'success') location.reload();
+						});
+					},
+					error: function(xhr, status, error) {
+						btn.prop('disabled', false).html(labelAwal);
+						Swal.fire('Error!', (xhr.responseJSON && xhr.responseJSON.msg) || ('Gagal menghubungi server: ' + error), 'error');
+					}
+				});
 			});
 		});
 

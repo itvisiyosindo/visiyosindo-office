@@ -39,51 +39,9 @@
 				<div style="overflow-x: auto; white-space: nowrap; max-width: 100%;">
 
 					<?php
-					$x = 1;
-					$xy = 0;
-					$rataA = 0;
-					$rataB = 0;
-					$rataC = 0;
-					$rataD = 0;
-					$rataE = 0;
-					$rataF = 0;
-					$totalRows = 0; // Untuk menghitung jumlah data yang memenuhi syarat (nilai == 1)
-
-					foreach ($data_detail2 as $row) {
-						// Hanya menghitung data jika nilai == 1
-						if ($row->nilai == 1) {
-							$x = $x + 1;
-							$xy = $xy + 1;
-
-							$id = encrypt($row->id);
-
-							// Menghitung total nilai untuk setiap penilai
-							$rataA += $row->nilaia;
-							$rataB += $row->nilaib;
-							$rataC += $row->nilaic;
-							$rataD += $row->nilaid;
-							$rataE += $row->nilaie;
-							$rataF += $row->nilaif;
-
-							$totalRows++; // Menambah jumlah data yang nilai == 1
-						}
-					}
-
-					// Menghitung rata-rata untuk setiap penilai jika ada data
-					if ($totalRows > 0) {
-						$rataA = $rataA / $totalRows;
-						$rataB = $rataB / $totalRows;
-						$rataC = $rataC / $totalRows;
-						$rataD = $rataD / $totalRows;
-						$rataE = $rataE / $totalRows;
-						$rataF = $rataF / $totalRows;
-
-						// Menghitung rata-rata keseluruhan (rataAll)
-						$rataAll = ($rataA + $rataB + $rataC + $rataD + $rataE + $rataF) / 6;
-					} else {
-						// Menangani jika tidak ada data yang memenuhi nilai == 1
-						$rataA = $rataB = $rataC = $rataD = $rataE = $rataF = $rataAll = 0;
-					}
+					// Rata-rata dihitung di Md_evaluasi::hitungRangkuman agar sama dengan halaman HRD & isi notifikasi
+					list($rataA, $rataB, $rataC, $rataD, $rataE, $rataF) = array_values($rangkuman['penilai']);
+					$rataAll = $rangkuman['jobdesc'];
 					?>
 
 					<table id="kt_table_2"
@@ -341,9 +299,6 @@
 
 							];
 
-							$totalNilaiPumum = 0;
-							$jumlahPenilaiPumum = 0;
-
 							foreach ($indikator as $no => $item) :
 								// Hitung Rata-rata per Baris (Indikator)
 								$totalBaris = 0;
@@ -357,12 +312,6 @@
 									}
 								}
 								$rataBaris = ($countBaris > 0) ? $totalBaris / $countBaris : 0;
-
-								// Akumulasi untuk Total Akhir
-								if ($rataBaris > 0) {
-									$totalNilaiPumum += $rataBaris;
-									$jumlahPenilaiPumum++;
-								}
 							?>
 								<tr>
 									<td style="text-align:center"><?= $no ?></td>
@@ -375,7 +324,7 @@
 							<?php endforeach; ?>
 
 							<?php
-							$nilaiRataPumum = ($jumlahPenilaiPumum > 0) ? $totalNilaiPumum / $jumlahPenilaiPumum : 0;
+							$nilaiRataPumum = $rangkuman['umum'];
 							?>
 							<tr class="fw-bold bg-light" style="background-color: #e0e0e0;">
 								<td colspan="3" style="text-align:right; border: 1px solid black;">
@@ -383,6 +332,14 @@
 								</td>
 								<td style="text-align:center; border: 1px solid black;">
 									<strong><?= number_format($nilaiRataPumum, 2) ?></strong>
+								</td>
+							</tr>
+							<tr class="fw-bold bg-light">
+								<td colspan="3" style="text-align:right; border: 1px solid black;">
+									<font color='#000000'><strong>Nilai Akhir (Rata-rata Jobdesk + Penilaian Umum) :</strong></font>
+								</td>
+								<td style="text-align:center; border: 1px solid black;">
+									<strong><?= number_format($rangkuman['total'], 2) ?> (<?= Md_evaluasi::getPredikat($rangkuman['total']) ?>)</strong>
 								</td>
 							</tr>
 						</tbody>

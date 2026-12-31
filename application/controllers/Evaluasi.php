@@ -55,6 +55,63 @@ class Evaluasi extends CI_Controller
         $this->load->helper('encrypt_helper');
     }
 
+    /**
+     * Pengelola evaluasi: Administrator, HRD, dan pengguna yang memiliki menu Evaluasi (kelola)
+     */
+    private function isPengelolaEvaluasi()
+    {
+        return isAdmin() || isHrd() || in_array((string)sessPenggunaId(), ['1', '58', '69', '54', '33', '23', '107'], true);
+    }
+
+    /**
+     * Link halaman hasil evaluasi milik karyawan (tujuan notifikasi Office)
+     */
+    private function linkHasilKaryawan($id_evaluasi)
+    {
+        return 'evaluasi/show/detail/my_data/' . encrypt($id_evaluasi);
+    }
+
+    /**
+     * Kirim hasil evaluasi yang sudah Selesai ke inbox akun Office karyawan yang dievaluasi
+     */
+    public function kirimHasil()
+    {
+        grantAccessFor('all');
+
+        if (!$this->isPengelolaEvaluasi()) {
+            ajaxReturnDie('error', 'Anda tidak memiliki akses untuk mengirim hasil evaluasi', FALSE);
+        }
+
+        $id = (int)$this->input->post('id');
+        $ev = $id > 0 ? $this->md_evaluasi->getEvById($id) : null;
+        if (!$ev) {
+            ajaxReturnDie('error', 'Data evaluasi tidak ditemukan', FALSE);
+        }
+        if ((int)$ev->status !== 5) {
+            ajaxReturnDie('error', 'Klik Selesai terlebih dahulu sebelum mengirim hasil ke karyawan', FALSE);
+        }
+
+        $rangkuman = Md_evaluasi::hitungRangkuman(
+            $this->md_evaluasi->getDetailBywhereIDDone(['f.id_evaluasi' => $id]),
+            $this->md_evaluasi->getPenilaianUmum($id)
+        );
+        if ($rangkuman['total'] <= 0) {
+            ajaxReturnDie('error', 'Evaluasi ini belum memiliki nilai', FALSE);
+        }
+
+        $terkirim = $this->md_notifikasi->pushInboxNotif(
+            $ev->id_pengguna,
+            Md_evaluasi::pesanHasilEvaluasi($ev, $rangkuman['total']),
+            $this->linkHasilKaryawan($id)
+        );
+        if (!$terkirim) {
+            ajaxReturnDie('error', 'Notifikasi tidak terkirim. Jika baru saja dikirim, tunggu 1 menit lalu coba lagi', FALSE);
+        }
+
+        addLog('Evaluasi', 'Kirim hasil evaluasi ID ' . $id . ' ke akun Office pengguna ID ' . $ev->id_pengguna);
+        ajaxReturnDie('success', 'Hasil evaluasi berhasil dikirim ke akun Office ' . $ev->pegawai, TRUE);
+    }
+
     public function show($param = "", $param2 = "", $param3 = "")
     {
         grantAccessFor('all');
@@ -105,6 +162,12 @@ class Evaluasi extends CI_Controller
                 $page_data['riwayat_evaluasi'] = $this->md_evaluasi->getHistoryEvaluasi($id_karyawan);
                 // ==========================================================
 
+                // Tombol "Kirim Hasil ke Karyawan" hanya untuk pengelola, setelah evaluasi Selesai
+                $page_data['boleh_kirim_hasil'] = $this->isPengelolaEvaluasi() && (int)$data_job_sekarang->status === 5;
+                $page_data['hasil_dikirim_pada'] = $page_data['boleh_kirim_hasil']
+                    ? $this->md_evaluasi->getHasilTerakhirDikirim($id_karyawan, $this->linkHasilKaryawan($id_evaluasi))
+                    : null;
+
                 $page_data['page_name']     = 'evaluasi/v_evaluasi_detail';
                 $page_data['page_title']    = 'Evaluasi';
                 $page_data['page_desc']     = 'Detail Evaluasi';
@@ -135,11 +198,20 @@ class Evaluasi extends CI_Controller
                 $id_evaluasi_decrypt = decrypt($param3);
 
                 $page_data['data_job']        = $this->md_evaluasi->getEvById($id_evaluasi_decrypt);
+
+                // Hasil hanya boleh dilihat karyawan yang bersangkutan atau pengelola evaluasi
+                if (!$page_data['data_job']
+                    || ((int)$page_data['data_job']->id_pengguna !== (int)sessPenggunaId() && !$this->isPengelolaEvaluasi())) {
+                    redirect('evaluasi/show/list/my_data');
+                    return;
+                }
+
                 $page_data['data_detail2']   = $this->md_evaluasi->getDetailBywhereIDDone(['f.id_evaluasi' => $id_evaluasi_decrypt]);
 
                 // --- TAMBAHKAN BARIS INI ---
                 $page_data['penilaian_umum'] = $this->md_evaluasi->getPenilaianUmum($id_evaluasi_decrypt);
                 // ---------------------------
+                $page_data['rangkuman'] = Md_evaluasi::hitungRangkuman($page_data['data_detail2'], $page_data['penilaian_umum']);
 
                 $page_data['page_name']     = 'evaluasi/v_my_evaluasi_detail';
                 $page_data['page_title']    = 'Evaluasi';
