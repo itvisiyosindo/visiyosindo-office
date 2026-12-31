@@ -180,8 +180,9 @@ if (container) {
   const part = {}, mata = {};
   const clock = new THREE.Clock();
   const AKSI = { lambai: 2.4, lompat: 1.2, putar: 1.4, angguk: 1.2, tengok: 2.6, kaget: 0.9 }; // durasi (detik)
-  let t = 0, aksi = null, mulai = 0, berikutKedip = 2, berikutIseng = 9, hover = false, berpikir = false;
+  let t = 0, aksi = null, mulai = 0, berikutKedip = 2, berikutIseng = 9, hover = false, berpikir = false, hadiah = false;
   let gerakTerakhir = 0, giliran = 0;
+  let badan = null, kado = null, kHadiah = 0; // kHadiah: 0 = pose biasa, 1 = menyodorkan kado
   const lihat = { x: 0, y: 0 };
 
   function main(nama) {
@@ -194,6 +195,32 @@ if (container) {
     main(nama || ['lambai', 'putar', 'lompat'][giliran++ % 3]);
   };
   window.setVisionBerpikir = function (v) { berpikir = !!v; gerakTerakhir = t; if (!v) main('angguk'); };
+  // Pose menyodorkan kado (dipakai pesan akhir tahun)
+  window.setVisionHadiah = function (v) { hadiah = !!v; gerakTerakhir = t; };
+
+  function buatKado() {
+    const g = new THREE.Group();
+    const merah = new THREE.MeshStandardMaterial({ color: 0xe11d48, roughness: 0.55 });
+    const emas = new THREE.MeshStandardMaterial({ color: 0xfbbf24, roughness: 0.35 });
+    const kotak = (w, h, d, bahan, y) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), bahan);
+      m.position.y = y;
+      g.add(m);
+    };
+    kotak(0.6, 0.46, 0.6, merah, 0);
+    kotak(0.68, 0.13, 0.68, merah, 0.28);
+    kotak(0.13, 0.6, 0.7, emas, 0.055);
+    kotak(0.7, 0.6, 0.13, emas, 0.055);
+    [-1, 1].forEach((s) => {
+      const pita = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.035, 10, 24), emas);
+      pita.position.set(s * 0.11, 0.43, 0);
+      pita.rotation.z = s * -0.5;
+      pita.scale.x = 1.3;
+      g.add(pita);
+    });
+    g.position.set(0, 0.9, 1.0);
+    return g;
+  }
 
   window.addEventListener('pointermove', (e) => {
     const r = container.getBoundingClientRect();
@@ -212,6 +239,7 @@ if (container) {
     const size = box.getSize(new THREE.Vector3()).length();
     model.position.sub(box.getCenter(new THREE.Vector3()));
     root.add(model);
+    badan = model;
     ['kepala_grup', 'mata_kedip', 'bahu_kanan', 'bahu_kiri', 'cincin_hover', 'titik0', 'titik1', 'titik2'].forEach((n) => {
       const o = model.getObjectByName(n);
       if (o) part[n] = { o: o, x: o.position.x, y: o.position.y, z: o.position.z };
@@ -244,8 +272,8 @@ if (container) {
     t += delta;
     let p = 0;
     if (aksi) { p = (t - mulai) / AKSI[aksi]; if (p >= 1) { aksi = null; p = 0; } }
-    const tidur = !aksi && !berpikir && !hover && t - gerakTerakhir > 45;
-    if (!aksi && !berpikir && !tidur && t > berikutIseng) main(Math.random() < 0.5 ? 'tengok' : 'lambai');
+    const tidur = !aksi && !berpikir && !hadiah && !hover && t - gerakTerakhir > 45;
+    if (!aksi && !berpikir && !hadiah && !tidur && t > berikutIseng) main(Math.random() < 0.5 ? 'tengok' : 'lambai');
 
     // idle: mengambang dan bernapas
     let y = Math.sin(t * 2.2) * 0.045, miring = Math.sin(t * 1.1) * 0.02, putar = lihat.x * 0.18;
@@ -286,6 +314,19 @@ if (container) {
       ka.bahu = 25; ka.maju = 120;
       wajah = 'pikir';
     }
+    kHadiah = hadiah ? Math.min(1, kHadiah + delta * 2.5) : Math.max(0, kHadiah - delta * 4);
+    if (kHadiah > 0) {
+      const k = kHadiah * kHadiah * (3 - 2 * kHadiah), sodor = Math.sin(t * 3);
+      ka.bahu += (55 - ka.bahu) * k; ka.maju += (60 + sodor * 4 - ka.maju) * k;
+      ki.bahu += (-55 - ki.bahu) * k; ki.maju += (60 + sodor * 4 - ki.maju) * k;
+      if (wajah === 'normal') wajah = 'senang';
+      if (!kado && badan) { kado = buatKado(); badan.add(kado); }
+      if (kado) {
+        kado.scale.setScalar(Math.max(0.001, k));
+        kado.position.z = 1.0 + sodor * 0.05;
+      }
+    }
+    if (kado) kado.visible = kHadiah > 0;
     if (tidur) { hx += 0.22; hz += 0.14; y = Math.sin(t * 1.1) * 0.03; wajah = 'tidur'; }
 
     root.position.y = y;
