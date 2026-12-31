@@ -77,4 +77,9 @@ assert_true(
     'Submenu Stock Gudang tidak boleh ikut nav-active saat membuka v_stock_gudang_sparepart'
 );
 
+// 9. Verifikasi menu Stock Barang (v_stock.php) juga menggabungkan fallback foto Audit Warehouse
+$vStock = file_get_contents(__DIR__ . '/../application/views/pages/stock/v_stock.php');
+assert_true(strpos($vStock, 'Md_detail_barang::mergeFotoItems(') !== false, 'v_stock.php harus memakai mergeFotoItems untuk fallback foto Audit Warehouse');
+assert_true(strpos($vStock, '$audit_foto_map') !== false, 'v_stock.php harus membaca $audit_foto_map per gudang');
+
 echo "ALL CHECKS PASSED\n";

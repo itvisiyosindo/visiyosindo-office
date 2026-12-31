@@ -554,6 +554,43 @@ class Md_detail_barang extends CI_Model
     }
 
     /**
+     * Ambil map [id_gudang => link_foto_fisik terbaru] dari audit_warehouse_records untuk 1 barang (read-only).
+     */
+    public function getAuditWarehouseFotoMapByBarang($id_barang, $gudang_ids = [])
+    {
+        $id_barang = (int)$id_barang;
+        if ($id_barang <= 0 || !$this->db->table_exists('audit_warehouse_records')) {
+            return [];
+        }
+
+        $this->db->select('id_gudang, link_foto_fisik')
+            ->from('audit_warehouse_records')
+            ->where('id_barang', $id_barang)
+            ->where('link_foto_fisik IS NOT NULL', null, false)
+            ->where("TRIM(link_foto_fisik) <> ''", null, false);
+
+        $gudang_ids = array_values(array_unique(array_filter(array_map('intval', (array)$gudang_ids))));
+        if (!empty($gudang_ids)) {
+            $this->db->where_in('id_gudang', $gudang_ids);
+        }
+
+        $rows = $this->db->order_by('year', 'DESC')
+            ->order_by('updated_at', 'DESC')
+            ->order_by('id', 'DESC')
+            ->get()
+            ->result();
+
+        $map = [];
+        foreach ($rows as $r) {
+            $gid = (int)$r->id_gudang;
+            if ($gid > 0 && !isset($map[$gid])) {
+                $map[$gid] = trim((string)$r->link_foto_fisik);
+            }
+        }
+        return $map;
+    }
+
+    /**
      * Bulk read-only: ambil foto produk per id_barang pada daftar gudang (detail_barang + fallback audit_warehouse_records).
      * Return: [id_barang => array of extracted foto items]
      */

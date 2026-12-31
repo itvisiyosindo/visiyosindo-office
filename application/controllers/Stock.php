@@ -62,6 +62,15 @@ class Stock extends CI_Controller
         $page_data['list_data']    = $list_data;
         $page_data['totalSTOCK']   = $totalSTOCK;
         $page_data['totalSTOCKjual'] = $totalSTOCKjual;
+        $gudang_ids_in_list = [];
+        foreach ($list_data as $row) {
+            if (!empty($row->id_gudang)) {
+                $gudang_ids_in_list[] = (int)$row->id_gudang;
+            }
+        }
+        $page_data['audit_foto_map'] = (!empty($id_barang) && !empty($gudang_ids_in_list))
+            ? $this->md_detail_barang->getAuditWarehouseFotoMapByBarang($id_barang, $gudang_ids_in_list)
+            : [];
 
         $page_data['data_barang']  = $this->md_barang->getByWhere(['b.id_barang' => decrypt($this->input->get('id_barang'))]);
         $this->load->view('index', $page_data);

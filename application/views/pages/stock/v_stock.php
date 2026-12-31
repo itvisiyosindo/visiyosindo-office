@@ -64,8 +64,10 @@
                             $tglMfgDb = Md_detail_barang::parseDateInput($row->tgl_manufaktur ?? '');
                             $tanpaMfg = !empty($row->tanpa_manufaktur) && empty($tglMfgDb);
                             $tglMfgLbl = Md_detail_barang::formatDateDisplay($tglMfgDb);
-                            $fotoItems = Md_detail_barang::extractFotoItems($row->foto_produk ?? '');
-                            $fotoLinks = array_map(function ($it) { return $it['raw']; }, $fotoItems);
+                            $ownFotoItems = Md_detail_barang::extractFotoItems($row->foto_produk ?? '');
+                            $fotoLinks = array_map(function ($it) { return $it['raw']; }, $ownFotoItems);
+                            $auditFotoRaw = isset($audit_foto_map[(int)($row->id_gudang ?? 0)]) ? $audit_foto_map[(int)$row->id_gudang] : '';
+                            $fotoItems = Md_detail_barang::mergeFotoItems($row->foto_produk ?? '', $auditFotoRaw);
                             $fisikVal = isset($row->fisik) && in_array((string)$row->fisik, ['1', '2'], true) ? (string)$row->fisik : '';
                             $kondisiText = (string)($row->kondisi_produk ?? '');
                         ?>
