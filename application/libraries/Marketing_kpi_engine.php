@@ -715,6 +715,88 @@ class Marketing_kpi_engine
     }
 
     /**
+     * Penilaian KPI Marketing 6 Indikator Utama (Format Evaluasi Bulanan Manajemen):
+     * 1. Laporan Funnel | 2. Omzet | 3. New Customer (Min 4) | 4. Closing Deal (Min 4)
+     * 5. Penawaran (Min 40) | 6. Demo / Presentasi (Min 4)
+     * Total Penilaian = rata-rata persentase capaian dari seluruh indikator aktif (tanpa cap).
+     */
+    public static function computePenilaianKpi6(array $actuals, array $targets): array
+    {
+        $defs = [
+            'laporan_funnel'  => ['label' => 'Laporan Funnel',    'short' => 'LAPORAN FUNEL',      'target_key' => 'target_laporan_funnel',    'is_money' => false],
+            'omset'           => ['label' => 'Omzet',             'short' => 'OMZET',              'target_key' => 'target_omzet',             'is_money' => true],
+            'new_customer'    => ['label' => 'New Customer',      'short' => 'NEW CUSTOMER',       'target_key' => 'target_new_customer',      'is_money' => false],
+            'closing_deal'    => ['label' => 'Closing Deal',      'short' => 'CLOSING DEAL',       'target_key' => 'target_closing_count',     'is_money' => false],
+            'penawaran'       => ['label' => 'Penawaran',         'short' => 'PENAWARAN',          'target_key' => 'target_penawaran',         'is_money' => false],
+            'demo_presentasi' => ['label' => 'Demo / Presentasi', 'short' => 'DEMO / PRESENTASI',  'target_key' => 'target_presentation_demo', 'is_money' => false],
+        ];
+
+        $indicators = [];
+        $pctSum     = 0.0;
+        $activeCnt  = 0;
+
+        foreach ($defs as $key => $meta) {
+            $act = max(0.0, (float)($actuals[$key] ?? 0));
+            $tgt = isset($targets[$meta['target_key']]) && $targets[$meta['target_key']] !== null
+                ? (float)$targets[$meta['target_key']]
+                : null;
+            if ($tgt !== null && $tgt > 0.0) {
+                $pct = round(($act / $tgt) * 100.0, 2);
+                $pctSum += $pct;
+                $activeCnt++;
+            } else {
+                $pct = null;
+            }
+            $indicators[$key] = [
+                'label'    => $meta['label'],
+                'short'    => $meta['short'],
+                'actual'   => $meta['is_money'] ? round($act, 2) : (int)round($act),
+                'target'   => ($tgt !== null && $tgt > 0.0) ? ($meta['is_money'] ? round($tgt, 2) : (int)round($tgt)) : null,
+                'pct'      => $pct,
+                'is_money' => $meta['is_money'],
+            ];
+        }
+
+        $totalPenilaian = $activeCnt > 0 ? round($pctSum / $activeCnt, 2) : null;
+        $kategori       = self::resolveKategoriPenilaian($totalPenilaian);
+
+        return [
+            'indicators'      => $indicators,
+            'active_count'    => $activeCnt,
+            'total_penilaian' => $totalPenilaian,
+            'kategori'        => $kategori,
+        ];
+    }
+
+    /**
+     * Kategori Persentase Penilaian KPI:
+     * 90-100+ : Sangat Baik (Hijau)
+     * 80-89   : Baik (Biru)
+     * 70-79   : Biasa saja (Abu-abu)
+     * 60-69   : Buruk (Oranye)
+     * <60     : Sangat Buruk (Merah)
+     */
+    public static function resolveKategoriPenilaian(?float $score): array
+    {
+        if ($score === null) {
+            return ['label' => 'Belum Dinilai', 'range' => '-', 'bg' => '#e2e8f0', 'color' => '#475569'];
+        }
+        if ($score >= 90.0) {
+            return ['label' => 'Sangat Baik', 'range' => '90-100', 'bg' => '#16a34a', 'color' => '#ffffff'];
+        }
+        if ($score >= 80.0) {
+            return ['label' => 'Baik', 'range' => '80-89', 'bg' => '#2563eb', 'color' => '#ffffff'];
+        }
+        if ($score >= 70.0) {
+            return ['label' => 'Biasa saja', 'range' => '70-79', 'bg' => '#94a3b8', 'color' => '#ffffff'];
+        }
+        if ($score >= 60.0) {
+            return ['label' => 'Buruk', 'range' => '60-69', 'bg' => '#f97316', 'color' => '#ffffff'];
+        }
+        return ['label' => 'Sangat Buruk', 'range' => '<60', 'bg' => '#ef4444', 'color' => '#ffffff'];
+    }
+
+    /**
      * Spec M5, M6, M8.3, M8.4, M8.5:
      * Alokasi net omzet invoice POSTED (setelah retur/credit note/diskon/pajak sesuai pembukuan)
      * secara proporsional ke kategori produk berdasarkan line item, dengan anti-duplikasi Invoice ID

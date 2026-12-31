@@ -158,16 +158,18 @@ $hasCustomForSelected = $selectedMktId > 0 && !empty($kpi_targets_year);
                         <thead class="thead-light">
                             <tr class="text-center">
                                 <th class="kpi-col-bulan">Bulan</th>
+                                <th class="table-primary">Laporan Funnel</th>
+                                <th class="table-primary">Penawaran (Min 40)</th>
+                                <th class="table-primary">Demo / Pres (Min 4)</th>
+                                <th class="table-primary">Closing (Min 4)</th>
+                                <th class="table-primary">New Cust (Min 4)</th>
+                                <th class="table-primary">Target Omzet (Rp)</th>
                                 <th>Visit</th>
-                                <th>Pres / Demo</th>
                                 <th>Consult / FU</th>
                                 <th>New Prospect</th>
                                 <th>Mode Pipeline</th>
                                 <th>Active Pipe (Jml)</th>
                                 <th>Active Pipe (Rp)</th>
-                                <th>Closing (Jml)</th>
-                                <th>New Cust</th>
-                                <th>Target Omzet (Rp)</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -186,8 +188,13 @@ $hasCustomForSelected = $selectedMktId > 0 && !empty($kpi_targets_year);
                         ?>
                             <tr data-month="<?= $m ?>">
                                 <td class="font-weight-bold text-nowrap kpi-col-bulan"><?= $namaBulan[$m] ?></td>
+                                <td><input type="number" min="0" step="1" class="form-control form-control-sm kpi-inp kpi-num" data-col="target_laporan_funnel" name="months[<?= $m ?>][target_laporan_funnel]" value="<?= htmlspecialchars((string)($r['target_laporan_funnel'] ?? '')) ?>" placeholder="22"></td>
+                                <td><input type="number" min="0" step="1" class="form-control form-control-sm kpi-inp kpi-num" data-col="target_penawaran" name="months[<?= $m ?>][target_penawaran]" value="<?= htmlspecialchars((string)($r['target_penawaran'] ?? '')) ?>" placeholder="40"></td>
+                                <td><input type="number" min="0" step="1" class="form-control form-control-sm kpi-inp kpi-num" data-col="target_presentation_demo" name="months[<?= $m ?>][target_presentation_demo]" value="<?= htmlspecialchars((string)($r['target_presentation_demo'] ?? '')) ?>" placeholder="4"></td>
+                                <td><input type="number" min="0" step="1" class="form-control form-control-sm kpi-inp kpi-num" data-col="target_closing_count" name="months[<?= $m ?>][target_closing_count]" value="<?= htmlspecialchars((string)($r['target_closing_count'] ?? '')) ?>" placeholder="4"></td>
+                                <td><input type="number" min="0" step="1" class="form-control form-control-sm kpi-inp kpi-num" data-col="target_new_customer" name="months[<?= $m ?>][target_new_customer]" value="<?= htmlspecialchars((string)($r['target_new_customer'] ?? '')) ?>" placeholder="4"></td>
+                                <td><input type="text" inputmode="numeric" class="form-control form-control-sm kpi-inp kpi-money omzet-month-inp" data-col="target_omzet" name="months[<?= $m ?>][target_omzet]" value="<?= htmlspecialchars($omzDisp) ?>" placeholder="0"></td>
                                 <td><input type="number" min="0" step="1" class="form-control form-control-sm kpi-inp kpi-num" data-col="target_visit" name="months[<?= $m ?>][target_visit]" value="<?= htmlspecialchars((string)($r['target_visit'] ?? '')) ?>" placeholder="0"></td>
-                                <td><input type="number" min="0" step="1" class="form-control form-control-sm kpi-inp kpi-num" data-col="target_presentation_demo" name="months[<?= $m ?>][target_presentation_demo]" value="<?= htmlspecialchars((string)($r['target_presentation_demo'] ?? '')) ?>" placeholder="0"></td>
                                 <td><input type="number" min="0" step="1" class="form-control form-control-sm kpi-inp kpi-num" data-col="target_consultation_followup" name="months[<?= $m ?>][target_consultation_followup]" value="<?= htmlspecialchars((string)($r['target_consultation_followup'] ?? '')) ?>" placeholder="0"></td>
                                 <td><input type="number" min="0" step="1" class="form-control form-control-sm kpi-inp kpi-num" data-col="target_new_prospect" name="months[<?= $m ?>][target_new_prospect]" value="<?= htmlspecialchars((string)($r['target_new_prospect'] ?? '')) ?>" placeholder="0"></td>
                                 <td>
@@ -198,16 +205,14 @@ $hasCustomForSelected = $selectedMktId > 0 && !empty($kpi_targets_year);
                                 </td>
                                 <td><input type="number" min="0" step="1" class="form-control form-control-sm kpi-inp kpi-num" data-col="target_active_pipeline_count" name="months[<?= $m ?>][target_active_pipeline_count]" value="<?= htmlspecialchars((string)($r['target_active_pipeline_count'] ?? '')) ?>" placeholder="0"></td>
                                 <td><input type="text" inputmode="numeric" class="form-control form-control-sm kpi-inp kpi-money" data-col="target_active_pipeline_value" name="months[<?= $m ?>][target_active_pipeline_value]" value="<?= htmlspecialchars($pipeValDisp) ?>" placeholder="0"></td>
-                                <td><input type="number" min="0" step="1" class="form-control form-control-sm kpi-inp kpi-num" data-col="target_closing_count" name="months[<?= $m ?>][target_closing_count]" value="<?= htmlspecialchars((string)($r['target_closing_count'] ?? '')) ?>" placeholder="0"></td>
-                                <td><input type="number" min="0" step="1" class="form-control form-control-sm kpi-inp kpi-num" data-col="target_new_customer" name="months[<?= $m ?>][target_new_customer]" value="<?= htmlspecialchars((string)($r['target_new_customer'] ?? '')) ?>" placeholder="0"></td>
-                                <td><input type="text" inputmode="numeric" class="form-control form-control-sm kpi-inp kpi-money omzet-month-inp" data-col="target_omzet" name="months[<?= $m ?>][target_omzet]" value="<?= htmlspecialchars($omzDisp) ?>" placeholder="0"></td>
                             </tr>
                         <?php endfor; ?>
                         </tbody>
                         <tfoot>
                             <tr class="bg-light font-weight-bold">
-                                <td colspan="10" class="text-right">Total Target Omzet Tahunan &mdash; <?= htmlspecialchars($selectedMktNama) ?>:</td>
+                                <td colspan="6" class="text-right">Total Target Omzet Tahunan &mdash; <?= htmlspecialchars($selectedMktNama) ?>:</td>
                                 <td id="totalOmzetTahunanLabel" class="text-right text-primary">Rp <?= rupiah($sumOmzetYear) ?: '0' ?></td>
+                                <td colspan="6"></td>
                             </tr>
                         </tfoot>
                     </table>
@@ -401,7 +406,7 @@ document.addEventListener('DOMContentLoaded', function() {
         for (let m = 1; m <= 12; m++) {
             const d = defaultTargetsYear[m] || {};
             const $tr = $('tr[data-month="' + m + '"]');
-            ['target_visit', 'target_presentation_demo', 'target_consultation_followup', 'target_new_prospect', 'target_active_pipeline_count', 'target_closing_count', 'target_new_customer'].forEach(col => {
+            ['target_laporan_funnel', 'target_penawaran', 'target_visit', 'target_presentation_demo', 'target_consultation_followup', 'target_new_prospect', 'target_active_pipeline_count', 'target_closing_count', 'target_new_customer'].forEach(col => {
                 $tr.find('.kpi-inp[data-col="' + col + '"]').val(d[col] != null ? d[col] : '');
             });
             $tr.find('.kpi-inp[data-col="active_pipeline_mode"]').val(d.active_pipeline_mode || 'count');

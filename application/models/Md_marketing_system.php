@@ -11,7 +11,7 @@ class Md_marketing_system extends CI_Model
     private static $schemaChecked       = false;
     private static $configCache         = null;
     private static $marketingUsersCache = null;
-    private const  SCHEMA_VERSION       = '20261230_crm_v3';
+    private const  SCHEMA_VERSION       = '20261231_crm_v4';
 
     public const ACTIVITY_TYPES = [
         'FU BY PHONE',
@@ -480,6 +480,10 @@ class Md_marketing_system extends CI_Model
         $this->_ensureLegacyColumn($db, 'mkt_daily_activity_items', 'lost_reason_code', 'VARCHAR(100) NULL DEFAULT NULL');
         $this->_ensureLegacyColumn($db, 'mkt_daily_activity_items', 'lost_description', 'TEXT NULL');
 
+        // Kolom tambahan KPI 6 indikator (Laporan Funnel & Penawaran)
+        $this->_ensureLegacyColumn($db, 'mkt_kpi_targets', 'target_laporan_funnel', 'INT(11) NULL DEFAULT NULL');
+        $this->_ensureLegacyColumn($db, 'mkt_kpi_targets', 'target_penawaran', 'INT(11) NULL DEFAULT NULL');
+
         // Simpan penanda versi skema agar request berikutnya cukup 1 query cek
         $hasVer = @$db->where('config_key', '_schema_version')->count_all_results('mkt_config');
         if ($hasVer) {
@@ -741,10 +745,12 @@ class Md_marketing_system extends CI_Model
     private function _formatKpiTargetRow(?array $row): array
     {
         return [
+            'target_laporan_funnel'        => isset($row['target_laporan_funnel']) && $row['target_laporan_funnel'] !== null ? (float)$row['target_laporan_funnel'] : null,
             'target_visit'                 => isset($row['target_visit']) && $row['target_visit'] !== null ? (float)$row['target_visit'] : null,
             'target_presentation_demo'     => isset($row['target_presentation_demo']) && $row['target_presentation_demo'] !== null ? (float)$row['target_presentation_demo'] : null,
             'target_consultation_followup' => isset($row['target_consultation_followup']) && $row['target_consultation_followup'] !== null ? (float)$row['target_consultation_followup'] : null,
             'target_new_prospect'          => isset($row['target_new_prospect']) && $row['target_new_prospect'] !== null ? (float)$row['target_new_prospect'] : null,
+            'target_penawaran'             => isset($row['target_penawaran']) && $row['target_penawaran'] !== null ? (float)$row['target_penawaran'] : null,
             'target_active_pipeline_count' => isset($row['target_active_pipeline_count']) && $row['target_active_pipeline_count'] !== null ? (float)$row['target_active_pipeline_count'] : null,
             'target_active_pipeline_value' => isset($row['target_active_pipeline_value']) && $row['target_active_pipeline_value'] !== null ? (float)$row['target_active_pipeline_value'] : null,
             'active_pipeline_mode'         => $row['active_pipeline_mode'] ?? 'count',
@@ -810,10 +816,12 @@ class Md_marketing_system extends CI_Model
             'tahun'                        => $tahun,
             'bulan'                        => $bulan,
             'marketing_id'                 => $marketingId,
+            'target_laporan_funnel'        => $cleanNullableInt($payload['target_laporan_funnel'] ?? null),
             'target_visit'                 => $cleanNullableInt($payload['target_visit'] ?? null),
             'target_presentation_demo'     => $cleanNullableInt($payload['target_presentation_demo'] ?? null),
             'target_consultation_followup' => $cleanNullableInt($payload['target_consultation_followup'] ?? null),
             'target_new_prospect'          => $cleanNullableInt($payload['target_new_prospect'] ?? null),
+            'target_penawaran'             => $cleanNullableInt($payload['target_penawaran'] ?? null),
             'target_active_pipeline_count' => $cleanNullableInt($payload['target_active_pipeline_count'] ?? null),
             'target_active_pipeline_value' => $this->_parseKpiNumericMoney($payload['target_active_pipeline_value'] ?? null),
             'active_pipeline_mode'         => in_array($mode, ['count', 'value'], true) ? $mode : 'count',
@@ -825,10 +833,12 @@ class Md_marketing_system extends CI_Model
         ];
 
         $hasAnyValue = (
+            $data['target_laporan_funnel'] !== null ||
             $data['target_visit'] !== null ||
             $data['target_presentation_demo'] !== null ||
             $data['target_consultation_followup'] !== null ||
             $data['target_new_prospect'] !== null ||
+            $data['target_penawaran'] !== null ||
             $data['target_active_pipeline_count'] !== null ||
             $data['target_active_pipeline_value'] !== null ||
             $data['target_closing_count'] !== null ||

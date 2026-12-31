@@ -149,13 +149,13 @@ $exportQs = http_build_query(array_filter($f, function ($v) { return $v !== null
         <div class="mkt-stat-card" style="border-left: 4px solid #2563eb;">
             <div class="mkt-stat-top">
                 <div>
-                    <div class="mkt-stat-label">Gross Pipeline (HOT Aktif)</div>
+                    <div class="mkt-stat-label">Gross Pipeline (WARM + HOT Aktif)</div>
                     <div class="mkt-stat-value">Rp <?= rupiah($pm['gross_pipeline']) ?: '0' ?></div>
                 </div>
                 <span class="mkt-stat-icon mkt-ic-blue"><i class="fas fa-funnel-dollar"></i></span>
             </div>
             <div class="mkt-stat-sub">
-                <strong class="text-primary">Weighted: Rp <?= rupiah($pm['weighted_pipeline']) ?: '0' ?></strong> • <?= (int)$pm['active_count'] ?> Opp HOT aktif<br>
+                <strong class="text-primary">Weighted: Rp <?= rupiah($pm['weighted_pipeline']) ?: '0' ?></strong> • <?= (int)$pm['active_count'] ?> Opp aktif (WARM/HOT)<br>
                 <small class="text-muted">Potential Closing <?= htmlspecialchars($f['selected_ym']) ?>: Gross Rp <?= rupiah($pm['gross_potential_closing']) ?: '0' ?> / Weighted Rp <?= rupiah($pm['weighted_potential_closing']) ?: '0' ?></small>
             </div>
         </div>
@@ -209,7 +209,7 @@ $exportQs = http_build_query(array_filter($f, function ($v) { return $v !== null
             <li class="nav-item"><a class="nav-link active font-weight-bold" data-toggle="tab" href="#tabFunnel"><i class="fas fa-filter mr-1"></i> Funnel, Pipeline &amp; Kontribusi</a></li>
             <li class="nav-item"><a class="nav-link font-weight-bold" data-toggle="tab" href="#tabDemand"><i class="fas fa-boxes mr-1"></i> Demand Forecast &amp; Stok</a></li>
             <li class="nav-item"><a class="nav-link font-weight-bold" data-toggle="tab" href="#tabRevenue"><i class="fas fa-file-invoice-dollar mr-1"></i> Target vs Revenue (Invoice)</a></li>
-            <li class="nav-item"><a class="nav-link font-weight-bold" data-toggle="tab" href="#tabKpi"><i class="fas fa-award mr-1"></i> KPI Marketing (4 Komponen)</a></li>
+            <li class="nav-item"><a class="nav-link font-weight-bold" data-toggle="tab" href="#tabKpi"><i class="fas fa-award mr-1"></i> KPI Marketing (Penilaian)</a></li>
             <li class="nav-item">
                 <a class="nav-link font-weight-bold" data-toggle="tab" href="#tabOpsMon">
                     <i class="fas fa-bell mr-1"></i> Plan, Activity, Prospect &amp; Alert
@@ -223,7 +223,7 @@ $exportQs = http_build_query(array_filter($f, function ($v) { return $v !== null
         <div class="tab-pane fade show active" id="tabFunnel">
             <div class="row mb-4">
                 <div class="col-md-5">
-                    <h6 class="font-weight-bold">1. Funnel Dashboard (Daily Activity COOL/WARM → Pipeline HOT/WON/LOST)</h6>
+                    <h6 class="font-weight-bold">1. Funnel Dashboard (COOL → Pipeline WARM/HOT → WON/LOST)</h6>
                     <table class="table table-sm table-bordered">
                         <thead class="thead-light"><tr><th>Status</th><th class="text-center">Jml</th><th class="text-right">Gross Value</th><th class="text-right">Weighted Value</th></tr></thead>
                         <tbody>
@@ -253,27 +253,27 @@ $exportQs = http_build_query(array_filter($f, function ($v) { return $v !== null
                     </table>
                 </div>
                 <div class="col-md-7">
-                    <h6 class="font-weight-bold">2. Pipeline &amp; Forecast Closing per Bulan (HOT — Gross vs Weighted)</h6>
+                    <h6 class="font-weight-bold">2. Pipeline &amp; Forecast Closing per Bulan (WARM + HOT — Gross vs Weighted)</h6>
                     <div style="height: 220px; position: relative;">
                         <canvas id="chartPipelineMonthly"></canvas>
                     </div>
                 </div>
             </div>
 
-            <h6 class="font-weight-bold">2b. Rincian Pipeline &amp; Forecast Bulanan (Khusus Peluang HOT)</h6>
+            <h6 class="font-weight-bold">2b. Rincian Pipeline &amp; Forecast Bulanan (Pipeline Aktif WARM + HOT)</h6>
             <div class="table-responsive mb-4">
                 <table class="table table-sm table-bordered table-striped">
                     <thead class="thead-light">
                         <tr>
                             <th>Bulan Closing</th>
-                            <th class="text-center">Jml Opp HOT</th>
-                            <th class="text-right">Gross Pipeline (HOT)</th>
+                            <th class="text-center">Jml Opp Aktif</th>
+                            <th class="text-right">Gross Pipeline (WARM + HOT)</th>
                             <th class="text-right">Weighted Pipeline (Estimasi)</th>
                         </tr>
                     </thead>
                     <tbody>
                     <?php if (empty($pm['by_month'])): ?>
-                        <tr><td colspan="4" class="text-center text-muted py-2">Belum ada Opportunity HOT aktif dengan Expected Closing Month.</td></tr>
+                        <tr><td colspan="4" class="text-center text-muted py-2">Belum ada Opportunity aktif (WARM/HOT) dengan Expected Closing Month.</td></tr>
                     <?php else: foreach ($pm['by_month'] as $bm): ?>
                         <tr class="<?= $bm['month'] === $f['selected_ym'] ? 'table-primary' : '' ?>">
                             <td class="font-weight-bold"><?= htmlspecialchars($bm['month']) ?></td>
@@ -560,48 +560,91 @@ $exportQs = http_build_query(array_filter($f, function ($v) { return $v !== null
             </div>
         </div>
 
-        <!-- TAB 4: KPI MARKETING 4 KOMPONEN (SPEC E1-E5) -->
+        <!-- TAB 4: PENILAIAN KPI MARKETING (6 INDIKATOR + KATEGORI PERSENTASE) -->
         <div class="tab-pane fade" id="tabKpi">
-            <div class="alert alert-light border small mb-3">
-                <strong>Formula Spec E:</strong> Activity Performance (<strong>25%</strong>) + Customer Engagement (<strong>20%</strong>) + Sales Funnel Performance (<strong>25%</strong>) + Sales Achievement (<strong>30%</strong>: Revenue Invoice 40%, Closing WON 30%, New Customer 20%, Quotation Conv 10%). Skor per indikator dibatasi maks <strong>120%</strong>; indikator tanpa target disesuaikan bobotnya secara proporsional.
+            <?php
+            $namaBulanId = [1=>'JANUARI',2=>'FEBRUARI',3=>'MARET',4=>'APRIL',5=>'MEI',6=>'JUNI',7=>'JULI',8=>'AGUSTUS',9=>'SEPTEMBER',10=>'OKTOBER',11=>'NOVEMBER',12=>'DESEMBER'];
+            $bulanNum    = (int)$f['bulan'];
+            $semesterLbl = $bulanNum <= 6 ? 'SEMESTER I' : 'SEMESTER II';
+            $bulanLbl    = $namaBulanId[$bulanNum] ?? strtoupper(date('F', mktime(0, 0, 0, $bulanNum, 1)));
+            $kpiColKeys  = ['laporan_funnel', 'omset', 'new_customer', 'closing_deal', 'penawaran', 'demo_presentasi'];
+            $colSums     = array_fill_keys($kpiColKeys, 0.0);
+            $colCounts   = array_fill_keys($kpiColKeys, 0);
+            $totalSum    = 0.0;
+            $totalCnt    = 0;
+            ?>
+            <div class="d-flex flex-wrap justify-content-between align-items-center mb-3" style="gap: 8px;">
+                <div class="small text-muted">
+                    <strong>Penilaian KPI Marketing <?= $semesterLbl ?> &mdash; <?= $bulanLbl ?> <?= (int)$f['tahun'] ?>:</strong>
+                    Rata-rata persentase capaian 6 indikator utama. Target per marketing dapat diatur di <a href="<?= base_url('marketing_config?tahun=' . (int)$f['tahun'] . '&tab=targets') ?>" class="font-weight-bold">Master Konfigurasi</a>.
+                </div>
+                <div class="d-flex flex-wrap align-items-center" style="gap: 6px; font-size: 11.5px;">
+                    <span class="badge px-2 py-1" style="background:#16a34a;color:#fff;">90–100: Sangat Baik</span>
+                    <span class="badge px-2 py-1" style="background:#2563eb;color:#fff;">80–89: Baik</span>
+                    <span class="badge px-2 py-1" style="background:#94a3b8;color:#fff;">70–79: Biasa saja</span>
+                    <span class="badge px-2 py-1" style="background:#f97316;color:#fff;">60–69: Buruk</span>
+                    <span class="badge px-2 py-1" style="background:#ef4444;color:#fff;">&lt;60: Sangat Buruk</span>
+                </div>
             </div>
             <div class="table-responsive">
-                <table class="table table-sm table-bordered table-hover">
+                <table class="table table-sm table-bordered table-hover mb-0">
                     <thead class="thead-light">
                         <tr class="text-center">
-                            <th class="text-left">Marketing</th>
-                            <th>Activity (25%)</th>
-                            <th>Engagement (20%)</th>
-                            <th>Funnel (25%)</th>
-                            <th>Sales Ach (30%)</th>
-                            <th>KPI Akhir</th>
-                            <th>Grade</th>
-                            <th>Detail &amp; Sumber</th>
+                            <th class="text-left align-middle">NAMA MARKETING</th>
+                            <th class="align-middle">LAPORAN FUNEL</th>
+                            <th class="align-middle">OMZET</th>
+                            <th class="align-middle">NEW CUSTOMER<br><small class="font-weight-normal text-muted">(MIN 4)</small></th>
+                            <th class="align-middle">CLOSING DEAL<br><small class="font-weight-normal text-muted">(MIN 4)</small></th>
+                            <th class="align-middle">PENAWARAN<br><small class="font-weight-normal text-muted">(MIN 40)</small></th>
+                            <th class="align-middle">DEMO / PRESENTASI<br><small class="font-weight-normal text-muted">(MIN 4)</small></th>
+                            <th class="align-middle">TOTAL PENILAIAN</th>
+                            <th class="align-middle">KATEGORI</th>
+                            <th class="align-middle">RINCIAN</th>
                         </tr>
                     </thead>
                     <tbody>
-                    <?php foreach ($kpiRows as $idx => $kr):
-                        $k = $kr['kpi'];
-                        $c = $k['components'];
-                        $gradeBadge = 'badge-secondary';
-                        if ($k['grade'] === 'Excellent') $gradeBadge = 'badge-success';
-                        elseif ($k['grade'] === 'Very Good') $gradeBadge = 'badge-primary';
-                        elseif ($k['grade'] === 'Good') $gradeBadge = 'badge-info';
-                        elseif ($k['grade'] === 'Need Improvement') $gradeBadge = 'badge-warning';
-                        elseif ($k['grade'] === 'Poor') $gradeBadge = 'badge-danger';
+                    <?php foreach ($kpiRows as $kr):
+                        $p6 = $kr['penilaian_kpi'] ?? null;
+                        $inds = $p6['indicators'] ?? [];
+                        $totPct = $p6['total_penilaian'] ?? null;
+                        $kat = $p6['kategori'] ?? ['label' => 'Belum Dinilai', 'bg' => '#e2e8f0', 'color' => '#475569'];
+                        if ($totPct !== null) {
+                            $totalSum += (float)$totPct;
+                            $totalCnt++;
+                        }
                     ?>
                         <tr>
-                            <td class="font-weight-bold"><?= htmlspecialchars($kr['nama_marketing']) ?></td>
-                            <td class="text-center"><?= $c['activity_performance']['score'] !== null ? number_format($c['activity_performance']['score'], 1) : '<span class="text-muted">N/A</span>' ?></td>
-                            <td class="text-center"><?= $c['customer_engagement']['score'] !== null ? number_format($c['customer_engagement']['score'], 1) : '<span class="text-muted">N/A</span>' ?></td>
-                            <td class="text-center"><?= $c['sales_funnel_performance']['score'] !== null ? number_format($c['sales_funnel_performance']['score'], 1) : '<span class="text-muted">N/A</span>' ?></td>
-                            <td class="text-center"><?= $c['sales_achievement']['score'] !== null ? number_format($c['sales_achievement']['score'], 1) : '<span class="text-muted">N/A</span>' ?></td>
-                            <td class="text-center font-weight-bold">
-                                <?= $k['final_score'] !== null ? number_format($k['final_score'], 2) : '-' ?>
-                                <?= !empty($k['is_reweighted']) ? '<br><small class="text-muted">(reweight ' . $k['active_weight_total'] . '%)</small>' : '' ?>
+                            <td class="font-weight-bold align-middle"><?= htmlspecialchars($kr['nama_marketing']) ?></td>
+                            <?php foreach ($kpiColKeys as $ck):
+                                $ind = $inds[$ck] ?? ['actual' => 0, 'target' => null, 'pct' => null, 'is_money' => false];
+                                if ($ind['pct'] !== null) {
+                                    $colSums[$ck] += (float)$ind['pct'];
+                                    $colCounts[$ck]++;
+                                }
+                                $actDisp = !empty($ind['is_money']) ? ('Rp ' . (rupiah($ind['actual']) ?: '0')) : number_format((float)$ind['actual'], 0, ',', '.');
+                                $tgtDisp = $ind['target'] !== null
+                                    ? (!empty($ind['is_money']) ? ('Rp ' . (rupiah($ind['target']) ?: '0')) : number_format((float)$ind['target'], 0, ',', '.'))
+                                    : '-';
+                            ?>
+                                <td class="text-center align-middle">
+                                    <?php if ($ind['pct'] !== null): ?>
+                                        <div class="font-weight-bold"><?= number_format((float)$ind['pct'], 2, ',', '.') ?>%</div>
+                                        <small class="text-muted text-nowrap"><?= $actDisp ?> / <?= $tgtDisp ?></small>
+                                    <?php else: ?>
+                                        <span class="text-muted">-</span>
+                                        <br><small class="text-muted"><?= $actDisp ?> / belum diatur</small>
+                                    <?php endif; ?>
+                                </td>
+                            <?php endforeach; ?>
+                            <td class="text-center align-middle font-weight-bold" style="font-size: 13.5px;">
+                                <?= $totPct !== null ? (number_format((float)$totPct, 2, ',', '.') . '%') : '-' ?>
                             </td>
-                            <td class="text-center"><span class="badge <?= $gradeBadge ?> px-2 py-1"><?= htmlspecialchars($k['grade']) ?></span></td>
-                            <td class="text-center">
+                            <td class="text-center align-middle text-nowrap">
+                                <span class="badge px-2 py-1" style="background:<?= htmlspecialchars($kat['bg']) ?>;color:<?= htmlspecialchars($kat['color']) ?>;font-size:11.5px;">
+                                    <?= htmlspecialchars($kat['label']) ?>
+                                </span>
+                            </td>
+                            <td class="text-center align-middle">
                                 <button type="button" class="btn btn-xs btn-outline-primary btn-kpi-detail" data-kpi='<?= htmlspecialchars(json_encode($kr), ENT_QUOTES, 'UTF-8') ?>'>
                                     <i class="fas fa-search-plus"></i> Rincian
                                 </button>
@@ -609,6 +652,26 @@ $exportQs = http_build_query(array_filter($f, function ($v) { return $v !== null
                         </tr>
                     <?php endforeach; ?>
                     </tbody>
+                    <?php if (!empty($kpiRows)):
+                        $avgTotal = $totalCnt > 0 ? round($totalSum / $totalCnt, 2) : null;
+                        $avgKat = Marketing_kpi_engine::resolveKategoriPenilaian($avgTotal);
+                    ?>
+                    <tfoot>
+                        <tr class="bg-light font-weight-bold text-center">
+                            <td class="text-left">RATA-RATA TIM</td>
+                            <?php foreach ($kpiColKeys as $ck): ?>
+                                <td><?= $colCounts[$ck] > 0 ? (number_format($colSums[$ck] / $colCounts[$ck], 2, ',', '.') . '%') : '-' ?></td>
+                            <?php endforeach; ?>
+                            <td><?= $avgTotal !== null ? (number_format($avgTotal, 2, ',', '.') . '%') : '-' ?></td>
+                            <td>
+                                <span class="badge px-2 py-1" style="background:<?= htmlspecialchars($avgKat['bg']) ?>;color:<?= htmlspecialchars($avgKat['color']) ?>;font-size:11.5px;">
+                                    <?= htmlspecialchars($avgKat['label']) ?>
+                                </span>
+                            </td>
+                            <td></td>
+                        </tr>
+                    </tfoot>
+                    <?php endif; ?>
                 </table>
             </div>
         </div>
@@ -750,29 +813,37 @@ document.addEventListener('DOMContentLoaded', function() {
     const escHtml = s => String(s == null ? '' : s).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
     $(document).on('click', '.btn-kpi-detail', function() {
         const row = $(this).data('kpi');
-        $('#kdName').text(row.nama_marketing + ' — Skor: ' + (row.kpi.final_score ?? '-') + ' (' + row.kpi.grade + ')');
-        let html = '<table class="table table-sm table-bordered"><thead><tr><th>Komponen / Indikator</th><th class="text-right">Aktual</th><th class="text-right">Target</th><th class="text-right">Raw %</th><th class="text-right">Skor (Cap 120%)</th></tr></thead><tbody>';
-        const compLabels = {
-            activity_performance: 'E1. Activity Performance (25%)',
-            customer_engagement: 'E2. Customer Engagement (20%)',
-            sales_funnel_performance: 'E3. Sales Funnel Performance (25%)',
-            sales_achievement: 'E4. Sales Achievement (30%)'
+        const p6 = row.penilaian_kpi || {};
+        const kat = p6.kategori || { label: 'Belum Dinilai', bg: '#e2e8f0', color: '#475569' };
+        const totDisp = p6.total_penilaian != null ? (Number(p6.total_penilaian).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '%') : '-';
+        $('#kdName').text(row.nama_marketing + ' — Total Penilaian: ' + totDisp + ' (' + kat.label + ')');
+
+        const sourceNotes = {
+            laporan_funnel: 'Daily Activity / Data Funnel (non-Rejected)',
+            omset: 'Invoice Accounting POSTED (Net)',
+            new_customer: 'Master Pelanggan Baru bulan terpilih',
+            closing_deal: 'Opportunity CLOSED-WON bulan terpilih',
+            penawaran: 'Form Permintaan Penawaran (FPP) & Quotation',
+            demo_presentasi: 'Pengajuan Demo, Form Presentase & Daily Activity'
         };
-        Object.keys(row.kpi.components).forEach(ck => {
-            const comp = row.kpi.components[ck];
-            html += `<tr class="table-light font-weight-bold"><td colspan="4">${escHtml(compLabels[ck] || ck)}</td><td class="text-right">${comp.score !== null ? escHtml(comp.score) + '%' : 'N/A'}</td></tr>`;
-            Object.values(comp.indicators).forEach(ind => {
-                html += `<tr><td class="pl-4">${escHtml(ind.label)}</td><td class="text-right">${Number(ind.actual).toLocaleString('id-ID')}</td><td class="text-right">${ind.target !== null ? Number(ind.target).toLocaleString('id-ID') : '<span class="text-muted">Belum diatur</span>'}</td><td class="text-right">${ind.raw_pct !== null ? escHtml(ind.raw_pct) + '%' : '-'}</td><td class="text-right font-weight-bold">${ind.score_pct !== null ? escHtml(ind.score_pct) + '%' : '-'}</td></tr>`;
-            });
+        let html = '<h6 class="font-weight-bold mb-2">Rincian 6 Indikator Penilaian KPI</h6>';
+        html += '<table class="table table-sm table-bordered mb-3"><thead class="thead-light"><tr><th>Indikator</th><th>Sumber Data</th><th class="text-right">Aktual</th><th class="text-right">Target</th><th class="text-right">Capaian (%)</th></tr></thead><tbody>';
+        Object.keys(p6.indicators || {}).forEach(k => {
+            const ind = p6.indicators[k];
+            const fmtV = v => ind.is_money ? ('Rp ' + Math.round(Number(v || 0)).toLocaleString('id-ID')) : Number(v || 0).toLocaleString('id-ID');
+            const pctStr = ind.pct != null ? (Number(ind.pct).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '%') : '<span class="text-muted">Target belum diatur</span>';
+            html += `<tr><td class="font-weight-bold">${escHtml(ind.label)}</td><td class="small text-muted">${escHtml(sourceNotes[k] || '-')}</td><td class="text-right">${fmtV(ind.actual)}</td><td class="text-right">${ind.target != null ? fmtV(ind.target) : '-'}</td><td class="text-right font-weight-bold">${pctStr}</td></tr>`;
         });
+        html += `<tr class="table-light font-weight-bold"><td colspan="4" class="text-right">TOTAL PENILAIAN (Rata-rata)</td><td class="text-right">${escHtml(totDisp)} <span class="badge ml-1" style="background:${escHtml(kat.bg)};color:${escHtml(kat.color)};">${escHtml(kat.label)}</span></td></tr>`;
         html += '</tbody></table>';
+
         const dd = row.drilldown || {};
         html += `<div class="small text-muted">
-            <strong>Penelusuran Record Sumber (Spec G):</strong><br>
+            <strong>Penelusuran Record Sumber:</strong><br>
             Approved Plans: <code>${escHtml((dd.approved_plans || []).join(', ') || '-')}</code><br>
             Verified Activities: <code>${escHtml((dd.verified_activities || []).slice(0, 15).join(', ') || '-')}</code><br>
             Active Opportunities: <code>${escHtml((dd.active_opps || []).join(', ') || '-')}</code><br>
-            CLOSED-WON Validated: <code>${escHtml((dd.won_opps || []).join(', ') || '-')}</code>
+            Closing Deal (CLOSED-WON): <code>${escHtml((dd.won_opps || []).join(', ') || '-')}</code>
         </div>`;
         $('#kdBody').html(html);
         $('#modalKpiDetail').modal('show');

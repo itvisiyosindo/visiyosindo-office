@@ -640,6 +640,7 @@ class Md_marketing_analytics extends CI_Model
         $activeOppsByUser = [];
         $coolByUser = [];
         $wonByUser = [];
+        $closingDealByUser = [];
         $lostByUser = [];
         foreach ($allOppRows as $or) {
             $k  = $normUid($or['marketing_owner_id']);
@@ -648,8 +649,14 @@ class Md_marketing_analytics extends CI_Model
                 $activeOppsByUser[$k][] = $or;
             } elseif ($st === 'COOL') {
                 $coolByUser[$k] = ($coolByUser[$k] ?? 0) + 1;
-            } elseif ($st === 'CLOSED-WON' && $or['closing_validation_status'] === 'VALIDATED' && $or['closing_date'] >= $firstDate && $or['closing_date'] <= $lastDate) {
-                $wonByUser[$k][] = $or;
+            } elseif ($st === 'CLOSED-WON') {
+                $cDate = !empty($or['closing_date']) ? substr((string)$or['closing_date'], 0, 10) : substr((string)$or['updated_at'], 0, 10);
+                if ($cDate >= $firstDate && $cDate <= $lastDate && strtoupper((string)$or['closing_validation_status']) !== 'REJECTED') {
+                    $closingDealByUser[$k][] = $or;
+                    if (strtoupper((string)$or['closing_validation_status']) === 'VALIDATED') {
+                        $wonByUser[$k][] = $or;
+                    }
+                }
             } elseif ($st === 'CLOSED-LOST' && $or['updated_at'] >= $firstDt && $or['updated_at'] <= $lastDt) {
                 $lostByUser[$k] = ($lostByUser[$k] ?? 0) + 1;
             }
@@ -679,16 +686,109 @@ class Md_marketing_analytics extends CI_Model
         }
 
         $newCustByUser = [];
-        $ncRows = $this->db->select('pengguna_id, COUNT(*) AS cnt', false)
-            ->from('pelangganan')
-            ->where('deleted', 0)
-            ->where('tanggalregistrasi >=', $firstDate)
-            ->where('tanggalregistrasi <=', $lastDate)
-            ->group_by('pengguna_id')
+        if ($this->db->table_exists('pelangganan')) {
+            $ncRows = $this->db->select('pengguna_id, COUNT(*) AS cnt', false)
+                ->from('pelangganan')
+                ->where('deleted', 0)
+                ->where('tanggalregistrasi >=', $firstDate)
+                ->where('tanggalregistrasi <=', $lastDate)
+                ->group_by('pengguna_id')
+                ->get()->result_array();
+            foreach ($ncRows as $ncr) {
+                $k = $normUid($ncr['pengguna_id']);
+                $newCustByUser[$k] = ($newCustByUser[$k] ?? 0) + (int)$ncr['cnt'];
+            }
+        }
+        // Master pelanggan aktif (tabel `pelanggan`, kolom `tanggal` & `marketing`)
+        if ($this->db->table_exists('pelanggan')) {
+            $nameToUid = [];
+            foreach ($mktUsers as $muMap) {
+                $nameToUid[strtolower(trim((string)$muMap['nama']))] = (int)$muMap['pengguna_id'];
+            }
+            $pelRows = $this->db->select('marketing, COUNT(*) AS cnt', false)
+                ->from('pelanggan')
+                ->where('status', 1)
+                ->where('tanggal >=', $firstDate)
+                ->where('tanggal <=', $lastDate)
+                ->group_by('marketing')
+                ->get()->result_array();
+            foreach ($pelRows as $pr) {
+                $mName = strtolower(trim((string)($pr['marketing'] ?? '')));
+                if ($mName === '') continue;
+                $uidMatch = null;
+                if (isset($nameToUid[$mName])) {
+                    $uidMatch = $nameToUid[$mName];
+                } elseif (strpos($mName, 'kantor pusat') !== false || strpos($mName, 'office') !== false || strpos($mName, 'bob ariyos') !== false || strpos($mName, 'buldani') !== false) {
+                    $uidMatch = 54;
+                } else {
+                    foreach ($nameToUid as $kn => $kv) {
+                        if ($kn !== '' && (strpos($kn, $mName) !== false || strpos($mName, $kn) !== false)) {
+                            $uidMatch = $kv;
+                            break;
+                        }
+                    }
+                }
+                if ($uidMatch !== null) {
+                    $newCustByUser[$uidMatch] = ($newCustByUser[$uidMatch] ?? 0) + (int)$pr['cnt'];
+                }
+            }
+        }
+
+        // Penawaran (FPP / Form Permintaan Penawaran + mkt_quotations bulan terpilih)
+        $penawaranByUser = [];
+        if ($this->db->table_exists('fpp')) {
+            $fppRows = $this->db->select('id_pengaju, COUNT(*) AS cnt', false)
+                ->from('fpp')
+                ->where('status !=', 5)
+                ->where("COALESCE(tgl, DATE(tgl_pengajuan)) >=", $firstDate)
+                ->where("COALESCE(tgl, DATE(tgl_pengajuan)) <=", $lastDate)
+                ->group_by('id_pengaju')
+                ->get()->result_array();
+            foreach ($fppRows as $fr) {
+                $k = $normUid($fr['id_pengaju']);
+                $penawaranByUser[$k] = ($penawaranByUser[$k] ?? 0) + (int)$fr['cnt'];
+            }
+        }
+        $qtCreatedRows = $this->db->select('o.marketing_owner_id, COUNT(*) AS cnt', false)
+            ->from('mkt_quotations q')
+            ->join('mkt_opportunities o', 'o.id = q.opportunity_id', 'inner')
+            ->where('q.deleted', 0)
+            ->where('q.created_at >=', $firstDt)
+            ->where('q.created_at <=', $lastDt)
+            ->group_by('o.marketing_owner_id')
             ->get()->result_array();
-        foreach ($ncRows as $ncr) {
-            $k = $normUid($ncr['pengguna_id']);
-            $newCustByUser[$k] = ($newCustByUser[$k] ?? 0) + (int)$ncr['cnt'];
+        foreach ($qtCreatedRows as $qcr) {
+            $k = $normUid($qcr['marketing_owner_id']);
+            $penawaranByUser[$k] = ($penawaranByUser[$k] ?? 0) + (int)$qcr['cnt'];
+        }
+
+        // Demo / Presentasi (Pengajuan Presentasi/Demo + Form Presentase legacy bulan terpilih)
+        $demoFormByUser = [];
+        if ($this->db->table_exists('tb_pengajuan_demo')) {
+            $dmRows = $this->db->select('id_pengguna, COUNT(*) AS cnt', false)
+                ->from('tb_pengajuan_demo')
+                ->where('status !=', 'ditolak')
+                ->where("DATE(COALESCE(tanggal_mulai, created_at)) >=", $firstDate)
+                ->where("DATE(COALESCE(tanggal_mulai, created_at)) <=", $lastDate)
+                ->group_by('id_pengguna')
+                ->get()->result_array();
+            foreach ($dmRows as $dr) {
+                $k = $normUid($dr['id_pengguna']);
+                $demoFormByUser[$k] = ($demoFormByUser[$k] ?? 0) + (int)$dr['cnt'];
+            }
+        }
+        if ($this->db->table_exists('presentase')) {
+            $prRows = $this->db->select('id_pengaju, COUNT(*) AS cnt', false)
+                ->from('presentase')
+                ->where('status !=', 5)
+                ->where('tgl_pengajuan >=', $firstDate)
+                ->where('tgl_pengajuan <=', $lastDate)
+                ->group_by('id_pengaju')
+                ->get()->result_array();
+            foreach ($prRows as $pr) {
+                $k = $normUid($pr['id_pengaju']);
+                $demoFormByUser[$k] = ($demoFormByUser[$k] ?? 0) + (int)$pr['cnt'];
+            }
         }
 
         $qtByUser = [];
@@ -716,10 +816,12 @@ class Md_marketing_analytics extends CI_Model
         foreach ($ktRows as $ktr) {
             $k = $normUid($ktr['marketing_id']);
             $customKpiTargetByUser[$k] = [
+                'target_laporan_funnel'        => isset($ktr['target_laporan_funnel']) && $ktr['target_laporan_funnel'] !== null ? (float)$ktr['target_laporan_funnel'] : null,
                 'target_visit'                 => isset($ktr['target_visit']) && $ktr['target_visit'] !== null ? (float)$ktr['target_visit'] : null,
                 'target_presentation_demo'     => isset($ktr['target_presentation_demo']) && $ktr['target_presentation_demo'] !== null ? (float)$ktr['target_presentation_demo'] : null,
                 'target_consultation_followup' => isset($ktr['target_consultation_followup']) && $ktr['target_consultation_followup'] !== null ? (float)$ktr['target_consultation_followup'] : null,
                 'target_new_prospect'          => isset($ktr['target_new_prospect']) && $ktr['target_new_prospect'] !== null ? (float)$ktr['target_new_prospect'] : null,
+                'target_penawaran'             => isset($ktr['target_penawaran']) && $ktr['target_penawaran'] !== null ? (float)$ktr['target_penawaran'] : null,
                 'target_active_pipeline_count' => isset($ktr['target_active_pipeline_count']) && $ktr['target_active_pipeline_count'] !== null ? (float)$ktr['target_active_pipeline_count'] : null,
                 'target_active_pipeline_value' => isset($ktr['target_active_pipeline_value']) && $ktr['target_active_pipeline_value'] !== null ? (float)$ktr['target_active_pipeline_value'] : null,
                 'active_pipeline_mode'         => $ktr['active_pipeline_mode'] ?? 'count',
@@ -728,6 +830,48 @@ class Md_marketing_analytics extends CI_Model
                 'target_omzet'                 => isset($ktr['target_omzet']) && $ktr['target_omzet'] !== null ? (float)$ktr['target_omzet'] : null,
             ];
         }
+
+        // Sertakan user aktif non-marketing (mis. GM/Yolanda) yang memiliki Opportunity/Aktivitas/Target di periode ini agar Marketing Contribution tidak terputus
+        $knownUids = [];
+        foreach ($mktUsers as $muCheck) {
+            $knownUids[(int)$muCheck['pengguna_id']] = true;
+        }
+        $extraUids = array_unique(array_merge(
+            array_keys($activeOppsByUser),
+            array_keys($closingDealByUser),
+            array_keys($actsByUser),
+            array_keys($plansByUser),
+            array_keys($customKpiTargetByUser)
+        ));
+        $missingUids = [];
+        foreach ($extraUids as $eUid) {
+            $eUid = (int)$eUid;
+            if ($eUid > 0 && !isset($knownUids[$eUid]) && ($marketingId === null || $marketingId <= 0 || $eUid === $marketingId)) {
+                $missingUids[] = $eUid;
+            }
+        }
+        if (!empty($missingUids)) {
+            $uExtraRows = $this->db->select('pengguna_id, nama, jabatan')
+                ->from('pengguna')
+                ->where_in('pengguna_id', $missingUids)
+                ->get()->result_array();
+            foreach ($uExtraRows as $ue) {
+                $mktUsers[] = [
+                    'pengguna_id' => (int)$ue['pengguna_id'],
+                    'nama'        => (string)$ue['nama'],
+                    'jabatan'     => (string)($ue['jabatan'] ?? ''),
+                ];
+            }
+        }
+
+        // Hitung hari kerja bulan terpilih sebagai fallback target Laporan Funnel jika belum diisi di Master Konfigurasi
+        $workingDaysMonth = 0;
+        $daysInMonth = (int)date('t', strtotime($firstDate));
+        for ($dDay = 1; $dDay <= $daysInMonth; $dDay++) {
+            $dow = (int)date('N', strtotime(sprintf('%04d-%02d-%02d', $tahun, $bulan, $dDay)));
+            if ($dow <= 5) $workingDaysMonth++;
+        }
+        $workingDaysMonth = max(1, $workingDaysMonth);
 
         $targetOmzetByUser = [];
         if ($this->db->table_exists('marketing_target_bulanan')) {
@@ -763,15 +907,24 @@ class Md_marketing_analytics extends CI_Model
 
             $allActsMonth      = $actsByUser[$uid] ?? [];
             $verifiedDaily     = 0;
+            $laporanFunnelCnt  = 0;
             $mandatoryReports  = 0;
             $verifiedVisit     = 0;
             $verifiedPresDemo  = 0;
+            $dailyPresDemoAll  = 0;
             $verifiedConsultFu = 0;
             $verifiedActCodes  = [];
 
             foreach ($allActsMonth as $ac) {
                 if ($ac['verification_status'] !== 'Rejected') {
                     $mandatoryReports++;
+                    $laporanFunnelCnt++;
+                    if ($ac['execution_category'] !== 'Not Realized') {
+                        $bAll = Marketing_kpi_engine::classifyActivityTrendBucket((string)$ac['activity_type'], (string)($ac['output_tags'] ?? ''));
+                        if ($bAll === 'Presentasi/Demo') {
+                            $dailyPresDemoAll++;
+                        }
+                    }
                 }
                 if ($ac['verification_status'] !== 'Verified') {
                     continue;
@@ -849,15 +1002,37 @@ class Md_marketing_analytics extends CI_Model
 
             $kpi = Marketing_kpi_engine::computeMarketingKpi($actuals, $targets, ['kpi_cap_max' => $capMax]);
 
+            // Penilaian KPI 6 Indikator Utama (Laporan Funnel, Omzet, New Customer Min 4, Closing Deal Min 4, Penawaran Min 40, Demo/Presentasi Min 4)
+            $closingDealOpps = $closingDealByUser[$uid] ?? [];
+            $penawaranActual = (int)($penawaranByUser[$uid] ?? 0);
+            $demoActual      = (int)($demoFormByUser[$uid] ?? 0) + $dailyPresDemoAll;
+            $targets6 = [
+                'target_laporan_funnel'    => !empty($targets['target_laporan_funnel']) ? (float)$targets['target_laporan_funnel'] : (float)$workingDaysMonth,
+                'target_omzet'             => !empty($targets['target_omzet']) ? (float)$targets['target_omzet'] : null,
+                'target_new_customer'      => !empty($targets['target_new_customer']) ? (float)$targets['target_new_customer'] : 4.0,
+                'target_closing_count'     => !empty($targets['target_closing_count']) ? (float)$targets['target_closing_count'] : 4.0,
+                'target_penawaran'         => !empty($targets['target_penawaran']) ? (float)$targets['target_penawaran'] : 40.0,
+                'target_presentation_demo' => !empty($targets['target_presentation_demo']) ? (float)$targets['target_presentation_demo'] : 4.0,
+            ];
+            $penilaian6 = Marketing_kpi_engine::computePenilaianKpi6([
+                'laporan_funnel'  => $laporanFunnelCnt,
+                'omset'           => $actualInvoiceRevenue,
+                'new_customer'    => $newCustCount,
+                'closing_deal'    => count($closingDealOpps),
+                'penawaran'       => $penawaranActual,
+                'demo_presentasi' => $demoActual,
+            ], $targets6);
+
             $rows[] = [
                 'marketing_id'        => $uid,
                 'nama_marketing'      => $mu['nama'],
                 'kpi'                 => $kpi,
+                'penilaian_kpi'       => $penilaian6,
                 'contribution'        => [
                     'active_pipeline_count' => $activePipeCount,
                     'gross_pipeline'        => round($activePipeVal, 2),
                     'weighted_pipeline'     => round($weightedPipeVal, 2),
-                    'closed_won_count'      => $closedWonCount,
+                    'closed_won_count'      => count($closingDealOpps),
                     'new_customer_count'    => $newCustCount,
                     'invoice_revenue'       => round($actualInvoiceRevenue, 2),
                     'invoice_count'         => $actualInvoiceCount,
@@ -866,13 +1041,13 @@ class Md_marketing_analytics extends CI_Model
                     'approved_plans'     => array_column($approvedPlans, 'plan_code'),
                     'verified_activities'=> $verifiedActCodes,
                     'active_opps'        => array_column($activeOpps, 'opportunity_code'),
-                    'won_opps'           => array_column($wonOpps, 'opportunity_code'),
+                    'won_opps'           => array_column($closingDealOpps, 'opportunity_code'),
                 ],
             ];
         }
 
         usort($rows, function ($a, $b) {
-            return ((float)($b['kpi']['final_score'] ?? -1)) <=> ((float)($a['kpi']['final_score'] ?? -1));
+            return ((float)($b['penilaian_kpi']['total_penilaian'] ?? -1)) <=> ((float)($a['penilaian_kpi']['total_penilaian'] ?? -1));
         });
 
         return $rows;

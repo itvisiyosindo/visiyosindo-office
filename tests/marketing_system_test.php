@@ -287,5 +287,42 @@ assertEq($fva[0]['actual_delivered_qty'], 2.0, 'Spec L7: Actual delivered qty = 
 assertEq($fva[0]['actual_invoice_revenue'], 1200000000.0, 'Spec L7: Actual invoice revenue = 1.2M');
 assertEq($fva[0]['ontime_rate_pct'], 50.0, 'Spec L9.7: 1 of 2 closed on time => 50%');
 
+// -----------------------------------------------------------------------------
+// 7. Penilaian KPI 6 Indikator & 5 Kategori Persentase (Evaluasi Bulanan)
+// -----------------------------------------------------------------------------
+$tamrinKpi = Marketing_kpi_engine::computePenilaianKpi6(
+    [
+        'laporan_funnel'  => 37,
+        'omset'           => 196000000,
+        'new_customer'    => 0,
+        'closing_deal'    => 3,
+        'penawaran'       => 49,
+        'demo_presentasi' => 3,
+    ],
+    [
+        'target_laporan_funnel'    => 32,
+        'target_omzet'             => 1000000000,
+        'target_new_customer'      => 4,
+        'target_closing_count'     => 4,
+        'target_penawaran'         => 40,
+        'target_presentation_demo' => 4,
+    ]
+);
+assertEq($tamrinKpi['indicators']['laporan_funnel']['pct'], 115.63, 'KPI6 Tamrin: Laporan Funnel = 115.63%');
+assertEq($tamrinKpi['indicators']['omset']['pct'], 19.6, 'KPI6 Tamrin: Omzet = 19.6%');
+assertEq($tamrinKpi['indicators']['new_customer']['pct'], 0.0, 'KPI6 Tamrin: New Customer = 0%');
+assertEq($tamrinKpi['indicators']['closing_deal']['pct'], 75.0, 'KPI6 Tamrin: Closing Deal = 75%');
+assertEq($tamrinKpi['indicators']['penawaran']['pct'], 122.5, 'KPI6 Tamrin: Penawaran = 122.5% (uncapped)');
+assertEq($tamrinKpi['indicators']['demo_presentasi']['pct'], 75.0, 'KPI6 Tamrin: Demo/Presentasi = 75%');
+assertEq($tamrinKpi['total_penilaian'], 67.96, 'KPI6 Tamrin: Total Penilaian = 67.96%');
+assertEq($tamrinKpi['kategori']['label'], 'Buruk', 'KPI6 Tamrin: 67.96% => Buruk');
+
+assertEq(Marketing_kpi_engine::resolveKategoriPenilaian(95.0)['label'], 'Sangat Baik', 'Kategori >=90 => Sangat Baik');
+assertEq(Marketing_kpi_engine::resolveKategoriPenilaian(85.0)['label'], 'Baik', 'Kategori 80-89 => Baik');
+assertEq(Marketing_kpi_engine::resolveKategoriPenilaian(75.0)['label'], 'Biasa saja', 'Kategori 70-79 => Biasa saja');
+assertEq(Marketing_kpi_engine::resolveKategoriPenilaian(65.0)['label'], 'Buruk', 'Kategori 60-69 => Buruk');
+assertEq(Marketing_kpi_engine::resolveKategoriPenilaian(55.0)['label'], 'Sangat Buruk', 'Kategori <60 => Sangat Buruk');
+assertEq(Marketing_kpi_engine::resolveKategoriPenilaian(null)['label'], 'Belum Dinilai', 'Kategori null => Belum Dinilai');
+
 echo "\nTotal Passed: {$passed}, Failed: {$failed}\n";
 exit($failed > 0 ? 1 : 0);
