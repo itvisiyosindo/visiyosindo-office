@@ -2843,7 +2843,7 @@ class Task_proyek extends CI_Controller
                 : '-';
 
             $spText = ((int)($lb->sp_level ?? 0) > 0)
-                ? ($lb->sp_label . ' (Maks ' . (int)$lb->sp_cap . ')')
+                ? ($lb->sp_label . ' (Nilai ' . (int)($lb->skor_sp ?? $lb->sp_cap ?? 100) . ')')
                 : 'SP 0';
 
             $slaText = ((int)($lb->sla_total_docs ?? 0) > 0)
@@ -2851,9 +2851,6 @@ class Task_proyek extends CI_Controller
                 : '-';
 
             $notes = [];
-            if (!empty($lb->is_capped_sp)) {
-                $notes[] = 'Cap ' . $lb->sp_label . ' dari ' . number_format((float)$lb->skor_akhir_raw, 1);
-            }
             if ((int)($lb->task_unverified ?? 0) > 0) {
                 $notes[] = (int)$lb->task_unverified . ' mandiri non-verif';
             }

@@ -2949,7 +2949,7 @@ $namaBulanList = [
                                     <span class="tp-lb-chip">Absensi <small style="opacity:.85;">(Telat -poin)</small></span>
                                     <span class="tp-lb-chip">Evaluasi Smt</span>
                                     <span class="tp-lb-chip" style="background: rgba(239, 68, 68, 0.28); border-color: rgba(252, 165, 165, 0.45);">
-                                        <i class="fas fa-shield-alt"></i> SP 5% &amp; Plafon: SP0 100% &bull; SP1 80% &bull; SP2 60% &bull; SP3 40%
+                                        <i class="fas fa-shield-alt"></i> Pilar SP (Bobot Divisi): SP0 100 &bull; SP1 80 &bull; SP2 60 &bull; SP3 40
                                     </span>
                                     <span class="tp-lb-chip" style="background: rgba(250, 204, 21, 0.22); border-color: rgba(250, 204, 21, 0.5);">
                                         <i class="fas fa-eye-slash"></i> Pratinjau Khusus HR &amp; Admin
@@ -3057,7 +3057,7 @@ $namaBulanList = [
                                                     <span class="badge badge-light border text-dark px-2 py-1" style="font-size: 10px; border-radius: 999px;"><?= htmlspecialchars($p->divisi_kpi) ?></span>
                                                 <?php endif; ?>
                                                 <?php if ((int)($p->sp_level ?? 0) > 0): ?>
-                                                    <span class="badge badge-danger px-2 py-1" style="font-size: 10px; border-radius: 999px;"><?= htmlspecialchars($p->sp_label) ?> Maks <?= (int)$p->sp_cap ?>%</span>
+                                                    <span class="badge badge-danger px-2 py-1" style="font-size: 10px; border-radius: 999px;"><?= htmlspecialchars($p->sp_label) ?> (Nilai <?= (int)($p->skor_sp ?? $p->sp_cap ?? 100) ?>)</span>
                                                 <?php endif; ?>
                                                 <span class="badge <?= $p->grade_badge ?> px-2 py-1" style="font-size: 10.5px; border-radius: 999px;">Grade <?= $p->grade ?></span>
                                             </div>
@@ -3354,16 +3354,16 @@ $namaBulanList = [
                                                 ?>
                                                 <?php if ($spLv === 0): ?>
                                                     <span class="badge badge-light text-success px-2 py-1" style="border: 1px solid #bbf7d0; font-size: 11px; border-radius: 999px;" title="<?= $spTooltip ?>">SP 0</span>
-                                                    <div class="small text-muted" style="font-size: 10px;">Maks 100% &bull; <strong><?= $wSpPct ?>%</strong></div>
+                                                    <div class="small text-muted" style="font-size: 10px;">Nilai 100 &bull; <strong><?= $wSpPct ?>%</strong></div>
                                                 <?php elseif ($spLv === 1): ?>
                                                     <span class="badge badge-warning text-dark px-2 py-1" style="font-size: 11px; font-weight: 700; border-radius: 999px;" title="<?= $spTooltip ?>">SP 1</span>
-                                                    <div class="small font-weight-bold text-warning" style="font-size: 10px;">Maks <?= $spSc ?>% &bull; <strong><?= $wSpPct ?>%</strong></div>
+                                                    <div class="small font-weight-bold text-warning" style="font-size: 10px;">Nilai <?= $spSc ?> &bull; <strong><?= $wSpPct ?>%</strong></div>
                                                 <?php elseif ($spLv === 2): ?>
                                                     <span class="badge text-white px-2 py-1" style="background: #ea580c; font-size: 11px; font-weight: 700; border-radius: 999px;" title="<?= $spTooltip ?>">SP 2</span>
-                                                    <div class="small font-weight-bold" style="color: #ea580c; font-size: 10px;">Maks <?= $spSc ?>% &bull; <strong><?= $wSpPct ?>%</strong></div>
+                                                    <div class="small font-weight-bold" style="color: #ea580c; font-size: 10px;">Nilai <?= $spSc ?> &bull; <strong><?= $wSpPct ?>%</strong></div>
                                                 <?php else: ?>
                                                     <span class="badge badge-danger px-2 py-1" style="font-size: 11px; font-weight: 700; border-radius: 999px;" title="<?= $spTooltip ?>">SP 3</span>
-                                                    <div class="small font-weight-bold text-danger" style="font-size: 10px;">Maks <?= $spSc ?>% &bull; <strong><?= $wSpPct ?>%</strong></div>
+                                                    <div class="small font-weight-bold text-danger" style="font-size: 10px;">Nilai <?= $spSc ?> &bull; <strong><?= $wSpPct ?>%</strong></div>
                                                 <?php endif; ?>
                                             </td>
                                             <td class="text-center align-middle" style="background: #f0fdf4;">
@@ -4186,7 +4186,7 @@ $namaBulanList = [
                             Setiap pilar dihitung utuh (0–100) mencakup kualitas dan kedisiplinan masing-masing tanpa hitung ganda, lalu dibobot sesuai divisi:
                         </p>
                         <div class="p-3 rounded text-center font-weight-bold" style="background: #f0fdf4; border: 1.5px dashed #22c55e; color: #166534; font-size: 14.5px;">
-                            Skor Akhir = min(Plafon SP, clamp(0–100, Skor Dasar Berbobot 100% &minus; Penalti SLA))
+                            Skor Akhir = clamp(0–100, Skor Dasar Berbobot 100% &minus; Penalti SLA)
                         </div>
                     </div>
                 </div>
@@ -4266,20 +4266,20 @@ $namaBulanList = [
                     </div>
                 </div>
 
-                <!-- 5. Komponen & Plafon SP -->
+                <!-- 5. Komponen Surat Peringatan (SP) -->
                 <div class="card mb-3 border-0 shadow-sm" style="border-radius: 12px; background: #ffffff;">
                     <div class="card-body p-3 p-md-4">
                         <h6 class="font-weight-bold text-dark mb-2" style="font-size: 15px;">
-                            <i class="fas fa-shield-alt text-danger mr-1"></i> Komponen &amp; Plafon Surat Peringatan (SP &mdash; Bobot 5% + Batas Maksimal)
+                            <i class="fas fa-shield-alt text-danger mr-1"></i> Komponen Surat Peringatan (SP &mdash; Sesuai Bobot Divisi)
                         </h6>
                         <p class="text-muted small mb-2">
-                            Status SP aktif bernilai sesuai tabel di bawah pada pilar SP (5%) sekaligus menjadi <strong>plafon batas maksimal Skor Akhir</strong>:
+                            Status SP aktif hanya menentukan nilai pada <strong>pilar SP</strong> sesuai bobot divisi (5%, khusus HRGA 20%) dan <strong>tidak memplafon/membatasi Skor Akhir</strong>:
                         </p>
                         <div class="d-flex align-items-center flex-wrap" style="gap: 8px;">
-                            <span class="badge badge-success px-3 py-2" style="font-size: 12px;">SP 0: 100% (Maks 100)</span>
-                            <span class="badge badge-warning px-3 py-2 text-dark" style="font-size: 12px;">SP 1: 80% (Maks 80)</span>
-                            <span class="badge text-white px-3 py-2" style="background:#ea580c; font-size: 12px;">SP 2: 60% (Maks 60)</span>
-                            <span class="badge badge-danger px-3 py-2" style="font-size: 12px;">SP 3: 40% (Maks 40)</span>
+                            <span class="badge badge-success px-3 py-2" style="font-size: 12px;">SP 0: Nilai 100</span>
+                            <span class="badge badge-warning px-3 py-2 text-dark" style="font-size: 12px;">SP 1: Nilai 80</span>
+                            <span class="badge text-white px-3 py-2" style="background:#ea580c; font-size: 12px;">SP 2: Nilai 60</span>
+                            <span class="badge badge-danger px-3 py-2" style="font-size: 12px;">SP 3: Nilai 40</span>
                         </div>
                     </div>
                 </div>
@@ -4520,7 +4520,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 + '<div class="small text-muted">Hadir ' + (ab.hadir || 0) + '/' + (ab.hari_kerja || 0) + ' hr &bull; Cuti ' + (ab.cuti || 0) + ' &bull; Sakit ' + (ab.sakit || 0) + ' (0.75&times;) &bull; Izin ' + (ab.izin || 0) + ' (0.5&times;) &bull; Telat ' + (ab.telat || 0) + 'x</div></td></tr>'
                 + '<tr><td class="font-weight-bold">SLA Approval PO/SPH</td><td>' + slaHtml + '</td></tr>'
                 + '<tr><td class="font-weight-bold">Surat Peringatan (SP)<br><small class="text-muted">Bobot ' + Math.round((w.sp || 0) * 100) + '%</small></td>'
-                + '<td><strong>' + escKpi(sp.label || 'SP 0') + '</strong> (Plafon Maks ' + (sp.cap || 100) + ')' + (sp.kode ? (' &bull; ' + escKpi(sp.kode) + ' s/d ' + escKpi(sp.akhir)) : '') + '</td></tr>'
+                + '<td><strong>' + escKpi(sp.label || 'SP 0') + '</strong> (Nilai Pilar SP ' + (sp.skor != null ? sp.skor : (sp.cap || 100)) + ')' + (sp.kode ? (' &bull; ' + escKpi(sp.kode) + ' s/d ' + escKpi(sp.akhir)) : '') + '</td></tr>'
                 + '</tbody></table>';
             $('#dkpiBody').html(html);
             $('#modalDetailKpi').modal('show');

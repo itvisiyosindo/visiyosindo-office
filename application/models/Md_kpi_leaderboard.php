@@ -282,7 +282,7 @@ class Md_kpi_leaderboard extends CI_Model
     }
 
     /**
-     * Ambil peta status SP aktif & batas plafon nilai maksimal (SP0=100, SP1=80, SP2=60, SP3=40) per pengguna_id.
+     * Ambil peta status SP aktif & nilai skor pilar SP (SP0=100, SP1=80, SP2=60, SP3=40) per pengguna_id.
      */
     public function getActiveSpCapMap($semStart, $semEnd, $refDate, array $accountMergeMap)
     {
@@ -1692,8 +1692,9 @@ class Md_kpi_leaderboard extends CI_Model
 
             if ($skorFormula !== null) {
                 $skorAkhirRaw = min(100.0, max(0.0, round($skorFormula + $taskBonusPts - $slaPenaltyPts, 1)));
-                $skorAkhir    = min($skorAkhirRaw, (float)$spCap);
-                $isCappedSp   = ($skorAkhirRaw > (float)$spCap);
+                // SP hanya memengaruhi nilai pada pilar SP sesuai bobot divisi, bukan plafon batas maksimal Skor Akhir
+                $skorAkhir    = $skorAkhirRaw;
+                $isCappedSp   = false;
             } else {
                 $skorAkhirRaw = null;
                 $skorAkhir    = null;
@@ -1867,6 +1868,7 @@ class Md_kpi_leaderboard extends CI_Model
                 'sp'               => [
                     'level'        => $spLevel,
                     'label'        => $spLabel,
+                    'skor'         => $skorSp,
                     'cap'          => $spCap,
                     'kode'         => $spKode,
                     'akhir'        => $spAkhir,
@@ -2035,7 +2037,7 @@ class Md_kpi_leaderboard extends CI_Model
         $cacheDir = (defined('APPPATH') && is_dir(APPPATH . 'cache') && is_writable(APPPATH . 'cache'))
             ? rtrim(APPPATH . 'cache', '/\\')
             : rtrim(sys_get_temp_dir(), '/\\');
-        return $cacheDir . DIRECTORY_SEPARATOR . 'kpi_dash_podium_v10_' . (int)$yInt . '_s' . (int)$smtInt . '.json';
+        return $cacheDir . DIRECTORY_SEPARATOR . 'kpi_dash_podium_v11_' . (int)$yInt . '_s' . (int)$smtInt . '.json';
     }
 
     /**
