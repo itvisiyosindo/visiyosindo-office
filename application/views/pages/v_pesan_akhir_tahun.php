@@ -22,8 +22,9 @@ $patKunci = 'pesan_akhir_tahun_2026_' . (int) sessPenggunaId();
     #pesan-akhir-tahun { position: fixed; inset: 0; z-index: 20000; display: flex; padding: 16px; overflow-y: auto; background: rgba(15, 23, 42, .65); }
     #pesan-akhir-tahun[hidden] { display: none; }
     #pesan-akhir-tahun .pat-kartu { width: 100%; max-width: 420px; margin: auto; overflow: hidden; border-radius: 16px; background: #fff; box-shadow: 0 20px 50px rgba(0, 0, 0, .3); text-align: center; }
-    #pesan-akhir-tahun .pat-atas { padding: 26px 20px 22px; background: #12326b; color: #fff; }
+    #pesan-akhir-tahun .pat-atas { padding: 20px 20px 22px; background: #12326b; color: #fff; }
     #pesan-akhir-tahun .pat-ikon { font-size: 42px; line-height: 1.2; }
+    #pesan-akhir-tahun .pat-ikon .vision-3d-canvas { width: 150px; height: 150px; margin: 0 auto; }
     #pesan-akhir-tahun h3 { margin: 8px 0 0; color: #fff; font-size: 22px; font-weight: 700; line-height: 1.3; }
     #pesan-akhir-tahun .pat-isi { padding: 22px 24px 24px; color: #334155; font-size: 15px; line-height: 1.6; }
     #pesan-akhir-tahun .pat-isi p { margin: 0 0 12px; }
@@ -48,14 +49,49 @@ $patKunci = 'pesan_akhir_tahun_2026_' . (int) sessPenggunaId();
 (function() {
     var kunci = <?= json_encode($patKunci) ?>;
     var pesan = document.getElementById('pesan-akhir-tahun');
+    var ikon = pesan.querySelector('.pat-ikon');
+    var bot = null, rumahBot = null, jadwalGerak = null;
 
     // localStorage bisa diblokir browser; pesan tetap tampil kalau begitu.
     try {
         if (localStorage.getItem(kunci)) return;
     } catch (e) {}
 
+    // Pinjam bot VISION dari pojok halaman selama pesan terbuka.
+    // Kalau bot gagal dimuat, gambar kembang api tetap dipakai.
+    function pinjamBot() {
+        if (bot || pesan.hidden || typeof window.playVisionAnim !== 'function') return;
+        bot = document.getElementById('vision3dCanvas');
+        if (!bot) return;
+        rumahBot = bot.parentNode;
+        ikon.textContent = '';
+        ikon.appendChild(bot);
+        window.syncVisionCanvasSize();
+        window.playVisionAnim('lambai');
+        var giliran = 0;
+        jadwalGerak = setInterval(function() {
+            window.playVisionAnim(['lompat', 'lambai', 'putar'][giliran++ % 3]);
+        }, 3500);
+    }
+
+    function kembalikanBot() {
+        clearInterval(jadwalGerak);
+        if (!bot) return;
+        rumahBot.appendChild(bot);
+        window.syncVisionCanvasSize();
+    }
+
+    function tungguBot() {
+        // Foto profil VISION baru terisi setelah model 3D selesai dimuat.
+        var foto = document.getElementById('visionHeaderPortrait');
+        if (!foto) return;
+        if (foto.getAttribute('src') && foto.complete) pinjamBot();
+        foto.addEventListener('load', pinjamBot);
+    }
+
     function tutup() {
         pesan.hidden = true;
+        kembalikanBot();
         document.removeEventListener('keydown', saatEsc);
         try { localStorage.setItem(kunci, '1'); } catch (e) {}
     }
@@ -69,5 +105,6 @@ $patKunci = 'pesan_akhir_tahun_2026_' . (int) sessPenggunaId();
     pesan.querySelector('button').addEventListener('click', tutup);
     document.addEventListener('keydown', saatEsc);
     pesan.querySelector('button').focus();
+    document.addEventListener('DOMContentLoaded', tungguBot);
 })();
 </script>
