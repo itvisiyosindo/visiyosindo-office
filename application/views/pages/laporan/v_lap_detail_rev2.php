@@ -809,7 +809,7 @@ if (!function_exists('lap_limit_text')) {
                                     <td style="min-width: 180px; max-width: 260px;"><?= !empty($row->id_lap) ? $row->keterangan : '' ?></td>
                                     <?php
                                         $show_point_score = false;
-                                        if ($firstRow && !isset($point_score_rendered[$row->point])) {
+                                        if (empty($row->is_lepas) && $firstRow && !isset($point_score_rendered[$row->point])) {
                                             if (isset($point_has_lap[$row->point])) {
                                                 if ($row->nilai_isi == 1) {
                                                     $show_point_score = true;

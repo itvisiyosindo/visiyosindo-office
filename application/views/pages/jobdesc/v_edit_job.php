@@ -146,6 +146,7 @@
 												</span>
 												<span class="no-urut-badge row-index"><?= $no ?></span>
 												<input type="hidden" class="input-idurut" value="<?= $no ?>">
+												<input type="hidden" class="input-iddetail" value="<?= (int)$row->id_pod ?>">
 											</div>
 										</td>
 										<td>
@@ -452,6 +453,7 @@
 			}
 
 			var des = [];
+			var idd = [];
 			var idu = [];
 			var poi = [];
 			var nil = [];
@@ -461,6 +463,7 @@
 				var deskripsiVal = $(this).find('.input-deskripsi').val();
 				if (deskripsiVal && deskripsiVal.trim() !== '') {
 					des.push(deskripsiVal.trim());
+					idd.push($(this).find('.input-iddetail').val() || 0);
 					idu.push($(this).find('.input-idurut').val() || (idx + 1));
 					poi.push($(this).find('.input-point').val() || '1');
 					nil.push($(this).find('.input-nilai').val() || '2');
@@ -503,6 +506,7 @@
 							tgl_mulai   : $('#tgl_mulai').val(),
 							tgl_selesai : $('#tgl_selesai').val(),
 							deskripsi   : des,
+							id_detail   : idd,
 							idurut      : idu,
 							point       : poi,
 							nilai       : nil,

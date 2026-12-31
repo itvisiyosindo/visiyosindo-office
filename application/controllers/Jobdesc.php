@@ -375,10 +375,9 @@ class Jobdesc extends CI_Controller
         ];
         $this->db->where('id', $id_jobdesc)->update('jobdesc', $headerData);
 
-        // Hapus detail lama untuk jobdesk ini
-        $this->db->where('id_jobdesc', $id_jobdesc)->delete('jobdesc_detail');
-
-        // Insert ulang detail
+        // Kumpulkan poin dari form; id poin lama dipertahankan agar laporan mingguan tetap tersambung
+        $rows = [];
+        $id_detail_arr = $this->input->post('id_detail');
         $deskripsi_arr = $this->input->post('deskripsi');
         $idurut_arr    = $this->input->post('idurut');
         $point_arr     = $this->input->post('point');
@@ -397,7 +396,8 @@ class Jobdesc extends CI_Controller
                         ? $this->md_jobdesc->encodeSopLinks($link_sop_arr[$x])
                         : null;
 
-                    $dataDetail = [
+                    $rows[] = [
+                        'id'          => (is_array($id_detail_arr) && isset($id_detail_arr[$x])) ? (int)$id_detail_arr[$x] : 0,
                         'idPengguna'  => $id_pengguna,
                         'id_jobdesc'  => $id_jobdesc,
                         'id_urut'     => $id_urut,
@@ -410,10 +410,16 @@ class Jobdesc extends CI_Controller
                         'status'      => 1
                     ];
 
-                    $this->md_jobdesc->addJobdetail($dataDetail);
                     $urut_counter++;
                 }
             }
+        }
+
+        if (empty($rows)) {
+            ajaxReturnDie('error', 'Silakan isi minimal 1 baris deskripsi tugas/pekerjaan.', false);
+        }
+        if (!$this->md_jobdesc->syncJobdetail($id_jobdesc, $id_pengguna, $rows)) {
+            ajaxReturnDie('error', 'Data Jobdesk gagal disimpan. Silakan coba lagi.', false);
         }
 
         addLog('Jobdesk', 'Mengubah Seluruh Poin Jobdesk ID ' . $id_jobdesc);

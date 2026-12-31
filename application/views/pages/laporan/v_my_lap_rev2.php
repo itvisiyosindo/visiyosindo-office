@@ -539,7 +539,7 @@ foreach ($data_detail as $row) {
                                                 <td rowspan="<?= $rowspan ?>" style="text-align:center">
                                                     <?php if ($is_auto_laporan_mode): ?>
                                                         <span class="text-info" title="Terisi otomatis dari menu Penugasan &amp; Rutin"><i class="fas fa-sync-alt"></i></span>
-                                                    <?php else: ?>
+                                                    <?php elseif (empty($row->is_lepas)): ?>
                                                         <button type="button" class="btn btn-sm btn-outline-primary btn-edit2 shadow-sm" style="border-radius: 6px; padding: 4px 8px; font-size: 11px;" data-id="<?= $row->id ?>" title="Tambah Detail Pekerjaan"><i class="fas fa-plus"></i></button>
                                                     <?php endif; ?>
                                                 </td>
@@ -597,7 +597,7 @@ foreach ($data_detail as $row) {
                                             $pt_nilai_a = isset($nilai_point_map[$row->point]) ? $nilai_point_map[$row->point]->nilai_a : '';
                                             $pt_nilai_b = isset($nilai_point_map[$row->point]) ? $nilai_point_map[$row->point]->nilai_b : '';
                                             $show_point_score = false;
-                                            if ($firstRow && !isset($point_score_rendered[$row->point])) {
+                                            if (empty($row->is_lepas) && $firstRow && !isset($point_score_rendered[$row->point])) {
                                                 if ($row->nilai_isi == 1) {
                                                     $show_point_score = true;
                                                 } elseif (!isset($point_has_nilai_isi_1[$row->point]) && isset($point_fallback_row_id[$row->point]) && $point_fallback_row_id[$row->point] == $row->id) {

@@ -259,6 +259,78 @@ class Md_jobdesc extends CI_Model
         return $result;
     }
 
+	/**
+	 * Simpan ulang seluruh poin satu jobdesk TANPA mengganti id poin yang masih ada,
+	 * karena laporan mingguan, evaluasi dan task menempel ke jobdesc_detail.id.
+	 * Tiap baris $rows boleh membawa 'id' (poin lama); jika kosong dicocokkan lewat deskripsi.
+	 * Poin yang tidak ada lagi di $rows dinonaktifkan (status 2), sama seperti tombol Hapus.
+	 */
+	public function syncJobdetail($id_jobdesc, $id_pengguna, array $rows)
+	{
+		$norm = function ($s) {
+			return strtolower(preg_replace('/\s+/', ' ', trim((string)$s)));
+		};
+
+		$lama = [];
+		foreach ($this->db->get_where('jobdesc_detail', ['id_jobdesc' => $id_jobdesc, 'status' => 1])->result() as $r) {
+			$lama[(int)$r->id] = $r;
+		}
+		// Poin lama tanpa header ikut tampil di form edit, jadi ikut dikenali di sini
+		$tanpaHeader = $this->db->from('jobdesc_detail')
+			->where('idPengguna', $id_pengguna)
+			->where('status', 1)
+			->where('(id_jobdesc IS NULL OR id_jobdesc = 0)', null, false)
+			->get()->result();
+		foreach ($tanpaHeader as $r) {
+			$lama[(int)$r->id] = $r;
+		}
+
+		// Poin milik karyawan lain tidak dipakai ulang supaya laporannya tidak pindah orang
+		$bebas = [];
+		foreach ($lama as $id => $r) {
+			if ((int)$r->idPengguna === (int)$id_pengguna) {
+				$bebas[$id] = $norm($r->deskripsi);
+			}
+		}
+
+		// Tahap 1: cocokkan id dari form. Tahap 2: sisanya lewat deskripsi yang sama.
+		$pasangan = [];
+		foreach ($rows as $i => $row) {
+			$id = isset($row['id']) ? (int)$row['id'] : 0;
+			if ($id > 0 && isset($bebas[$id])) {
+				$pasangan[$i] = $id;
+				unset($bebas[$id]);
+			}
+		}
+		foreach ($rows as $i => $row) {
+			if (!isset($pasangan[$i])) {
+				$id = array_search($norm($row['deskripsi']), $bebas, true);
+				if ($id !== false) {
+					$pasangan[$i] = $id;
+					unset($bebas[$id]);
+				}
+			}
+		}
+
+		$this->db->trans_start();
+		foreach ($rows as $i => $row) {
+			unset($row['id']);
+			if (isset($pasangan[$i])) {
+				$this->updateDetail($pasangan[$i], $row);
+			} else {
+				$this->addJobdetail($row);
+			}
+		}
+		foreach (array_diff(array_keys($lama), $pasangan) as $id) {
+			if ((int)$lama[$id]->id_jobdesc === (int)$id_jobdesc) {
+				$this->updateDetail($id, ['status' => 2]);
+			}
+		}
+		$this->db->trans_complete();
+
+		return $this->db->trans_status();
+	}
+
 	function updateDetail($id, $data)
     {
         $this->db->where('id', $id);
