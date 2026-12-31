@@ -148,7 +148,9 @@ class Md_acc_reports_catalog extends CI_Model
             ['id' => 'uang_muka_penjualan',     'cat' => 'piutang', 'sub' => 'Pelunasan & Uang Muka', 'title' => 'Uang Muka Penjualan (DP Customer)', 'desc' => 'Rekap penerimaan DP pelanggan, nilai teralokasi & sisa saldo DP aktif', 'icon' => 'fas fa-money-bill-alt', 'ic' => 'teal', 'mode' => 'generic'],
             ['id' => 'kontrol_limit_kredit',    'cat' => 'piutang', 'sub' => 'Kontrol Kredit', 'title' => 'Kontrol Limit Kredit Pelanggan', 'desc' => 'Perbandingan saldo piutang aktif terhadap limit kredit masing-masing pelanggan', 'icon' => 'fas fa-shield-alt', 'ic' => 'purple', 'mode' => 'generic', 'date_mode' => 'as_of'],
 
-            // 6. PENJUALAN (13)
+            // 6. PENJUALAN (15)
+            ['id' => 'omset_status_pajak',      'cat' => 'penjualan', 'sub' => 'Omset Penjualan', 'title' => 'Data Omset berdasarkan Status Pajak', 'desc' => 'Tarikan & cetak data omset penjualan (Omset PPN, Omset Non-PPN, atau Omset Total) per rentang waktu', 'icon' => 'fas fa-file-invoice-dollar', 'ic' => 'green', 'mode' => 'generic'],
+            ['id' => 'omset_per_sales',         'cat' => 'penjualan', 'sub' => 'Omset Penjualan', 'title' => 'Data Omset berdasarkan Nama Sales', 'desc' => 'Tarikan & cetak data omset penjualan per nama sales atau total keseluruhan dalam rentang waktu', 'icon' => 'fas fa-user-tie', 'ic' => 'blue', 'mode' => 'generic'],
             ['id' => 'grafik_penjualan',        'cat' => 'penjualan', 'sub' => 'Grafik & Analisa Penjualan', 'title' => 'Grafik Penjualan Bulanan', 'desc' => 'Grafik batang total omset penjualan per bulan pada periode dipilih', 'icon' => 'fas fa-chart-bar', 'ic' => 'orange', 'mode' => 'special'],
             ['id' => 'penjualan_pelanggan',     'cat' => 'penjualan', 'sub' => 'Grafik & Analisa Penjualan', 'title' => 'Penjualan per Pelanggan', 'desc' => 'Rekap faktur, DPP, PPN, total penjualan, terbayar & sisa per pelanggan', 'icon' => 'fas fa-users', 'ic' => 'blue', 'mode' => 'special'],
             ['id' => 'penjualan_barang',        'cat' => 'penjualan', 'sub' => 'Grafik & Analisa Penjualan', 'title' => 'Penjualan & Laba Kotor per Barang', 'desc' => 'Analisa qty terjual, omset, HPP, laba kotor & margin % per produk', 'icon' => 'fas fa-boxes', 'ic' => 'purple', 'mode' => 'special'],
@@ -996,6 +998,25 @@ class Md_acc_reports_catalog extends CI_Model
                 break;
 
             /* ---------- 6. PENJUALAN & 7. TENAGA PENJUAL ---------- */
+            case 'omset_status_pajak':
+                $statusPajak = strtoupper(trim((string) ($p['status_pajak'] ?? 'ALL')));
+                $invoices    = $this->_fetchPostedOmsetInvoices($dari, $sampai);
+                $built       = self::buildOmsetStatusPajakReport($invoices, $statusPajak, $fmtPeriod($dari, $sampai));
+                $out         = array_merge($out, $built);
+                break;
+
+            case 'omset_per_sales':
+                $idSales   = (int) ($p['id_sales'] ?? 0);
+                $salesName = '';
+                if ($idSales > 0 && $this->_tableExists('pengguna')) {
+                    $sp = $this->db->select('nama')->where('pengguna_id', $idSales)->get('pengguna')->row();
+                    $salesName = $sp ? trim((string) $sp->nama) : ('Sales #' . $idSales);
+                }
+                $invoices = $this->_fetchPostedOmsetInvoices($dari, $sampai);
+                $built    = self::buildOmsetPerSalesReport($invoices, $idSales, $salesName, $fmtPeriod($dari, $sampai));
+                $out      = array_merge($out, $built);
+                break;
+
             case 'daftar_faktur_jual':
                 $out['title'] = 'Daftar Faktur Penjualan';
                 $out['columns'] = [
@@ -1752,5 +1773,367 @@ class Md_acc_reports_catalog extends CI_Model
         }
 
         return $out;
+    }
+
+    /**
+     * Fetch posted, non-Proforma invoices within a date range for Omset Status Pajak & Omset per Sales reports.
+     */
+    private function _fetchPostedOmsetInvoices($dari, $sampai)
+    {
+        if (!$this->_tableExists('invoice')) {
+            return [];
+        }
+        $hasModePajak   = $this->_colExists('invoice', 'mode_pajak');
+        $hasJenisFaktur = $this->_colExists('invoice', 'jenis_faktur');
+        $hasKurs        = $this->_colExists('invoice', 'kurs');
+        $hasTerbayar    = $this->_colExists('invoice', 'total_terbayar_dec');
+        $hasSisa        = $this->_colExists('invoice', 'sisa_piutang_dec');
+        $hasPoSales     = $this->_colExists('invoice', 'id_po_masuk')
+            && $this->_tableExists('po_masuk')
+            && $this->_colExists('po_masuk', 'id_sales');
+
+        $kursExpr     = $hasKurs ? 'COALESCE(NULLIF(i.kurs, 0), 1)' : '1';
+        $salesIdExpr  = $hasPoSales
+            ? 'COALESCE(NULLIF(i.id_marketing, 0), NULLIF(pm.id_sales, 0), 0)'
+            : 'COALESCE(i.id_marketing, 0)';
+        $modeExpr     = $hasModePajak
+            ? "UPPER(COALESCE(NULLIF(i.mode_pajak, ''), 'PPN_EXCLUDE'))"
+            : "CASE WHEN COALESCE(i.ppn_dec, 0) <= 0.01 THEN 'NON_PPN' ELSE 'PPN_EXCLUDE' END";
+        $bayarExpr    = $hasTerbayar ? "(COALESCE(i.total_terbayar_dec, 0) * {$kursExpr})" : '0';
+        $sisaExpr     = $hasSisa ? "(COALESCE(i.sisa_piutang_dec, 0) * {$kursExpr})" : '0';
+
+        $this->db->select("
+            i.id_invoice,
+            i.no_invoice,
+            i.tgl_invoice,
+            COALESCE(c.nama_customer, '-') AS pelanggan,
+            {$salesIdExpr} AS sales_id,
+            COALESCE(ps.nama, 'Kantor Pusat / Tanpa Sales') AS nama_sales,
+            {$modeExpr} AS mode_pajak,
+            ((CASE WHEN COALESCE(i.dpp_dec, 0) > 0 THEN i.dpp_dec ELSE COALESCE(i.grand_total_dec, 0) END) * {$kursExpr}) AS dpp_idr,
+            (COALESCE(i.ppn_dec, 0) * {$kursExpr}) AS ppn_idr,
+            (COALESCE(i.grand_total_dec, 0) * {$kursExpr}) AS grand_total_idr,
+            {$bayarExpr} AS bayar_idr,
+            {$sisaExpr} AS sisa_idr,
+            COALESCE(i.status_bayar, 'UNPAID') AS status_bayar
+        ", false);
+        $this->db->from('invoice i');
+        $this->db->join('customer c', 'c.id_customer = i.id_customer', 'left');
+        if ($hasPoSales) {
+            $this->db->join('po_masuk pm', 'pm.id_po = i.id_po_masuk AND pm.deleted = 0', 'left', false);
+            $this->db->join('pengguna ps', 'ps.pengguna_id = COALESCE(NULLIF(i.id_marketing, 0), NULLIF(pm.id_sales, 0))', 'left', false);
+        } else {
+            $this->db->join('pengguna ps', 'ps.pengguna_id = i.id_marketing', 'left');
+        }
+        $this->db->where('i.status', 1);
+        $this->db->where('i.status_posting', 'POSTED');
+        if ($hasJenisFaktur) {
+            $this->db->where("(i.jenis_faktur IS NULL OR i.jenis_faktur <> 'PROFORMA')", null, false);
+        }
+        $this->db->where('i.tgl_invoice >=', $dari);
+        $this->db->where('i.tgl_invoice <=', $sampai);
+        $this->db->order_by('i.tgl_invoice', 'ASC');
+        $this->db->order_by('i.id_invoice', 'ASC');
+
+        return $this->db->get()->result_array();
+    }
+
+    /**
+     * Pure builder: Data Omset berdasarkan Status Pajak (PPN / NON_PPN / ALL).
+     */
+    public static function buildOmsetStatusPajakReport(array $invoices, $statusPajak = 'ALL', $periodLabel = '')
+    {
+        $flt = strtoupper(trim((string) $statusPajak));
+        if (!in_array($flt, ['PPN', 'NON_PPN', 'ALL'], true)) {
+            $flt = 'ALL';
+        }
+        $labelMap = [
+            'ALL'     => 'Omset Total (PPN + Non-PPN)',
+            'PPN'     => 'Omset PPN',
+            'NON_PPN' => 'Omset Non-PPN',
+        ];
+        $titleMap = [
+            'ALL'     => 'Data Omset Penjualan — Omset Total (PPN & Non-PPN)',
+            'PPN'     => 'Data Omset Penjualan — Omset PPN',
+            'NON_PPN' => 'Data Omset Penjualan — Omset Non-PPN',
+        ];
+
+        $rows     = [];
+        $sumAll   = ['cnt' => 0, 'dpp' => 0.0, 'ppn' => 0.0, 'grand' => 0.0];
+        $sumPpn   = ['cnt' => 0, 'dpp' => 0.0, 'ppn' => 0.0, 'grand' => 0.0];
+        $sumNon   = ['cnt' => 0, 'dpp' => 0.0, 'ppn' => 0.0, 'grand' => 0.0];
+
+        foreach ($invoices as $inv) {
+            $isNonPpn = (strtoupper(trim((string) ($inv['mode_pajak'] ?? 'PPN_EXCLUDE'))) === 'NON_PPN');
+            if ($flt === 'PPN' && $isNonPpn) {
+                continue;
+            }
+            if ($flt === 'NON_PPN' && !$isNonPpn) {
+                continue;
+            }
+            $dpp   = round((float) ($inv['dpp_idr'] ?? 0), 2);
+            $ppn   = round((float) ($inv['ppn_idr'] ?? 0), 2);
+            $grand = round((float) ($inv['grand_total_idr'] ?? 0), 2);
+
+            $rows[] = [
+                'no_invoice'      => (string) ($inv['no_invoice'] ?? '-'),
+                'tgl_invoice'     => (string) ($inv['tgl_invoice'] ?? ''),
+                'pelanggan'       => (string) ($inv['pelanggan'] ?? '-'),
+                'nama_sales'      => (string) ($inv['nama_sales'] ?? 'Kantor Pusat / Tanpa Sales'),
+                'status_pajak'    => $isNonPpn ? 'Non-PPN' : 'PPN',
+                'dpp_idr'         => $dpp,
+                'ppn_idr'         => $ppn,
+                'grand_total_idr' => $grand,
+                'status_bayar'    => strtoupper((string) ($inv['status_bayar'] ?? 'UNPAID')),
+            ];
+
+            $sumAll['cnt']++;
+            $sumAll['dpp']   = round($sumAll['dpp'] + $dpp, 2);
+            $sumAll['ppn']   = round($sumAll['ppn'] + $ppn, 2);
+            $sumAll['grand'] = round($sumAll['grand'] + $grand, 2);
+
+            if ($isNonPpn) {
+                $sumNon['cnt']++;
+                $sumNon['dpp']   = round($sumNon['dpp'] + $dpp, 2);
+                $sumNon['ppn']   = round($sumNon['ppn'] + $ppn, 2);
+                $sumNon['grand'] = round($sumNon['grand'] + $grand, 2);
+            } else {
+                $sumPpn['cnt']++;
+                $sumPpn['dpp']   = round($sumPpn['dpp'] + $dpp, 2);
+                $sumPpn['ppn']   = round($sumPpn['ppn'] + $ppn, 2);
+                $sumPpn['grand'] = round($sumPpn['grand'] + $grand, 2);
+            }
+        }
+
+        if ($flt === 'ALL' && !empty($rows)) {
+            $rows[] = [
+                '_row_type'       => 'subtotal',
+                'pelanggan'       => 'Subtotal Omset PPN (' . $sumPpn['cnt'] . ' Faktur)',
+                'dpp_idr'         => $sumPpn['dpp'],
+                'ppn_idr'         => $sumPpn['ppn'],
+                'grand_total_idr' => $sumPpn['grand'],
+            ];
+            $rows[] = [
+                '_row_type'       => 'subtotal',
+                'pelanggan'       => 'Subtotal Omset Non-PPN (' . $sumNon['cnt'] . ' Faktur)',
+                'dpp_idr'         => $sumNon['dpp'],
+                'ppn_idr'         => $sumNon['ppn'],
+                'grand_total_idr' => $sumNon['grand'],
+            ];
+        }
+
+        return [
+            'title'        => $titleMap[$flt],
+            'period_label' => $periodLabel,
+            'meta'         => 'Status Pajak : ' . $labelMap[$flt] . ' | Mata Uang : Indonesian Rupiah',
+            'orientation'  => 'landscape',
+            'columns'      => [
+                ['key' => 'no_invoice',      'label' => 'No. Faktur',        'type' => 'text'],
+                ['key' => 'tgl_invoice',     'label' => 'Tanggal',           'type' => 'date'],
+                ['key' => 'pelanggan',       'label' => 'Pelanggan',         'type' => 'text'],
+                ['key' => 'nama_sales',      'label' => 'Nama Sales',        'type' => 'text'],
+                ['key' => 'status_pajak',    'label' => 'Status Pajak',      'type' => 'badge'],
+                ['key' => 'dpp_idr',         'label' => 'Omset / DPP (IDR)', 'type' => 'num'],
+                ['key' => 'ppn_idr',         'label' => 'PPN (IDR)',         'type' => 'num'],
+                ['key' => 'grand_total_idr', 'label' => 'Total Faktur (IDR)','type' => 'num'],
+                ['key' => 'status_bayar',    'label' => 'Bayar',             'type' => 'badge'],
+            ],
+            'rows'         => $rows,
+            'totals'       => [
+                'pelanggan'       => 'TOTAL ' . strtoupper($labelMap[$flt]) . ' (' . $sumAll['cnt'] . ' Faktur)',
+                'dpp_idr'         => $sumAll['dpp'],
+                'ppn_idr'         => $sumAll['ppn'],
+                'grand_total_idr' => $sumAll['grand'],
+            ],
+        ];
+    }
+
+    /**
+     * Pure builder: Data Omset berdasarkan Nama Sales (id_sales > 0 = rincian per sales, 0 = total keseluruhan per sales).
+     */
+    public static function buildOmsetPerSalesReport(array $invoices, $idSales = 0, $salesName = '', $periodLabel = '')
+    {
+        $targetSalesId = (int) $idSales;
+
+        if ($targetSalesId > 0) {
+            $labelSales = trim((string) $salesName) !== '' ? trim((string) $salesName) : ('Sales #' . $targetSalesId);
+            $rows   = [];
+            $sumAll = ['cnt' => 0, 'dpp' => 0.0, 'ppn' => 0.0, 'grand' => 0.0, 'bayar' => 0.0, 'sisa' => 0.0];
+            $sumPpn = ['cnt' => 0, 'dpp' => 0.0, 'ppn' => 0.0, 'grand' => 0.0];
+            $sumNon = ['cnt' => 0, 'dpp' => 0.0, 'ppn' => 0.0, 'grand' => 0.0];
+
+            foreach ($invoices as $inv) {
+                if ((int) ($inv['sales_id'] ?? 0) !== $targetSalesId) {
+                    continue;
+                }
+                $isNonPpn = (strtoupper(trim((string) ($inv['mode_pajak'] ?? 'PPN_EXCLUDE'))) === 'NON_PPN');
+                $dpp      = round((float) ($inv['dpp_idr'] ?? 0), 2);
+                $ppn      = round((float) ($inv['ppn_idr'] ?? 0), 2);
+                $grand    = round((float) ($inv['grand_total_idr'] ?? 0), 2);
+                $bayar    = round((float) ($inv['bayar_idr'] ?? 0), 2);
+                $sisa     = round((float) ($inv['sisa_idr'] ?? 0), 2);
+
+                $rows[] = [
+                    'no_invoice'      => (string) ($inv['no_invoice'] ?? '-'),
+                    'tgl_invoice'     => (string) ($inv['tgl_invoice'] ?? ''),
+                    'pelanggan'       => (string) ($inv['pelanggan'] ?? '-'),
+                    'status_pajak'    => $isNonPpn ? 'Non-PPN' : 'PPN',
+                    'dpp_idr'         => $dpp,
+                    'ppn_idr'         => $ppn,
+                    'grand_total_idr' => $grand,
+                    'bayar_idr'       => $bayar,
+                    'sisa_idr'        => $sisa,
+                    'status_bayar'    => strtoupper((string) ($inv['status_bayar'] ?? 'UNPAID')),
+                ];
+
+                $sumAll['cnt']++;
+                $sumAll['dpp']   = round($sumAll['dpp'] + $dpp, 2);
+                $sumAll['ppn']   = round($sumAll['ppn'] + $ppn, 2);
+                $sumAll['grand'] = round($sumAll['grand'] + $grand, 2);
+                $sumAll['bayar'] = round($sumAll['bayar'] + $bayar, 2);
+                $sumAll['sisa']  = round($sumAll['sisa'] + $sisa, 2);
+
+                if ($isNonPpn) {
+                    $sumNon['cnt']++;
+                    $sumNon['dpp']   = round($sumNon['dpp'] + $dpp, 2);
+                    $sumNon['ppn']   = round($sumNon['ppn'] + $ppn, 2);
+                    $sumNon['grand'] = round($sumNon['grand'] + $grand, 2);
+                } else {
+                    $sumPpn['cnt']++;
+                    $sumPpn['dpp']   = round($sumPpn['dpp'] + $dpp, 2);
+                    $sumPpn['ppn']   = round($sumPpn['ppn'] + $ppn, 2);
+                    $sumPpn['grand'] = round($sumPpn['grand'] + $grand, 2);
+                }
+            }
+
+            if (!empty($rows)) {
+                $rows[] = [
+                    '_row_type'       => 'subtotal',
+                    'pelanggan'       => 'Subtotal Omset PPN (' . $sumPpn['cnt'] . ' Faktur)',
+                    'dpp_idr'         => $sumPpn['dpp'],
+                    'ppn_idr'         => $sumPpn['ppn'],
+                    'grand_total_idr' => $sumPpn['grand'],
+                ];
+                $rows[] = [
+                    '_row_type'       => 'subtotal',
+                    'pelanggan'       => 'Subtotal Omset Non-PPN (' . $sumNon['cnt'] . ' Faktur)',
+                    'dpp_idr'         => $sumNon['dpp'],
+                    'ppn_idr'         => $sumNon['ppn'],
+                    'grand_total_idr' => $sumNon['grand'],
+                ];
+            }
+
+            return [
+                'title'        => 'Data Omset Penjualan — Sales: ' . $labelSales,
+                'period_label' => $periodLabel,
+                'meta'         => 'Nama Sales : ' . $labelSales . ' | Mata Uang : Indonesian Rupiah',
+                'orientation'  => 'landscape',
+                'columns'      => [
+                    ['key' => 'no_invoice',      'label' => 'No. Faktur',         'type' => 'text'],
+                    ['key' => 'tgl_invoice',     'label' => 'Tanggal',            'type' => 'date'],
+                    ['key' => 'pelanggan',       'label' => 'Pelanggan',          'type' => 'text'],
+                    ['key' => 'status_pajak',    'label' => 'Status Pajak',       'type' => 'badge'],
+                    ['key' => 'dpp_idr',         'label' => 'Omset / DPP (IDR)',  'type' => 'num'],
+                    ['key' => 'ppn_idr',         'label' => 'PPN (IDR)',          'type' => 'num'],
+                    ['key' => 'grand_total_idr', 'label' => 'Total Faktur (IDR)', 'type' => 'num'],
+                    ['key' => 'bayar_idr',       'label' => 'Terbayar (IDR)',     'type' => 'num'],
+                    ['key' => 'sisa_idr',        'label' => 'Sisa Piutang (IDR)', 'type' => 'num'],
+                    ['key' => 'status_bayar',    'label' => 'Bayar',              'type' => 'badge'],
+                ],
+                'rows'         => $rows,
+                'totals'       => [
+                    'pelanggan'       => 'TOTAL OMSET ' . strtoupper($labelSales) . ' (' . $sumAll['cnt'] . ' Faktur)',
+                    'dpp_idr'         => $sumAll['dpp'],
+                    'ppn_idr'         => $sumAll['ppn'],
+                    'grand_total_idr' => $sumAll['grand'],
+                    'bayar_idr'       => $sumAll['bayar'],
+                    'sisa_idr'        => $sumAll['sisa'],
+                ],
+            ];
+        }
+
+        // Total Keseluruhan: ringkasan per nama sales
+        $grouped = [];
+        $tot     = [
+            'cnt_inv'           => 0,
+            'omset_ppn_idr'     => 0.0,
+            'omset_non_ppn_idr' => 0.0,
+            'dpp_idr'           => 0.0,
+            'ppn_idr'           => 0.0,
+            'grand_total_idr'   => 0.0,
+            'bayar_idr'         => 0.0,
+            'sisa_idr'          => 0.0,
+        ];
+
+        foreach ($invoices as $inv) {
+            $sid      = (int) ($inv['sales_id'] ?? 0);
+            $sNama    = trim((string) ($inv['nama_sales'] ?? '')) ?: 'Kantor Pusat / Tanpa Sales';
+            $isNonPpn = (strtoupper(trim((string) ($inv['mode_pajak'] ?? 'PPN_EXCLUDE'))) === 'NON_PPN');
+            $dpp      = round((float) ($inv['dpp_idr'] ?? 0), 2);
+            $ppn      = round((float) ($inv['ppn_idr'] ?? 0), 2);
+            $grand    = round((float) ($inv['grand_total_idr'] ?? 0), 2);
+            $bayar    = round((float) ($inv['bayar_idr'] ?? 0), 2);
+            $sisa     = round((float) ($inv['sisa_idr'] ?? 0), 2);
+
+            if (!isset($grouped[$sid])) {
+                $grouped[$sid] = [
+                    'nama_sales'        => $sNama,
+                    'cnt_inv'           => 0,
+                    'omset_ppn_idr'     => 0.0,
+                    'omset_non_ppn_idr' => 0.0,
+                    'dpp_idr'           => 0.0,
+                    'ppn_idr'           => 0.0,
+                    'grand_total_idr'   => 0.0,
+                    'bayar_idr'         => 0.0,
+                    'sisa_idr'          => 0.0,
+                ];
+            }
+
+            $grouped[$sid]['cnt_inv']++;
+            if ($isNonPpn) {
+                $grouped[$sid]['omset_non_ppn_idr'] = round($grouped[$sid]['omset_non_ppn_idr'] + $dpp, 2);
+                $tot['omset_non_ppn_idr']           = round($tot['omset_non_ppn_idr'] + $dpp, 2);
+            } else {
+                $grouped[$sid]['omset_ppn_idr'] = round($grouped[$sid]['omset_ppn_idr'] + $dpp, 2);
+                $tot['omset_ppn_idr']           = round($tot['omset_ppn_idr'] + $dpp, 2);
+            }
+            $grouped[$sid]['dpp_idr']         = round($grouped[$sid]['dpp_idr'] + $dpp, 2);
+            $grouped[$sid]['ppn_idr']         = round($grouped[$sid]['ppn_idr'] + $ppn, 2);
+            $grouped[$sid]['grand_total_idr'] = round($grouped[$sid]['grand_total_idr'] + $grand, 2);
+            $grouped[$sid]['bayar_idr']       = round($grouped[$sid]['bayar_idr'] + $bayar, 2);
+            $grouped[$sid]['sisa_idr']        = round($grouped[$sid]['sisa_idr'] + $sisa, 2);
+
+            $tot['cnt_inv']++;
+            $tot['dpp_idr']         = round($tot['dpp_idr'] + $dpp, 2);
+            $tot['ppn_idr']         = round($tot['ppn_idr'] + $ppn, 2);
+            $tot['grand_total_idr'] = round($tot['grand_total_idr'] + $grand, 2);
+            $tot['bayar_idr']       = round($tot['bayar_idr'] + $bayar, 2);
+            $tot['sisa_idr']        = round($tot['sisa_idr'] + $sisa, 2);
+        }
+
+        $rows = array_values($grouped);
+        usort($rows, function ($a, $b) {
+            return $b['dpp_idr'] <=> $a['dpp_idr'];
+        });
+
+        return [
+            'title'        => 'Data Omset Penjualan berdasarkan Nama Sales (Total Keseluruhan)',
+            'period_label' => $periodLabel,
+            'meta'         => 'Filter Sales : Total Keseluruhan (Semua Sales) | Mata Uang : Indonesian Rupiah',
+            'orientation'  => 'landscape',
+            'columns'      => [
+                ['key' => 'nama_sales',        'label' => 'Nama Sales',            'type' => 'text'],
+                ['key' => 'cnt_inv',           'label' => 'Faktur',                'type' => 'qty'],
+                ['key' => 'omset_ppn_idr',     'label' => 'Omset PPN (IDR)',       'type' => 'num'],
+                ['key' => 'omset_non_ppn_idr', 'label' => 'Omset Non-PPN (IDR)',   'type' => 'num'],
+                ['key' => 'dpp_idr',           'label' => 'Total Omset / DPP (IDR)','type' => 'num'],
+                ['key' => 'ppn_idr',           'label' => 'PPN (IDR)',             'type' => 'num'],
+                ['key' => 'grand_total_idr',   'label' => 'Grand Total (IDR)',     'type' => 'num'],
+                ['key' => 'bayar_idr',         'label' => 'Terbayar (IDR)',        'type' => 'num'],
+                ['key' => 'sisa_idr',          'label' => 'Sisa Piutang (IDR)',    'type' => 'num'],
+            ],
+            'rows'         => $rows,
+            'totals'       => array_merge(['nama_sales' => 'TOTAL KESELURUHAN (' . count($rows) . ' Sales)'], $tot),
+        ];
     }
 }

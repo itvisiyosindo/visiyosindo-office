@@ -239,7 +239,38 @@ $memorizeJson    = json_encode($memorize_list ?? [], JSON_UNESCAPED_UNICODE);
                         </div>
                     </div>
 
-                    <div class="aol-sec-label">Parameter Tambahan</div>
+                    <!-- Status Pajak (Omset berdasarkan Status Pajak) -->
+                    <div id="paramStatusPajakWrap" style="display:none;">
+                        <div class="aol-sec-label">Status Pajak Omset</div>
+                        <div class="form-group row align-items-center mb-3">
+                            <label class="col-sm-3 col-form-label col-form-label-sm">Pilihan Omset</label>
+                            <div class="col-sm-9">
+                                <select id="paramStatusPajak" class="form-control form-control-sm">
+                                    <option value="ALL">Omset Total (PPN + Non-PPN)</option>
+                                    <option value="PPN">Omset PPN</option>
+                                    <option value="NON_PPN">Omset Non-PPN</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Nama Sales (Omset berdasarkan Nama Sales) -->
+                    <div id="paramSalesWrap" style="display:none;">
+                        <div class="aol-sec-label">Tenaga Penjual / Sales</div>
+                        <div class="form-group row align-items-center mb-3">
+                            <label class="col-sm-3 col-form-label col-form-label-sm">Nama Sales</label>
+                            <div class="col-sm-9">
+                                <select id="paramSales" class="form-control form-control-sm">
+                                    <option value="0">[Total Keseluruhan — Semua Sales]</option>
+                                    <?php foreach (($sales_list ?? []) as $sl): ?>
+                                        <option value="<?= (int) $sl->pengguna_id ?>"><?= htmlspecialchars((string) $sl->nama) ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="aol-sec-label" id="paramExtraLabel">Parameter Tambahan</div>
                     <div class="form-group row align-items-start mb-3" id="paramCabangWrap">
                         <label class="col-sm-3 col-form-label col-form-label-sm">Cabang <span class="text-danger">*</span></label>
                         <div class="col-sm-9">
@@ -513,6 +544,8 @@ document.addEventListener('DOMContentLoaded', function() {
             if (savedParams.as_of) $('#paramAsOf').val(savedParams.as_of);
             if (savedParams.id_kategori !== undefined) $('#paramKategori').val(savedParams.id_kategori);
             if (savedParams.id_gudang !== undefined) $('#paramGudang').val(savedParams.id_gudang);
+            if (savedParams.status_pajak !== undefined) $('#paramStatusPajak').val(savedParams.status_pajak);
+            if (savedParams.id_sales !== undefined) $('#paramSales').val(savedParams.id_sales);
             if (typeof savedParams.divisi_ids === 'string') {
                 selectedDivisis = savedParams.divisi_ids ? savedParams.divisi_ids.split(',').map(function(v){ return parseInt(v, 10); }).filter(function(v){ return v > 0; }) : [];
             }
@@ -535,6 +568,8 @@ document.addEventListener('DOMContentLoaded', function() {
         var isAsOf = isNs || (def && def.date_mode === 'as_of');
         var showKat = isInv || (def && def.cat === 'persediaan');
         var showGdg = !!(def && (def.cat === 'persediaan' || def.cat === 'gudang'));
+        var showPjk = (repId === 'omset_status_pajak');
+        var showSls = (repId === 'omset_per_sales');
         var showCab = isLr || isGr || !!(def && (def.cat === 'keuangan' || def.cat === 'pusat_laba' || def.cat === 'pajak'));
 
         if (isGr && !savedParams && $('#paramDari').val() === '<?= htmlspecialchars($default_dari) ?>') {
@@ -544,8 +579,12 @@ document.addEventListener('DOMContentLoaded', function() {
         $('#paramSingleDateWrap').toggle(isAsOf);
         $('#paramKategoriWrap').toggle(showKat);
         $('#paramGudangWrap').toggle(showGdg);
+        $('#paramStatusPajakWrap').toggle(showPjk);
+        $('#paramSalesWrap').toggle(showSls);
+        var showLrChk = isLr || isNs || repId === 'neraca_percobaan' || repId === 'ringkasan_buku_besar';
+        $('#paramExtraLabel').toggle(showCab || showLrChk || isInv);
         $('#paramCabangWrap').toggle(showCab);
-        $('#paramLrChecks').toggle(isLr || isNs || repId === 'neraca_percobaan' || repId === 'ringkasan_buku_besar');
+        $('#paramLrChecks').toggle(showLrChk);
         $('#paramInvChecks').toggle(isInv);
         $('#kolomLrWrap').toggle(isLr || isNs || isGr);
         $('#kolomInvWrap').toggle(isInv);
@@ -583,6 +622,8 @@ document.addEventListener('DOMContentLoaded', function() {
             divisi_ids: selectedDivisis.join(','),
             id_kategori: $('#paramKategori').val() || 0,
             id_gudang: $('#paramGudang').val() || 0,
+            status_pajak: $('#paramStatusPajak').val() || 'ALL',
+            id_sales: $('#paramSales').val() || 0,
             only_total: $('#chkOnlyTotal').is(':checked') ? '1' : '0',
             show_parent: $('#chkShowParent').is(':checked') ? '1' : '0',
             show_child: $('#chkShowChild').is(':checked') ? '1' : '0',

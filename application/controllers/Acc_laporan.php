@@ -48,6 +48,7 @@ class Acc_laporan extends CI_Controller
         $page_data['divisi_list']    = $this->md_acc_closing->getDivisiList(true);
         $page_data['kategori_list']  = $this->md_acc_inventory->getKategoriOptions();
         $page_data['gudang_list']    = $this->md_acc_inventory->getGudangOptions();
+        $page_data['sales_list']     = $this->db->select('pengguna_id, nama')->from('pengguna')->where('status', 1)->order_by('nama', 'ASC')->get()->result();
         $page_data['catalog_defs']   = Md_acc_reports_catalog::getCatalogDefinitions();
         $page_data['memorize_list']  = $this->md_acc_reports_catalog->getMemorizeList((int) sessPenggunaId());
         $page_data['pengaturan']     = $this->md_acc_core->getPengaturan();
@@ -284,6 +285,8 @@ class Acc_laporan extends CI_Controller
             'divisi_ids'   => is_array($divisi) ? $divisi : [],
             'id_gudang'    => (int) $this->input->get_post('id_gudang', true),
             'id_kategori'  => (int) $this->input->get_post('id_kategori', true),
+            'status_pajak' => strtoupper(trim((string) $this->input->get_post('status_pajak', true))) ?: 'ALL',
+            'id_sales'     => (int) $this->input->get_post('id_sales', true),
             'include_zero' => $this->input->get_post('include_zero', true) === '1',
         ];
         $data = $this->md_acc_reports_catalog->runReport($rep, $params, $this->md_acc_reports);
@@ -433,6 +436,8 @@ class Acc_laporan extends CI_Controller
                 'divisi_ids'   => is_array($divisi) ? $divisi : [],
                 'id_gudang'    => (int) $this->input->get('id_gudang', true),
                 'id_kategori'  => (int) $this->input->get('id_kategori', true),
+                'status_pajak' => strtoupper(trim((string) $this->input->get('status_pajak', true))) ?: 'ALL',
+                'id_sales'     => (int) $this->input->get('id_sales', true),
                 'include_zero' => $this->input->get('include_zero', true) === '1',
             ];
             $data['type']   = 'generic_catalog';
@@ -609,6 +614,8 @@ class Acc_laporan extends CI_Controller
                 'divisi_ids'   => is_array($divisi) ? $divisi : [],
                 'id_gudang'    => (int) $this->input->get('id_gudang', true),
                 'id_kategori'  => (int) $this->input->get('id_kategori', true),
+                'status_pajak' => strtoupper(trim((string) $this->input->get('status_pajak', true))) ?: 'ALL',
+                'id_sales'     => (int) $this->input->get('id_sales', true),
                 'include_zero' => $this->input->get('include_zero', true) === '1',
             ];
             $repData = $this->md_acc_reports_catalog->runReport($type, $params, $this->md_acc_reports);
