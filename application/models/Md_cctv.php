@@ -832,6 +832,42 @@ class Md_cctv extends CI_Model
         return $base . '/stream.html?src=' . rawurlencode($key) . '&mode=' . rawurlencode($cleanMode);
     }
 
+    /**
+     * Buat URL bertanda-tangan HMAC-SHA256 menuju cctv-node di server hosting terpisah.
+     */
+    public static function buildRemoteSnapshotUrls($remoteNodeUrl, $secret, $folder, $channel, $exp = 0)
+    {
+        $remote = trim((string) $remoteNodeUrl);
+        $secret = trim((string) $secret);
+        $channel = (int) $channel;
+        if ($remote === '' || $secret === '' || $channel < 1 || $channel > 64) {
+            return null;
+        }
+        if (!preg_match('#^https?://#i', $remote)) {
+            return null;
+        }
+        if (!preg_match('/^[a-zA-Z0-9_-]{1,60}$/', (string) $folder)) {
+            return null;
+        }
+        $exp = (int) $exp > 0 ? (int) $exp : (time() + 21600);
+        $sig = hash_hmac('sha256', $folder . '|' . $channel . '|' . $exp, $secret);
+
+        $entry = rtrim($remote, '/');
+        if (!preg_match('#\.php$#i', $entry)) {
+            $entry .= '/index.php';
+        }
+        $qs = 'folder=' . rawurlencode($folder)
+            . '&ch=' . $channel
+            . '&exp=' . $exp
+            . '&sig=' . $sig;
+
+        return [
+            'snapshot'      => $entry . '?action=snapshot&' . $qs,
+            'history_meta'  => $entry . '?action=history_meta&' . $qs,
+            'history_frame' => $entry . '?action=history_frame&' . $qs,
+        ];
+    }
+
     public static function resolveBaseUrl($cameraBaseUrl, $defaultBaseUrl)
     {
         $camUrl = trim((string) $cameraBaseUrl);

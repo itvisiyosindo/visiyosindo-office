@@ -197,7 +197,18 @@
 								$camBaseUrl = Md_cctv::resolveBaseUrl(isset($cam->stream_base_url) ? $cam->stream_base_url : '', $stream_base_url);
 								$snapSpec = Md_cctv::parseSnapshotSpec($camBaseUrl, $cam->stream_key, $cam->urutan);
 								$isSnapshot = ($snapSpec !== null);
-								$snapEndpoint = $isSnapshot ? base_url('cctv/snapshot/' . (int) $cam->id) : '';
+								$remoteUrls = ($isSnapshot && !empty($remote_node_url) && !empty($remote_node_secret))
+									? Md_cctv::buildRemoteSnapshotUrls($remote_node_url, $remote_node_secret, $snapSpec['folder'], $snapSpec['channel'])
+									: null;
+								$snapEndpoint = $isSnapshot
+									? ($remoteUrls ? $remoteUrls['snapshot'] : base_url('cctv/snapshot/' . (int) $cam->id))
+									: '';
+								$historyMetaUrl = $isSnapshot
+									? ($remoteUrls ? $remoteUrls['history_meta'] : base_url('cctv/history_meta/' . (int) $cam->id))
+									: '';
+								$historyFrameUrl = $isSnapshot
+									? ($remoteUrls ? $remoteUrls['history_frame'] : base_url('cctv/history_frame/' . (int) $cam->id))
+									: '';
 								$subUrl = $isSnapshot ? '' : Md_cctv::buildStreamUrl($camBaseUrl, $cam->stream_key);
 								$hdKey = !empty($cam->stream_key_hd) ? $cam->stream_key_hd : $cam->stream_key;
 								$hdUrl = $isSnapshot ? '' : Md_cctv::buildStreamUrl($camBaseUrl, $hdKey);
@@ -220,8 +231,8 @@
 														class="btn btn-xs btn-outline-info btn-history-cctv"
 														data-id="<?= (int) $cam->id ?>"
 														data-title="<?= html_escape($cam->lokasi . ' - ' . $cam->nama_kamera) ?>"
-														data-meta-url="<?= html_escape(base_url('cctv/history_meta/' . (int) $cam->id)) ?>"
-														data-frame-url="<?= html_escape(base_url('cctv/history_frame/' . (int) $cam->id)) ?>"
+														data-meta-url="<?= html_escape($historyMetaUrl) ?>"
+														data-frame-url="<?= html_escape($historyFrameUrl) ?>"
 														title="Riwayat 7 Hari">
 													<i class="fas fa-history"></i>
 												</button>
@@ -720,7 +731,8 @@ document.addEventListener('DOMContentLoaded', function() {
 		if (histEmpty) histEmpty.classList.remove('d-none');
 		if (histEmptyText) histEmptyText.textContent = 'Memuat arsip 7 hari...';
 
-		var url = histState.metaUrl + (dateParam ? ('?date=' + encodeURIComponent(dateParam)) : '');
+		var sepMeta = histState.metaUrl.indexOf('?') === -1 ? '?' : '&';
+		var url = histState.metaUrl + (dateParam ? (sepMeta + 'date=' + encodeURIComponent(dateParam)) : '');
 		fetch(url, { credentials: 'same-origin', cache: 'no-store' })
 			.then(function(res) { return res.json(); })
 			.then(function(data) {

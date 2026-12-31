@@ -249,4 +249,27 @@ assertEq(Cctv::resolveExternalUrl('/cctv'), '', 'rejects relative path to preven
 assertEq(Cctv::resolveExternalUrl("https://cctv.example.com\r\nX-Injected: 1"), '', 'rejects header injection');
 assertEq(Cctv::resolveExternalUrl(''), '', 'empty returns empty');
 
+// 13. Remote node HMAC-SHA256 signed URL builder
+$remExp = 1800000000;
+$remSecret = 'test_super_secret_key_12345';
+$expectedSig = hash_hmac('sha256', 'lt3|2|1800000000', $remSecret);
+$remUrls = Md_cctv::buildRemoteSnapshotUrls('https://fast.example.com/cctv-node/', $remSecret, 'lt3', 2, $remExp);
+assertEq(
+    $remUrls['snapshot'],
+    'https://fast.example.com/cctv-node/index.php?action=snapshot&folder=lt3&ch=2&exp=1800000000&sig=' . $expectedSig,
+    'builds signed remote snapshot URL'
+);
+assertEq(
+    $remUrls['history_meta'],
+    'https://fast.example.com/cctv-node/index.php?action=history_meta&folder=lt3&ch=2&exp=1800000000&sig=' . $expectedSig,
+    'builds signed remote history_meta URL'
+);
+assertEq(
+    $remUrls['history_frame'],
+    'https://fast.example.com/cctv-node/index.php?action=history_frame&folder=lt3&ch=2&exp=1800000000&sig=' . $expectedSig,
+    'builds signed remote history_frame URL'
+);
+assertEq(Md_cctv::buildRemoteSnapshotUrls('javascript:alert(1)', $remSecret, 'lt3', 1, $remExp), null, 'rejects non-http remote node URL');
+assertEq(Md_cctv::buildRemoteSnapshotUrls('https://fast.example.com/cctv-node', $remSecret, '../etc', 1, $remExp), null, 'rejects traversal folder');
+
 echo "ALL CCTV TESTS PASSED\n";
