@@ -566,6 +566,7 @@ class Md_surat_new extends CI_Model
 						f.id_terima,
 						f.id_pengaju as idPengaju,
 						f.status,
+						f.lampiran,
 						f.kota_aju,
 						f.ttd,
 						p.short_name as pengaju,

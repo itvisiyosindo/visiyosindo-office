@@ -3067,6 +3067,11 @@ class Surat_new extends CI_Controller
         $mpdf->WriteHTML($html);
       }
 
+      // Lampiran STA berupa tautan (bukan file di server), jadi disertakan sebagai daftar tautan
+      $mpdf->AddPage('P', '', '', '', '', '5', '5', '10', '10');
+      $mpdf->Bookmark('Daftar Lampiran');
+      $mpdf->WriteHTML($this->load->view('pages/v_print/print_sta_lampiran', ['daftar' => $daftar], true));
+
       $pdf = $mpdf->Output('', 'S');
     } catch (\Throwable $e) {
       log_message('error', 'download_semua_sta: ' . $e->getMessage());
