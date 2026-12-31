@@ -50,3 +50,6 @@ assets/img/absen/
 assets/vendor/
 application/vendor/
 
+
+# Salinan kecil gambar tanda tangan
+application/cache/ttd_kecil/

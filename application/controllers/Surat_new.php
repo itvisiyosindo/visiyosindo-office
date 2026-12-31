@@ -3149,7 +3149,7 @@ class Surat_new extends CI_Controller
       $file_pdf = 'Serah Terima Aset ' . $gc[0]->kode;
 
       // page html yang akan di jadikan ke pdf
-      $html = $this->load->view('pages/v_print/print_sta', $dt, true);
+      $html = ringankan_gambar_cetak($this->load->view('pages/v_print/print_sta', $dt, true));
 
       $mpdf->WriteHTML($html);
       $mpdf->Output($file_pdf . '.pdf', 'I');
@@ -3180,7 +3180,7 @@ class Surat_new extends CI_Controller
       $file_pdf = 'Serah Terima Fisik Perlengkapan ' . $gc[0]->kode;
 
       // page html yang akan di jadikan ke pdf
-      $html = $this->load->view('pages/v_print/print_stfp', $dt, true);
+      $html = ringankan_gambar_cetak($this->load->view('pages/v_print/print_stfp', $dt, true));
 
       $mpdf->WriteHTML($html);
       $mpdf->Output($file_pdf . '.pdf', 'I');
@@ -3211,7 +3211,7 @@ class Surat_new extends CI_Controller
       $file_pdf = 'Serah Terima Pekerjaan ' . $gc[0]->kode;
 
       // page html yang akan di jadikan ke pdf
-      $html = $this->load->view('pages/v_print/print_stp', $dt, true);
+      $html = ringankan_gambar_cetak($this->load->view('pages/v_print/print_stp', $dt, true));
 
       $mpdf->WriteHTML($html);
       $mpdf->Output($file_pdf . '.pdf', 'I');

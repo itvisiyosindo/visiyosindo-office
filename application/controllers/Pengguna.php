@@ -681,6 +681,9 @@ class Pengguna extends CI_Controller
         
         // Move uploaded file
         if (move_uploaded_file($_FILES['signature_file']['tmp_name'], $filepath)) {
+            // Gambar terlalu besar membuat cetak PDF gagal, jadi diperkecil saat diupload
+            perkecil_png($filepath, $filepath);
+
             // Add log
             $temp = $this->md_pengguna->getById($pengguna_id);
             addLog('Upload TTD', 'Upload tanda tangan untuk karyawan ' . ($temp[0]->nama ?? ''));
