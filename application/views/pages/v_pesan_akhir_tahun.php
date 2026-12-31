@@ -20,13 +20,15 @@ $patNama  = htmlspecialchars(trim((string) sessNama()), ENT_QUOTES, 'UTF-8');
 $patKunci = 'pesan_akhir_tahun_2026_' . (int) sessPenggunaId();
 ?>
 <style>
-    #pesan-akhir-tahun { position: fixed; inset: 0; z-index: 20000; display: flex; padding: 16px; overflow-y: auto; background: rgba(15, 23, 42, .65); }
+    #pesan-akhir-tahun { position: fixed; inset: 0; z-index: 20000; display: flex; padding: 16px; overflow-y: auto; background: rgba(15, 23, 42, .85); }
     #pesan-akhir-tahun[hidden], #pesan-akhir-tahun [hidden] { display: none; }
     #pesan-akhir-tahun .pat-kado { margin: auto; padding: 20px; border: 0; background: none; color: #fff; font: inherit; text-align: center; cursor: pointer; animation: pat-muncul .45s ease-out; }
     #pesan-akhir-tahun .pat-kado .pat-ikon { font-size: 120px; }
     #pesan-akhir-tahun .pat-kado .pat-ikon .vision-3d-canvas { width: 280px; height: 280px; }
     #pesan-akhir-tahun .pat-kado strong { display: block; margin-top: 8px; font-size: 20px; line-height: 1.3; }
     #pesan-akhir-tahun .pat-ajakan { display: inline-block; margin-top: 14px; padding: 10px 22px; border-radius: 999px; background: #155eef; font-size: 15px; font-weight: 600; }
+    #pesan-akhir-tahun .pat-kado:focus { outline: none; }
+    #pesan-akhir-tahun .pat-kado:focus-visible .pat-ajakan { box-shadow: 0 0 0 3px rgba(255, 255, 255, .85); }
     #pesan-akhir-tahun .pat-kartu { width: 100%; max-width: 420px; margin: auto; overflow: hidden; border-radius: 16px; background: #fff; box-shadow: 0 20px 50px rgba(0, 0, 0, .3); text-align: center; animation: pat-muncul .35s ease-out; }
     #pesan-akhir-tahun .pat-atas { padding: 20px 20px 22px; background: #12326b; color: #fff; }
     #pesan-akhir-tahun .pat-ikon { font-size: 42px; line-height: 1.2; }
