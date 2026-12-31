@@ -14,6 +14,7 @@
 				<div class="d-flex align-items-center">
 					<span class="badge badge-primary mr-2" style="font-size: 13px; padding: 6px 12px;"><i class="fas fa-list mr-1"></i> Data Izin Jam Kerja SGM</span>
 				</div>
+				<?php $this->load->view('pages/surat/_tombol_unduh_semua', ['jenis' => 'sijk_sgm', 'cakupan' => 'semua']); ?>
 			</div>
 			<div class="card-body p-3">
 				<div class="table-responsive">

@@ -13,6 +13,7 @@
 				<a href="surat/show/pengajuan/permintaan_keterangan" id="btn-a-per_biaya" class="btn btn-sm btn-success">
 				    <i class="fas fa-plus"></i>&nbsp;&nbsp;Ajukan Surat Keterangan Bekerja Karyawan
 				</a>
+				<?php $this->load->view('pages/surat/_tombol_unduh_semua', ['jenis' => 'keterangan', 'cakupan' => 'milik']); ?>
 		</div>
 		<br>
 		<div class="card-body">

@@ -12,6 +12,7 @@
 		<div class="">
 				<a href="surat/show/pengajuan/surat_peringatan" id="btn-a-per_biaya" class="btn btn-sm btn-success">
 				    <i class="fas fa-plus">&nbsp;&nbsp;Ajukan Surat Peringatan Karyawan</i></a>
+				<?php $this->load->view('pages/surat/_tombol_unduh_semua', ['jenis' => 'sp', 'cakupan' => 'milik']); ?>
 			
 		</div>
 		<br>

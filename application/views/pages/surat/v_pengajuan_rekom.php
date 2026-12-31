@@ -13,6 +13,7 @@
 				<a href="surat/show/pengajuan/permintaan_rekom" id="btn-a-per_biaya" class="btn btn-sm btn-success">
 				    <i class="fas fa-plus"></i>&nbsp;&nbsp;Ajukan Surat Rekomendasi
 				</a>
+				<?php $this->load->view('pages/surat/_tombol_unduh_semua', ['jenis' => 'rekom', 'cakupan' => 'milik']); ?>
 		</div>
 		<br>
 		<div class="card-body">

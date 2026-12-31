@@ -13,6 +13,7 @@
 				<a href="surat/show/pengajuan/st" id="btn-a-per_biaya" class="btn btn-sm btn-success">
 				    <i class="fas fa-plus"></i>&nbsp;&nbsp;Ajukan Surat Tugas Karyawan
 				</a>
+				<?php $this->load->view('pages/surat/_tombol_unduh_semua', ['jenis' => 'st', 'cakupan' => 'milik']); ?>
 		</div>
 		<br>
 		<div class="card-body">
