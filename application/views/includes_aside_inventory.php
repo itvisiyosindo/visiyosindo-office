@@ -172,7 +172,7 @@
               </li>
               <li class="<?= $page_name == 'v_stock_gudang_sparepart' ? 'nav-active' : '' ?>">
                 <a class="nav-link" href="<?= base_url('stock_gudang/show/sparepart') ?>">
-                  Data Sparepart
+                  Stock Sparepart
                 </a>
               </li>
               <li class="<?= in_array($page_name, ['stock/v_stock']) ? 'nav-active' : '' ?>">

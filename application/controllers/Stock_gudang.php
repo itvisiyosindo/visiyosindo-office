@@ -309,7 +309,7 @@ class Stock_gudang extends CI_Controller
             $page_data['sparepart_summary']    = $summary;
             $page_data['transit']              = $this->md_pengiriman_stok->getByWhere(['ps.status' => 1]) ? 1 : 0;
             $page_data['page_name']          = 'v_stock_gudang_sparepart';
-            $page_data['page_title']         = 'Data Sparepart';
+            $page_data['page_title']         = 'Stock Sparepart';
             $page_data['page_desc']          = 'Daftar Stok & Foto Sparepart (Pusat, Jakarta, & Yogyakarta)';
             $this->load->view('index', $page_data);
         } else if ($param == 'customer') {

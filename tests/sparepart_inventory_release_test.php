@@ -67,7 +67,7 @@ assert_true(count($unsafeItems) === 0, 'URL non-http/https harus ditolak');
 // 8. Verifikasi struktur sidebar Inventory (Data Sparepart ada di bawah Persediaan & tidak bentrok nav-active dengan Stock Gudang)
 $aside = file_get_contents(__DIR__ . '/../application/views/includes_aside_inventory.php');
 assert_true(strpos($aside, "base_url('stock_gudang/show/sparepart')") !== false, 'Sidebar Inventory harus memuat link stock_gudang/show/sparepart');
-assert_true(strpos($aside, 'Data Sparepart') !== false, 'Sidebar Inventory harus menampilkan label Data Sparepart');
+assert_true(strpos($aside, 'Stock Sparepart') !== false, 'Sidebar Inventory harus menampilkan label Stock Sparepart');
 assert_true(
     preg_match("/nav-parent[^>]*v_stock_gudang_sparepart[^>]*nav-expanded/s", $aside) === 1,
     'Parent Persediaan harus ikut expanded saat membuka v_stock_gudang_sparepart'
