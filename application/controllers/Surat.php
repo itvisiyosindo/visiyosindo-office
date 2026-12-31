@@ -8407,37 +8407,13 @@ class Surat extends CI_Controller
 				'penandatangan_id' => !empty($sp[0]) ? $this->_resolveSpPenandatanganId($sp[0], $masterNotif) : ''
 			];
 
-			$mpdf = new Mpdf([
-				'mode'             => 'utf-8',
-				'format'           => 'A4',
-				'orientation'      => 'P',
-				'default_font'     => 'helvetica',
-				'margin_top'       => 10,
-				'margin_right'     => 16,
-				'margin_bottom'    => 18,
-				'margin_left'      => 16,
-				'margin_footer'    => 6,
-				'simpleTables'     => true,
-				'packTableData'    => true,
-				'useSubstitutions' => false,
-				'autoScriptToLang' => false,
-				'autoLangToFont'   => false,
-				'dpi'              => 96,
-				'img_dpi'          => 96
-			]);
+			$mpdf = new Mpdf(Md_surat_list::MPDF_SURAT_PERINGATAN);
 
 			$kode_safe = !empty($sp[0]->kode) ? str_replace(['/', '\\'], '-', $sp[0]->kode) : $param2;
 			$file_pdf = 'Surat Peringatan ' . $kode_safe;
 
 			if (!empty($sp) && $sp[0]->id > 65) {
-				$mpdf->SetHTMLFooter(
-					'<table width="100%" style="border-top: 1.5px solid #1b56a8; padding-top: 4px; font-family: helvetica, sans-serif; font-size: 8pt; color: #6b7280;">'
-					. '<tr>'
-					. '<td align="left"><b>PT Visi Yosindo Medikal</b> &mdash; Dokumen Resmi HRD</td>'
-					. '<td align="center">Klasifikasi: Internal &amp; Rahasia &nbsp;|&nbsp; Kode: FRM-HRD-SP</td>'
-					. '<td align="right">Hal. {PAGENO} / {nbpg}</td>'
-					. '</tr></table>'
-				);
+				$mpdf->SetHTMLFooter(Md_surat_list::FOOTER_SURAT_PERINGATAN);
 				$html = $this->load->view('pages/v_print/print_sp', $dt, true);
 			} else {
 				$html = $this->load->view('pages/v_print/print_sp_1', $dt, true);
@@ -9082,19 +9058,7 @@ class Surat extends CI_Controller
 
 	private function _resolveSpPenandatanganId($spObj, $masterNotif)
 	{
-		if (!empty($spObj->id_penandatangan)) {
-			return (string) $spObj->id_penandatangan;
-		}
-		if (!empty($spObj->nama_penandatangan)) {
-			$match = $this->db->select('pengguna_id')->from('pengguna')->where('nama', $spObj->nama_penandatangan)->limit(1)->get()->row();
-			if ($match) {
-				return (string) $match->pengguna_id;
-			}
-		}
-		if ((int) $spObj->id > 65) {
-			return !empty($masterNotif[0]->disetujui1) ? (string) $masterNotif[0]->disetujui1 : '744';
-		}
-		return !empty($masterNotif[0]->verifikasi1) ? (string) $masterNotif[0]->verifikasi1 : '33';
+		return $this->md_surat_list->getPenandatanganSp($spObj, $masterNotif);
 	}
 
 	public function send_notif_grup_sd($id = '')

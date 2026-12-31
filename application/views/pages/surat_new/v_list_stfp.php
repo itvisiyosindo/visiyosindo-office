@@ -10,6 +10,7 @@
 <div class="row">
 	<div class="col">
 		<div class="">
+				<?php $this->load->view('pages/surat/_tombol_unduh_semua', ['jenis' => 'stfp', 'cakupan' => 'semua']); ?>
 				
 		</div>
 		<br>

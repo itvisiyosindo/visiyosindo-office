@@ -4,6 +4,32 @@ if (!defined('BASEPATH'))
 
 class md_surat_list extends CI_Model
 {
+	/** Tampilan PDF Surat Peringatan, dipakai cetak satuan dan unduh semua */
+	const MPDF_SURAT_PERINGATAN = [
+		'mode'             => 'utf-8',
+		'format'           => 'A4',
+		'orientation'      => 'P',
+		'default_font'     => 'helvetica',
+		'margin_top'       => 10,
+		'margin_right'     => 16,
+		'margin_bottom'    => 18,
+		'margin_left'      => 16,
+		'margin_footer'    => 6,
+		'simpleTables'     => true,
+		'packTableData'    => true,
+		'useSubstitutions' => false,
+		'autoScriptToLang' => false,
+		'autoLangToFont'   => false,
+		'dpi'              => 96,
+		'img_dpi'          => 96
+	];
+	const FOOTER_SURAT_PERINGATAN = '<table width="100%" style="border-top: 1.5px solid #1b56a8; padding-top: 4px; font-family: helvetica, sans-serif; font-size: 8pt; color: #6b7280;">'
+		. '<tr>'
+		. '<td align="left"><b>PT Visi Yosindo Medikal</b> &mdash; Dokumen Resmi HRD</td>'
+		. '<td align="center">Klasifikasi: Internal &amp; Rahasia &nbsp;|&nbsp; Kode: FRM-HRD-SP</td>'
+		. '<td align="right">Hal. {PAGENO} / {nbpg}</td>'
+		. '</tr></table>';
+
 	function countApprovalModal($idapproval, $modal)
 	{
 		$this->db->select('*')
@@ -2868,6 +2894,24 @@ class md_surat_list extends CI_Model
 			->order_by('p.nama', 'ASC')
 			->get()
 			->result();
+	}
+
+	/** Id penandatangan Surat Peringatan */
+	function getPenandatanganSp($spObj, $masterNotif)
+	{
+		if (!empty($spObj->id_penandatangan)) {
+			return (string) $spObj->id_penandatangan;
+		}
+		if (!empty($spObj->nama_penandatangan)) {
+			$match = $this->db->select('pengguna_id')->from('pengguna')->where('nama', $spObj->nama_penandatangan)->limit(1)->get()->row();
+			if ($match) {
+				return (string) $match->pengguna_id;
+			}
+		}
+		if ((int) $spObj->id > 65) {
+			return !empty($masterNotif[0]->disetujui1) ? (string) $masterNotif[0]->disetujui1 : '744';
+		}
+		return !empty($masterNotif[0]->verifikasi1) ? (string) $masterNotif[0]->verifikasi1 : '33';
 	}
 
 	function getSPById($id)

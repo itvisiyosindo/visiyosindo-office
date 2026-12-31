@@ -151,9 +151,12 @@
 				<div class="table-top-title">
 					<i class="fas fa-file-contract text-primary"></i> Pengajuan Berita Acara Saya
 				</div>
-				<a href="<?= base_url('surat_part_two/show/pengajuan/ba') ?>" id="btn-a-gc" class="btn btn-sm btn-success font-weight-bold" style="border-radius: 6px;">
+				<div class="d-flex" style="gap: 10px;">
+					<?php $this->load->view('pages/surat/_tombol_unduh_semua', ['jenis' => 'ba', 'cakupan' => 'milik']); ?>
+					<a href="<?= base_url('surat_part_two/show/pengajuan/ba') ?>" id="btn-a-gc" class="btn btn-sm btn-success font-weight-bold" style="border-radius: 6px;">
 				    <i class="fas fa-plus mr-1"></i> Ajukan Berita Acara
 				</a>
+				</div>
 			</div>
 			<div class="table-responsive">
 				<table class="table table-bordered" id="kt_table_1">

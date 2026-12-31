@@ -13,6 +13,7 @@
 				<a href="surat_new/show/pengajuan/sta" id="btn-a-gc" class="btn btn-sm btn-success">
 				    <i class="fas fa-plus"></i>&nbsp;&nbsp;Ajukan
 				</a>
+				<?php $this->load->view('pages/surat/_tombol_unduh_semua', ['jenis' => 'sta', 'cakupan' => 'milik']); ?>
 				
 		</div>
 		<br>

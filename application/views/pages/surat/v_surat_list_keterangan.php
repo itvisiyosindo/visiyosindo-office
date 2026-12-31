@@ -30,6 +30,7 @@
 							?>
 						</select>
 					</div>
+					<?php $this->load->view('pages/surat/_tombol_unduh_semua', ['jenis' => 'keterangan', 'cakupan' => 'semua']); ?>
 				</div>
 			</div>
 
