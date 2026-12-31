@@ -632,7 +632,8 @@ class Audit extends CI_Controller
         $user_id = sessPenggunaId();
         if (!$user_id) { redirect(base_url('auth')); return; }
 
-        $year = (int)($this->input->get('tahun') ?: date('Y'));
+        // Sama dengan halaman Audit Kinerja; jangan date('Y'), karena tahun baru belum punya data audit
+        $year = (int)($this->input->get('tahun') ?: 2026);
 
         $result = $this->md_audit_system->getTemuanForAuditee($user_id, $year);
 
