@@ -9,19 +9,50 @@
 			<option value="<?= $y ?>"><?= $y ?></option>
 		<?php } ?>
 	</select>
+<?php }
+$namaBulan = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+foreach (['dari' => 1, 'sampai' => 12] as $batas => $awal) { ?>
+	<?php if ($batas === 'sampai') { ?><span class="small text-muted">s/d</span><?php } ?>
+	<select id="bulan-<?= $batas ?>" class="form-control form-control-sm d-inline-block align-middle bulan-unduh" style="width: auto; font-weight: 600;" title="Pilih tahun dulu" disabled>
+		<?php foreach ($namaBulan as $i => $nama) { ?>
+			<option value="<?= $i + 1 ?>" <?= $i + 1 === $awal ? 'selected' : '' ?>><?= $nama ?></option>
+		<?php } ?>
+	</select>
 <?php } ?>
 <button type="button" id="btn-download-semua" class="btn btn-sm btn-success font-weight-bold text-nowrap">
 	<i class="fas fa-download mr-1"></i> Download Semua (PDF)
 </button>
 <script>
 	document.addEventListener('DOMContentLoaded', function() {
+		const pilihanTahun = $('#tahun-unduh, #tahun').first()
+		const dari = $('#bulan-dari')
+		const sampai = $('#bulan-sampai')
+
+		// Rentang bulan baru bisa dipilih setelah tahunnya dipilih
+		const aturBulan = () => {
+			const adaTahun = !!pilihanTahun.val()
+			$('.bulan-unduh').prop('disabled', !adaTahun).attr('title', adaTahun ? 'Rentang bulan surat yang diunduh' : 'Pilih tahun dulu')
+			if (!adaTahun) {
+				dari.val('1')
+				sampai.val('12')
+			}
+		}
+		pilihanTahun.on('change', aturBulan)
+		aturBulan()
+		dari.on('change', () => +dari.val() > +sampai.val() && sampai.val(dari.val()))
+		sampai.on('change', () => +sampai.val() < +dari.val() && dari.val(sampai.val()))
+
 		$('#btn-download-semua').on('click', async function() {
 			const btn = $(this)
 			const label = btn.html()
 			btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin mr-1"></i> Menyiapkan PDF, mohon tunggu...')
 			try {
-				const tahun = $('#tahun-unduh, #tahun').first().val() || ''
-				const res = await fetch('<?= base_url('surat_unduh/pdf/' . $jenis . '/' . ($cakupan ?? 'semua')) ?>?tahun=' + encodeURIComponent(tahun), {
+				const periode = new URLSearchParams({
+					tahun: pilihanTahun.val() || '',
+					dari: dari.val(),
+					sampai: sampai.val()
+				})
+				const res = await fetch('<?= base_url('surat_unduh/pdf/' . $jenis . '/' . ($cakupan ?? 'semua')) ?>?' + periode, {
 					credentials: 'same-origin'
 				})
 				if (!res.ok || !(res.headers.get('Content-Type') || '').includes('application/pdf')) {
