@@ -173,7 +173,7 @@ class Surat_unduh extends CI_Controller
         $html = preg_replace('~<head>.*?</head>~s', '', $html, 1);
       }
       $cssTerbaca = true;
-      $mpdf->WriteHTML($this->_gantiGambarHilang($html, $mpdf->noImageFile));
+      $mpdf->WriteHTML(ringankan_gambar_cetak($this->_gantiGambarHilang($html, $mpdf->noImageFile)));
       $halaman[$id] = [$awal, $mpdf->page];
     }
 

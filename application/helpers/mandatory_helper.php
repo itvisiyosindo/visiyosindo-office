@@ -645,6 +645,63 @@ function getLogTargetUrl($jenis_aksi = '', $keterangan = '', $log_id = null, $pe
 	return null;
 }
 
+/**
+ * Perkecil PNG yang sisi terpanjangnya melebihi $maks piksel. Gambar tanda tangan belasan ribu piksel
+ * membuat mPDF kehabisan waktu/memori. Mengembalikan TRUE kalau $tujuan berhasil ditulis.
+ */
+function perkecil_png($sumber, $tujuan, $maks = 1200)
+{
+	$info = @getimagesize($sumber);
+	if (!$info || $info[2] !== IMAGETYPE_PNG || max($info[0], $info[1]) <= $maks) {
+		return FALSE;
+	}
+	list($w, $h) = $info;
+	$skala = $maks / max($w, $h);
+	$wBaru = max(1, (int) round($w * $skala));
+	$hBaru = max(1, (int) round($h * $skala));
+
+	@ini_set('memory_limit', '1024M');
+	$asal = @imagecreatefrompng($sumber);
+	if (!$asal) {
+		return FALSE;
+	}
+	$hasil = imagecreatetruecolor($wBaru, $hBaru);
+	imagealphablending($hasil, FALSE);
+	imagesavealpha($hasil, TRUE);
+	imagecopyresampled($hasil, $asal, 0, 0, 0, 0, $wBaru, $hBaru, $w, $h);
+	imagedestroy($asal);
+
+	// Tulis ke file sementara dulu supaya hasil setengah jadi tidak pernah terpakai
+	$sementara = $tujuan . '.' . uniqid('', TRUE);
+	$ok = @imagepng($hasil, $sementara) && @rename($sementara, $tujuan);
+	imagedestroy($hasil);
+	if (!$ok) {
+		@unlink($sementara);
+	}
+	return $ok;
+}
+
+/**
+ * Siapkan gambar uploads/ di HTML cetak untuk mPDF: gambar raksasa diganti salinan kecil (disimpan di cache),
+ * file asli di uploads/ tidak diubah.
+ */
+function ringankan_gambar_cetak($html)
+{
+	return preg_replace_callback('~(<img[^>]*\ssrc=")(uploads/[^"]*\.png)"~i', function ($m) {
+		$asli = FCPATH . rawurldecode($m[2]);
+		$info = is_file($asli) ? @getimagesize($asli) : FALSE;
+		if (!$info || max($info[0], $info[1]) <= 2000) {
+			return $m[0];
+		}
+		$dir = APPPATH . 'cache/ttd_kecil/';
+		if (!is_dir($dir)) {
+			@mkdir($dir, 0755, TRUE);
+		}
+		$kecil = $dir . md5($m[2] . filemtime($asli) . filesize($asli)) . '.png';
+		return (is_file($kecil) || perkecil_png($asli, $kecil)) ? $m[1] . $kecil . '"' : $m[0];
+	}, $html);
+}
+
 
 /**
  * Helper untuk convert file gambar lokal menjadi Base64 Data URI
