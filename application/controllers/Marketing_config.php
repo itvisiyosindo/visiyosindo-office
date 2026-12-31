@@ -184,6 +184,60 @@ class Marketing_config extends CI_Controller
         $this->_json(['status' => 'success', 'message' => "Target KPI untuk {$scopeLabel} tahun {$tahun} berhasil disimpan ({$saved} bulan)."]);
     }
 
+    /** AJAX: aktual KPI manual satu tahun untuk satu marketing. */
+    public function kpi_manual_year()
+    {
+        $this->guardManager();
+        $tahun       = (int)$this->input->get('tahun');
+        $marketingId = (int)$this->input->get('marketing_id');
+        if ($tahun < 2020 || $tahun > 2100 || $marketingId <= 0) {
+            $this->_json(['status' => 'error', 'message' => 'Tahun atau marketing tidak valid.']);
+            return;
+        }
+        $this->_json(['status' => 'success', 'data' => (object)$this->mkt_sys->getKpiManualYear($tahun, $marketingId)]);
+    }
+
+    public function save_kpi_manual()
+    {
+        $this->guardManager();
+        $tahun       = (int)$this->input->post('tahun');
+        $marketingId = (int)$this->input->post('marketing_id');
+        $months      = $this->input->post('months');
+        $uRow = $marketingId > 0
+            ? $this->db->select('nama')->get_where('pengguna', ['pengguna_id' => $marketingId])->row()
+            : null;
+        if ($tahun < 2020 || $tahun > 2100 || !$uRow || !is_array($months)) {
+            $this->_json(['status' => 'error', 'message' => 'Data KPI manual tidak valid.']);
+            return;
+        }
+
+        $saved = 0;
+        $this->db->trans_begin();
+        try {
+            foreach ($months as $bulanKey => $row) {
+                $bulan = (int)$bulanKey;
+                if ($bulan >= 1 && $bulan <= 12 && is_array($row)
+                    && $this->mkt_sys->saveKpiManualMonth($tahun, $bulan, $marketingId, $row, (int)sessPenggunaId())) {
+                    $saved++;
+                }
+            }
+            if ($this->db->trans_status() === false) {
+                throw new RuntimeException('Transaksi KPI manual gagal.');
+            }
+            $this->db->trans_commit();
+        } catch (Throwable $e) {
+            $this->db->trans_rollback();
+            log_message('error', 'save_kpi_manual: ' . $e->getMessage());
+            $this->_json(['status' => 'error', 'message' => 'KPI manual gagal disimpan. Tidak ada data yang berubah.']);
+            return;
+        }
+
+        if ($saved > 0) {
+            addLog('KPI Marketing', "Input manual KPI {$uRow->nama} Tahun {$tahun} ({$saved} bulan berubah)");
+        }
+        $this->_json(['status' => 'success', 'message' => "KPI manual {$uRow->nama} tahun {$tahun} tersimpan ({$saved} bulan berubah)."]);
+    }
+
     private function _json(array $payload)
     {
         $this->output->set_content_type('application/json')->set_output(json_encode($payload));

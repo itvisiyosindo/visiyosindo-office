@@ -11,7 +11,7 @@ class Md_marketing_system extends CI_Model
     private static $schemaChecked       = false;
     private static $configCache         = null;
     private static $marketingUsersCache = null;
-    private const  SCHEMA_VERSION       = '20261231_crm_v4';
+    private const  SCHEMA_VERSION = '20261231_crm_v4-kpimanual';
 
     public const ACTIVITY_TYPES = [
         'FU BY PHONE',
@@ -49,6 +49,7 @@ class Md_marketing_system extends CI_Model
     {
         parent::__construct();
         date_default_timezone_set('Asia/Jakarta');
+        $this->load->library('Marketing_kpi_engine');
         $this->ensureSchema();
     }
 
@@ -118,6 +119,23 @@ class Md_marketing_system extends CI_Model
                 `updated_at` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                 PRIMARY KEY (`id`),
                 UNIQUE KEY `uniq_mkt_kpi_period` (`tahun`, `bulan`, `marketing_id`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+
+            "CREATE TABLE IF NOT EXISTS `mkt_kpi_manual` (
+                `id` INT(11) NOT NULL AUTO_INCREMENT,
+                `tahun` SMALLINT(4) NOT NULL,
+                `bulan` TINYINT(2) NOT NULL,
+                `marketing_id` INT(11) NOT NULL,
+                `laporan_funnel` INT(11) NULL DEFAULT NULL,
+                `omset` DECIMAL(18,2) NULL DEFAULT NULL,
+                `new_customer` INT(11) NULL DEFAULT NULL,
+                `closing_deal` INT(11) NULL DEFAULT NULL,
+                `penawaran` INT(11) NULL DEFAULT NULL,
+                `demo_presentasi` INT(11) NULL DEFAULT NULL,
+                `updated_by` INT(11) NULL,
+                `updated_at` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                PRIMARY KEY (`id`),
+                UNIQUE KEY `uniq_mkt_kpi_manual_period` (`tahun`, `bulan`, `marketing_id`)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
 
             "CREATE TABLE IF NOT EXISTS `mkt_opportunities` (
@@ -859,6 +877,90 @@ class Md_marketing_system extends CI_Model
         }
         $scopeTag = $marketingId > 0 ? " [MKT#{$marketingId}]" : ' [DEFAULT]';
         $this->logHistory('config', $bulan, 'kpi_target_updated', "{$tahun}-" . sprintf('%02d', $bulan) . $scopeTag, null, json_encode($data), null, 'Update Target KPI Bulanan' . $scopeTag, $userId);
+        return true;
+    }
+
+    // =========================================================================
+    // INPUT MANUAL AKTUAL KPI (6 indikator, per marketing per bulan)
+    // =========================================================================
+
+    /** Aktual manual satu tahun untuk satu marketing, dengan kunci nomor bulan. */
+    public function getKpiManualYear(int $tahun, int $marketingId): array
+    {
+        $map = [];
+        foreach ($this->_kpiManualRows(['tahun' => $tahun, 'marketing_id' => $marketingId]) as $r) {
+            $map[(int)$r['bulan']] = $r;
+        }
+        return $map;
+    }
+
+    /** Aktual manual satu bulan untuk semua marketing, dengan kunci marketing_id. */
+    public function getKpiManualMonth(int $tahun, int $bulan): array
+    {
+        $map = [];
+        foreach ($this->_kpiManualRows(['tahun' => $tahun, 'bulan' => $bulan]) as $r) {
+            $map[(int)$r['marketing_id']] = $r;
+        }
+        return $map;
+    }
+
+    private function _kpiManualRows(array $where): array
+    {
+        if (!$this->db->table_exists('mkt_kpi_manual')) {
+            return [];
+        }
+        return $this->db->where($where)->get('mkt_kpi_manual')->result_array();
+    }
+
+    /**
+     * Simpan aktual manual satu bulan. Kolom kosong = indikator itu dihitung otomatis;
+     * bila semua kolom kosong, baris bulan tersebut dihapus.
+     * Mengembalikan true hanya bila ada perubahan yang tersimpan.
+     */
+    public function saveKpiManualMonth(int $tahun, int $bulan, int $marketingId, array $payload, int $userId): bool
+    {
+        $data = [];
+        foreach (Marketing_kpi_engine::KPI6_KEYS as $key) {
+            $raw = trim((string)($payload[$key] ?? ''));
+            if ($key === 'omset') {
+                $data[$key] = $this->_parseKpiNumericMoney($raw);
+            } else {
+                $data[$key] = $raw === '' ? null : max(0, (int)$raw);
+            }
+        }
+
+        $where = ['tahun' => $tahun, 'bulan' => $bulan, 'marketing_id' => $marketingId];
+        $old   = $this->db->get_where('mkt_kpi_manual', $where)->row_array();
+        $changed = false;
+        foreach ($data as $key => $val) {
+            $oldVal = $old[$key] ?? null;
+            if (($oldVal === null) !== ($val === null) || ($val !== null && abs((float)$oldVal - (float)$val) > 0.001)) {
+                $changed = true;
+                break;
+            }
+        }
+        if (!$changed) {
+            return false;
+        }
+
+        $isEmpty = count(array_filter($data, function ($v) { return $v !== null; })) === 0;
+        if ($isEmpty) {
+            $ok = $this->db->where($where)->delete('mkt_kpi_manual');
+        } else {
+            $row = $data + ['updated_by' => $userId, 'updated_at' => date('Y-m-d H:i:s')];
+            $ok = $old
+                ? $this->db->where($where)->update('mkt_kpi_manual', $row)
+                : $this->db->insert('mkt_kpi_manual', $where + $row);
+        }
+        if (!$ok) {
+            throw new RuntimeException('Gagal menyimpan KPI manual bulan ' . $bulan);
+        }
+        $this->logHistory(
+            'config', $bulan, 'kpi_manual_updated',
+            sprintf('%04d-%02d [MKT#%d]', $tahun, $bulan, $marketingId),
+            $old ? json_encode(array_intersect_key($old, $data)) : null,
+            json_encode($data), null, 'Input manual aktual KPI Marketing', $userId
+        );
         return true;
     }
 

@@ -586,6 +586,12 @@ $exportQs = http_build_query(array_filter($f, function ($v) { return $v !== null
                     <span class="badge px-2 py-1" style="background:#ef4444;color:#fff;">&lt;60: Sangat Buruk</span>
                 </div>
             </div>
+            <?php if (!empty($can_input_kpi)): ?>
+            <div class="mb-3">
+                <button type="button" class="btn btn-sm btn-primary btn-kpi-manual"><i class="fas fa-edit mr-1"></i> Input Manual</button>
+                <small class="text-muted ml-2">Angka manual menggantikan hitungan otomatis. Kolom yang kosong tetap dihitung sistem.</small>
+            </div>
+            <?php endif; ?>
             <div class="table-responsive">
                 <table class="table table-sm table-bordered table-hover mb-0">
                     <thead class="thead-light">
@@ -630,9 +636,11 @@ $exportQs = http_build_query(array_filter($f, function ($v) { return $v !== null
                                     <?php if ($ind['pct'] !== null): ?>
                                         <div class="font-weight-bold"><?= number_format((float)$ind['pct'], 2, ',', '.') ?>%</div>
                                         <small class="text-muted text-nowrap"><?= $actDisp ?> / <?= $tgtDisp ?></small>
+                                        <?php if (!empty($ind['is_manual'])): ?><br><span class="badge badge-info">Manual</span><?php endif; ?>
                                     <?php else: ?>
                                         <span class="text-muted">-</span>
                                         <br><small class="text-muted"><?= $actDisp ?> / belum diatur</small>
+                                        <?php if (!empty($ind['is_manual'])): ?><br><span class="badge badge-info">Manual</span><?php endif; ?>
                                     <?php endif; ?>
                                 </td>
                             <?php endforeach; ?>
@@ -648,6 +656,11 @@ $exportQs = http_build_query(array_filter($f, function ($v) { return $v !== null
                                 <button type="button" class="btn btn-xs btn-outline-primary btn-kpi-detail" data-kpi='<?= htmlspecialchars(json_encode($kr), ENT_QUOTES, 'UTF-8') ?>'>
                                     <i class="fas fa-search-plus"></i> Rincian
                                 </button>
+                                <?php if (!empty($can_input_kpi)): ?>
+                                <button type="button" class="btn btn-xs btn-outline-secondary btn-kpi-manual mt-1" data-marketing="<?= (int)$kr['marketing_id'] ?>">
+                                    <i class="fas fa-edit"></i> Input
+                                </button>
+                                <?php endif; ?>
                             </td>
                         </tr>
                     <?php endforeach; ?>
@@ -757,6 +770,64 @@ $exportQs = http_build_query(array_filter($f, function ($v) { return $v !== null
         </div>
     </div>
 </div>
+<?php if (!empty($can_input_kpi)):
+    $kmPeople = [];
+    foreach ($marketing_users as $mu) { $kmPeople[(int)$mu['pengguna_id']] = $mu['nama']; }
+    foreach ($kpiRows as $kr) { $kmPeople[(int)$kr['marketing_id']] = $kr['nama_marketing']; }
+    $kmCols = ['laporan_funnel' => 'Laporan Funnel', 'omset' => 'Omzet (Rp)', 'new_customer' => 'New Customer', 'closing_deal' => 'Closing Deal', 'penawaran' => 'Penawaran', 'demo_presentasi' => 'Demo / Presentasi'];
+?>
+<!-- MODAL INPUT MANUAL AKTUAL KPI -->
+<div class="modal fade" id="modalKpiManual" tabindex="-1">
+    <div class="modal-dialog modal-xl">
+        <form class="modal-content" id="formKpiManual" autocomplete="off">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title">Input Manual KPI Marketing</h5>
+                <button type="button" class="close text-white" data-dismiss="modal">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div class="form-row mb-2">
+                    <div class="col-md-5">
+                        <label class="small font-weight-bold mb-1" for="kmMarketing">Marketing</label>
+                        <select id="kmMarketing" name="marketing_id" class="form-control form-control-sm">
+                            <?php foreach ($kmPeople as $kmId => $kmNama): ?>
+                                <option value="<?= $kmId ?>"><?= htmlspecialchars($kmNama) ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="small font-weight-bold mb-1" for="kmTahun">Tahun</label>
+                        <select id="kmTahun" name="tahun" class="form-control form-control-sm">
+                            <?php for ($y = min((int)$f['tahun'], (int)date('Y') - 1); $y <= max((int)$f['tahun'], (int)date('Y')); $y++): ?>
+                                <option value="<?= $y ?>" <?= $y === (int)$f['tahun'] ? 'selected' : '' ?>><?= $y ?></option>
+                            <?php endfor; ?>
+                        </select>
+                    </div>
+                </div>
+                <p class="small text-muted mb-2">Isi angka hasilnya (aktual), bukan persentase. Kosongkan kolom yang mau dihitung otomatis. Isi 0 kalau hasilnya memang nol. Target diatur di <a href="<?= base_url('marketing_config?tahun=' . (int)$f['tahun'] . '&tab=targets') ?>">Master Konfigurasi</a>.</p>
+                <div class="table-responsive">
+                    <table class="table table-sm table-bordered mb-0">
+                        <thead class="thead-light"><tr><th>Bulan</th><?php foreach ($kmCols as $kmLbl): ?><th class="text-center"><?= $kmLbl ?></th><?php endforeach; ?></tr></thead>
+                        <tbody>
+                        <?php foreach ($namaBulanId as $kmBln => $kmBlnNama): ?>
+                            <tr>
+                                <td class="font-weight-bold align-middle"><?= ucfirst(strtolower($kmBlnNama)) ?></td>
+                                <?php foreach ($kmCols as $kmKey => $kmLbl): ?>
+                                    <td><input type="text" inputmode="numeric" class="form-control form-control-sm text-right km-input" style="min-width: <?= $kmKey === 'omset' ? 140 : 80 ?>px;" name="months[<?= $kmBln ?>][<?= $kmKey ?>]" data-bulan="<?= $kmBln ?>" data-key="<?= $kmKey ?>" aria-label="<?= $kmLbl . ' ' . ucfirst(strtolower($kmBlnNama)) ?>"></td>
+                                <?php endforeach; ?>
+                            </tr>
+                        <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-sm btn-light" data-dismiss="modal">Batal</button>
+                <button type="submit" class="btn btn-sm btn-primary" id="kmSimpan"><i class="fas fa-save mr-1"></i> Simpan</button>
+            </div>
+        </form>
+    </div>
+</div>
+<?php endif; ?>
 </div><!-- /.mkt-v2 -->
 
 <script>
@@ -832,7 +903,7 @@ document.addEventListener('DOMContentLoaded', function() {
             const ind = p6.indicators[k];
             const fmtV = v => ind.is_money ? ('Rp ' + Math.round(Number(v || 0)).toLocaleString('id-ID')) : Number(v || 0).toLocaleString('id-ID');
             const pctStr = ind.pct != null ? (Number(ind.pct).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '%') : '<span class="text-muted">Target belum diatur</span>';
-            html += `<tr><td class="font-weight-bold">${escHtml(ind.label)}</td><td class="small text-muted">${escHtml(sourceNotes[k] || '-')}</td><td class="text-right">${fmtV(ind.actual)}</td><td class="text-right">${ind.target != null ? fmtV(ind.target) : '-'}</td><td class="text-right font-weight-bold">${pctStr}</td></tr>`;
+            html += `<tr><td class="font-weight-bold">${escHtml(ind.label)}</td><td class="small text-muted">${escHtml(ind.is_manual ? 'Input manual' : (sourceNotes[k] || '-'))}</td><td class="text-right">${fmtV(ind.actual)}</td><td class="text-right">${ind.target != null ? fmtV(ind.target) : '-'}</td><td class="text-right font-weight-bold">${pctStr}</td></tr>`;
         });
         html += `<tr class="table-light font-weight-bold"><td colspan="4" class="text-right">TOTAL PENILAIAN (Rata-rata)</td><td class="text-right">${escHtml(totDisp)} <span class="badge ml-1" style="background:${escHtml(kat.bg)};color:${escHtml(kat.color)};">${escHtml(kat.label)}</span></td></tr>`;
         html += '</tbody></table>';
@@ -848,6 +919,55 @@ document.addEventListener('DOMContentLoaded', function() {
         $('#kdBody').html(html);
         $('#modalKpiDetail').modal('show');
     });
+
+    // --- Input manual aktual KPI ---
+    const kmDigits = v => String(v == null ? '' : v).replace(/\D/g, '');
+    const kmFormat = v => v === '' ? '' : v.replace(/^0+(?=\d)/, '').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    let kmReq = 0;
+    function kmLoad() {
+        const req = ++kmReq;
+        $('.km-input').val('').prop('disabled', true);
+        $('#kmSimpan').prop('disabled', true);
+        $.getJSON('<?= base_url('marketing_config/kpi_manual_year') ?>', { tahun: $('#kmTahun').val(), marketing_id: $('#kmMarketing').val() })
+            .done(res => {
+                if (req !== kmReq) return;
+                if (!res || res.status !== 'success') {
+                    Swal.fire('Gagal', (res && res.message) || 'Data KPI manual gagal dimuat.', 'error');
+                    return;
+                }
+                $('.km-input').each(function() {
+                    const row = res.data[$(this).data('bulan')];
+                    const val = row ? row[$(this).data('key')] : null;
+                    $(this).val(val == null ? '' : kmFormat(String(Math.round(Number(val)))));
+                }).prop('disabled', false);
+                $('#kmSimpan').prop('disabled', false);
+            })
+            .fail(() => { if (req === kmReq) Swal.fire('Error', 'Data KPI manual gagal dimuat.', 'error'); });
+    }
+    $(document).on('click', '.btn-kpi-manual', function() {
+        const mkt = $(this).data('marketing') || '<?= (int)($f['marketing_id'] ?? 0) ?>';
+        if ($('#kmMarketing option[value="' + mkt + '"]').length) $('#kmMarketing').val(String(mkt));
+        $('#modalKpiManual').modal('show');
+        kmLoad();
+    });
+    $('#kmMarketing, #kmTahun').on('change', kmLoad);
+    $('.km-input').on('input', function() { this.value = kmFormat(kmDigits(this.value)); });
+    $('#formKpiManual').on('submit', function(e) {
+        e.preventDefault();
+        const data = $(this).serializeArray().map(x => x.name.indexOf('months[') === 0 ? { name: x.name, value: kmDigits(x.value) } : x);
+        $('#kmSimpan').prop('disabled', true);
+        $.post('<?= base_url('marketing_config/save_kpi_manual') ?>', data, null, 'json')
+            .done(res => {
+                if (res && res.status === 'success') {
+                    Swal.fire('Tersimpan', res.message, 'success').then(() => { location.hash = 'tabKpi'; location.reload(); });
+                } else {
+                    $('#kmSimpan').prop('disabled', false);
+                    Swal.fire('Gagal', (res && res.message) || 'KPI manual gagal disimpan.', 'error');
+                }
+            })
+            .fail(() => { $('#kmSimpan').prop('disabled', false); Swal.fire('Error', 'Gagal terhubung ke server.', 'error'); });
+    });
+    if (location.hash === '#tabKpi') $('a[href="#tabKpi"]').tab('show');
 
     $('#btnSendOverdueWa').on('click', function() {
         Swal.fire({
