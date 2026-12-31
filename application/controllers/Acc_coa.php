@@ -102,8 +102,19 @@ class Acc_coa extends CI_Controller
         $catatan    = trim((string) $this->input->post('catatan', true));
         $isActive   = $this->input->post('is_active', true) === '0' ? 0 : 1;
 
+        if ($id === 0 && $kodeAkun === '' && $namaAkun !== '') {
+            $sug = $this->md_acc_core->suggestNextCoaCode($parentId, '', $tipeAkun);
+            $kodeAkun = $sug['kode_akun'];
+            if ($parentId <= 0 && !empty($sug['parent_id'])) {
+                $parentId = (int) $sug['parent_id'];
+            }
+            if ($tipeAkun === '' && !empty($sug['tipe_akun'])) {
+                $tipeAkun = (string) $sug['tipe_akun'];
+            }
+        }
+
         if ($kodeAkun === '' || $namaAkun === '' || $tipeAkun === '') {
-            ajaxReturnDie('error', 'Kode Akun, Nama Akun, dan Tipe Akun wajib diisi.');
+            ajaxReturnDie('error', 'Nama Akun dan Tipe Akun wajib diisi (Kode Akun boleh dikosongkan untuk otomatis).');
         }
 
         $meta = $this->md_acc_core->resolveCoaType($tipeAkun);
@@ -182,10 +193,20 @@ class Acc_coa extends CI_Controller
         }
         addlog($id > 0 ? 'Edit COA' : 'Tambah COA', ($id > 0 ? 'Mengedit' : 'Menambahkan') . ' akun ' . $kodeAkun . ' - ' . $namaAkun);
 
-        ajaxReturnDie('success', 'Akun Perkiraan berhasil disimpan.', [
+        ajaxReturnDie('success', 'Akun Perkiraan berhasil disimpan (' . $kodeAkun . ').', [
             'id'             => $savedId,
+            'kode_akun'      => $kodeAkun,
             'parent_options' => $this->md_acc_core->getCoaHeaderOptions(),
         ]);
+    }
+
+    public function ajax_next_kode()
+    {
+        $this->_requireAjaxAccess();
+        $parentId = (int) $this->input->get_post('parent_id', true);
+        $tipeAkun = trim((string) $this->input->get_post('tipe_akun', true));
+        $sug = $this->md_acc_core->suggestNextCoaCode($parentId, '', $tipeAkun);
+        ajaxReturnDie('success', 'OK', $sug);
     }
 
     public function ajax_toggle($id = 0)
@@ -229,7 +250,7 @@ class Acc_coa extends CI_Controller
 
         $headers = ['No. Akun', 'Nama Akun', 'Tipe Akun', 'Sub Akun Dari', 'Header (Ya/Tidak)', 'Mata Uang', 'Catatan'];
         $samples = [
-            ['1-1106', 'Bank BNI Operasional', 'Kas & Bank', '1-1100', 'Tidak', 'IDR', 'Rekening BNI Pusat'],
+            ['', 'Bank BNI Operasional (Kosongkan No. Akun = Otomatis)', 'Kas & Bank', '1-1100', 'Tidak', 'IDR', 'Nomor akun otomatis berurut'],
             ['6-1008', 'Beban Alat Tulis & Kantor', 'Beban', '6-0000', 'Tidak', 'IDR', 'ATK operasional'],
         ];
 
@@ -372,26 +393,26 @@ class Acc_coa extends CI_Controller
             ajaxReturnDie('error', 'File kosong atau tidak memiliki baris data.');
         }
 
-        // Detect header columns flexibly (Accurate Indonesian & English exports)
+        // Detect header columns flexibly (Accurate Indonesian & English exports; No. Akun boleh kosong/otomatis)
         $headerIdx = 0;
         $colMap    = [];
         for ($i = 0; $i < min(5, count($rawRows)); $i++) {
             $candidate = $this->_mapImportHeaderRow($rawRows[$i]);
-            if (isset($candidate['kode_akun']) && isset($candidate['nama_akun'])) {
+            if (isset($candidate['nama_akun']) && (isset($candidate['kode_akun']) || isset($candidate['parent_kode']) || isset($candidate['tipe_akun']))) {
                 $colMap    = $candidate;
                 $headerIdx = $i;
                 break;
             }
         }
 
-        if (!isset($colMap['kode_akun']) || !isset($colMap['nama_akun'])) {
-            ajaxReturnDie('error', 'Kolom header "No. Akun / Kode Akun" dan "Nama Akun" tidak ditemukan. Gunakan template atau file export COA Accurate.');
+        if (!isset($colMap['nama_akun'])) {
+            ajaxReturnDie('error', 'Kolom header "Nama Akun" tidak ditemukan. Gunakan template atau file export COA Accurate.');
         }
 
         $parsed = [];
         for ($i = $headerIdx + 1; $i < count($rawRows); $i++) {
             $row = $rawRows[$i];
-            $kode = trim((string) ($row[$colMap['kode_akun']] ?? ''));
+            $kode = isset($colMap['kode_akun']) ? trim((string) ($row[$colMap['kode_akun']] ?? '')) : '';
             $nama = trim((string) ($row[$colMap['nama_akun']] ?? ''));
             if ($kode === '' && $nama === '') {
                 continue;
@@ -402,7 +423,7 @@ class Acc_coa extends CI_Controller
             $parsed[] = [
                 'kode_akun'     => $kode,
                 'nama_akun'     => $nama,
-                'tipe_akun'     => isset($colMap['tipe_akun']) ? trim((string) ($row[$colMap['tipe_akun']] ?? 'BEBAN')) : 'BEBAN',
+                'tipe_akun'     => isset($colMap['tipe_akun']) ? trim((string) ($row[$colMap['tipe_akun']] ?? '')) : '',
                 'parent_kode'   => isset($colMap['parent_kode']) ? trim((string) ($row[$colMap['parent_kode']] ?? '')) : '',
                 'is_header'     => $isHeader,
                 'currency_code' => isset($colMap['currency_code']) ? trim((string) ($row[$colMap['currency_code']] ?? 'IDR')) : 'IDR',

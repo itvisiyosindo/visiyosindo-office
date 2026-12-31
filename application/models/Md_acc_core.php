@@ -1102,7 +1102,190 @@ class Md_acc_core extends CI_Model
     }
 
     /**
+    /**
+     * Pure helper: hitung kode akun anak berikutnya yang berurut & bebas bentrok.
+     * Contoh: parent '1-1100' + sibling ['1-1101'..'1-1105'] -> '1-1106';
+     * parent '6-0000' + sibling ['6-1001'..'6-1007'] -> '6-1008';
+     * parent '1-1100' tanpa sibling -> '1-1101'; parent '1-1105' tanpa sibling -> '1-1105.01'.
+     */
+    public static function computeNextChildCode($parentCode, array $siblingCodes, array $allExistingCodes = [])
+    {
+        $used = [];
+        foreach ($allExistingCodes as $c) {
+            $u = strtoupper(trim((string) $c));
+            if ($u !== '') {
+                $used[$u] = true;
+            }
+        }
+        foreach ($siblingCodes as $c) {
+            $u = strtoupper(trim((string) $c));
+            if ($u !== '') {
+                $used[$u] = true;
+            }
+        }
+
+        $prefix = '';
+        $num    = 0;
+        $padLen = 0;
+
+        $bestNum = -1;
+        foreach ($siblingCodes as $sc) {
+            $sc = trim((string) $sc);
+            if (preg_match('/^(.*?)(\d+)$/', $sc, $m)) {
+                $val = (int) $m[2];
+                if ($val >= $bestNum) {
+                    $bestNum = $val;
+                    $prefix  = $m[1];
+                    $num     = $val + 1;
+                    $padLen  = strlen($m[2]);
+                }
+            }
+        }
+
+        if ($bestNum < 0) {
+            $p = trim((string) $parentCode);
+            if ($p !== '' && preg_match('/^(.*?)(\d+)$/', $p, $pm)) {
+                $tail    = $pm[2];
+                $tailVal = (int) $tail;
+                if (substr($tail, -1) === '0') {
+                    $prefix = $pm[1];
+                    $num    = $tailVal + 1;
+                    $padLen = strlen($tail);
+                } else {
+                    $prefix = $p . '.';
+                    $num    = 1;
+                    $padLen = 2;
+                }
+            } elseif ($p !== '') {
+                $prefix = $p . '-';
+                $num    = 1;
+                $padLen = 2;
+            } else {
+                $prefix = '6-1';
+                $num    = 1;
+                $padLen = 3;
+            }
+        }
+
+        for ($tries = 0; $tries < 10000; $tries++) {
+            $cand = $prefix . str_pad((string) $num, $padLen, '0', STR_PAD_LEFT);
+            if (!isset($used[strtoupper($cand)])) {
+                return $cand;
+            }
+            $num++;
+        }
+        return $prefix . $num;
+    }
+
+    public function findCoaParent($parentRef = '', $tipeKode = '')
+    {
+        $ref = trim((string) $parentRef);
+        if ($ref !== '') {
+            $byKode = $this->getCoaByKode($ref);
+            if ($byKode) {
+                return $byKode;
+            }
+            $byNama = $this->db->where('LOWER(TRIM(nama_akun)) =', strtolower($ref))
+                ->order_by('is_header', 'DESC')
+                ->order_by('level_akun', 'ASC')
+                ->limit(1)
+                ->get('acc_coa')->row();
+            if ($byNama) {
+                return $byNama;
+            }
+        }
+        $tk = strtoupper(trim((string) $tipeKode));
+        if ($tk !== '') {
+            $hdr = $this->db->where('tipe_akun', $tk)
+                ->where('is_header', 1)
+                ->where('is_active', 1)
+                ->order_by('level_akun', 'DESC')
+                ->order_by('kode_akun', 'ASC')
+                ->limit(1)
+                ->get('acc_coa')->row();
+            if ($hdr) {
+                return $hdr;
+            }
+        }
+        return null;
+    }
+
+    public function suggestNextCoaCode($parentId = 0, $parentRef = '', $tipeRaw = '', array $extraUsed = [], array $extraSiblings = [])
+    {
+        $meta = $tipeRaw !== '' ? $this->resolveCoaType($tipeRaw) : null;
+        $parent = null;
+        if ((int) $parentId > 0) {
+            $parent = $this->getCoaById((int) $parentId);
+        }
+        if (!$parent) {
+            $parent = $this->findCoaParent($parentRef, $meta ? $meta['kode'] : '');
+        }
+
+        $allRows  = $this->db->select('kode_akun')->get('acc_coa')->result();
+        $allCodes = array_merge(
+            array_map(function ($x) { return (string) $x->kode_akun; }, $allRows),
+            $extraUsed
+        );
+
+        $siblings = $extraSiblings;
+        if ($parent) {
+            $sibRows = $this->db->select('kode_akun')
+                ->where('parent_id', (int) $parent->id)
+                ->order_by('kode_akun', 'ASC')
+                ->get('acc_coa')->result();
+            foreach ($sibRows as $sr) {
+                $siblings[] = (string) $sr->kode_akun;
+            }
+            $nextCode = self::computeNextChildCode((string) $parent->kode_akun, $siblings, $allCodes);
+            return [
+                'kode_akun'   => $nextCode,
+                'parent_id'   => (int) $parent->id,
+                'parent_kode' => (string) $parent->kode_akun,
+                'tipe_akun'   => $meta ? $meta['kode'] : (string) $parent->tipe_akun,
+            ];
+        }
+
+        // Fallback tanpa parent: cari berdasarkan prefix kelompok tipe akun
+        $prefixByGroup = [
+            'KAS_BANK'            => '1-1100',
+            'PIUTANG'             => '1-1200',
+            'PERSEDIAAN'          => '1-1300',
+            'ASET_LANCAR_LAIN'    => '1-1400',
+            'ASET_TETAP'          => '1-2100',
+            'AKUM_PENYUSUTAN'     => '1-2200',
+            'ASET_LAINNYA'        => '1-3000',
+            'HUTANG_USAHA'        => '2-1100',
+            'LIABILITAS_PENDEK'   => '2-1200',
+            'LIABILITAS_PANJANG'  => '2-2000',
+            'EKUITAS'             => '3-1000',
+            'PENDAPATAN'          => '4-1000',
+            'HPP'                 => '5-1000',
+            'BEBAN'               => '6-1000',
+            'PENDAPATAN_LAIN'     => '7-1000',
+            'BEBAN_LAIN'          => '8-1000',
+        ];
+        $tk = $meta ? $meta['kode'] : 'BEBAN';
+        $baseCode = $prefixByGroup[$tk] ?? '6-1000';
+        $typeSibs = $this->db->select('kode_akun')
+            ->where('tipe_akun', $tk)
+            ->where('is_header', 0)
+            ->order_by('kode_akun', 'ASC')
+            ->get('acc_coa')->result();
+        foreach ($typeSibs as $ts) {
+            $siblings[] = (string) $ts->kode_akun;
+        }
+        $nextCode = self::computeNextChildCode($baseCode, $siblings, $allCodes);
+        return [
+            'kode_akun'   => $nextCode,
+            'parent_id'   => 0,
+            'parent_kode' => '',
+            'tipe_akun'   => $tk,
+        ];
+    }
+
+    /**
      * Upsert COA rows parsed from Accurate Excel/CSV import.
+     * Jika `kode_akun` dikosongkan, otomatis menghasilkan nomor akun berurut berdasarkan `Sub Akun Dari` / `Tipe Akun`.
      */
     public function importCoaRows($rows, $userId = null)
     {
@@ -1111,6 +1294,9 @@ class Md_acc_core extends CI_Model
         $skipped  = 0;
         $errors   = [];
         $now      = date('Y-m-d H:i:s');
+
+        $usedCodesBatch   = [];
+        $sibCodesByParent = [];
 
         // Pass 1: Upsert accounts first (parent resolved in Pass 2 if needed)
         $pendingParents = [];
@@ -1124,19 +1310,63 @@ class Md_acc_core extends CI_Model
             $curr     = strtoupper(trim((string) ($r['currency_code'] ?? 'IDR'))) ?: 'IDR';
             $catatan  = trim((string) ($r['catatan'] ?? ''));
 
-            if ($kode === '' || $nama === '') {
+            if ($nama === '') {
                 $skipped++;
                 continue;
+            }
+
+            // Resolve parent by kode OR nama akun (agar kolom Sub Akun Dari bisa diisi kode atau nama induk)
+            $resolvedParent = $this->findCoaParent($parentKd, '');
+            if ($resolvedParent) {
+                $parentKd = (string) $resolvedParent->kode_akun;
+                if ($tipeRaw === '') {
+                    $tipeRaw = (string) $resolvedParent->tipe_akun;
+                }
+            } elseif ($tipeRaw === '') {
+                $tipeRaw = 'BEBAN';
             }
 
             $meta = $this->resolveCoaType($tipeRaw);
             if (!$meta) {
-                $errors[] = "Baris {$lineNo} ({$kode}): Tipe akun '{$tipeRaw}' tidak dikenali.";
+                $errors[] = "Baris {$lineNo} ({$nama}): Tipe akun '{$tipeRaw}' tidak dikenali.";
                 $skipped++;
                 continue;
             }
 
-            $existing = $this->getCoaByKode($kode);
+            // Jika No. Akun dikosongkan: cek dulu apakah nama akun sudah ada di bawah induk yg sama, kalau belum auto-generate kode berurut
+            $existing = null;
+            if ($kode === '') {
+                $this->db->where('LOWER(TRIM(nama_akun)) =', strtolower($nama));
+                if ($resolvedParent) {
+                    $this->db->where('parent_id', (int) $resolvedParent->id);
+                }
+                $existing = $this->db->limit(1)->get('acc_coa')->row();
+                if ($existing) {
+                    $kode = (string) $existing->kode_akun;
+                } else {
+                    $pKey = $resolvedParent ? ('P:' . $resolvedParent->id) : ('T:' . $meta['kode']);
+                    $sug = $this->suggestNextCoaCode(
+                        $resolvedParent ? (int) $resolvedParent->id : 0,
+                        $parentKd,
+                        $meta['kode'],
+                        $usedCodesBatch,
+                        $sibCodesByParent[$pKey] ?? []
+                    );
+                    $kode = $sug['kode_akun'];
+                    if ($parentKd === '' && !empty($sug['parent_kode'])) {
+                        $parentKd = $sug['parent_kode'];
+                    }
+                    $usedCodesBatch[] = $kode;
+                    $sibCodesByParent[$pKey][] = $kode;
+                }
+            } else {
+                $existing = $this->getCoaByKode($kode);
+                $usedCodesBatch[] = $kode;
+                if ($resolvedParent) {
+                    $sibCodesByParent['P:' . $resolvedParent->id][] = $kode;
+                }
+            }
+
             $payload  = [
                 'kode_akun'        => $kode,
                 'nama_akun'        => $nama,
@@ -1170,7 +1400,7 @@ class Md_acc_core extends CI_Model
 
         // Pass 2: Link parent_id and calculate level_akun
         foreach ($pendingParents as $pp) {
-            $parent = $this->getCoaByKode($pp['parent_kode']);
+            $parent = $this->findCoaParent($pp['parent_kode'], '');
             if ($parent && (int) $parent->id !== (int) $pp['id']) {
                 $level = min(5, (int) $parent->level_akun + 1);
                 $this->db->where('id', $pp['id'])->update('acc_coa', [

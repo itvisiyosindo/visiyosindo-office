@@ -1,0 +1,48 @@
+<?php
+define('BASEPATH', __DIR__ . '/../');
+if (!class_exists('CI_Model')) {
+    class CI_Model {}
+}
+require_once __DIR__ . '/../application/models/Md_acc_core.php';
+
+function assert_coa($cond, $msg)
+{
+    if (!$cond) {
+        fwrite(STDERR, "FAIL: {$msg}\n");
+        exit(1);
+    }
+}
+
+// 1. Sequential next code under parent with existing siblings (1-1100 -> 1-1106)
+$n1 = Md_acc_core::computeNextChildCode('1-1100', ['1-1101', '1-1102', '1-1105'], ['1-1100', '1-1101', '1-1102', '1-1105']);
+assert_coa($n1 === '1-1106', 'Next sibling under 1-1100 is 1-1106 (got ' . $n1 . ')');
+
+// 2. Sequential under 6-0000 with existing 6-1007 -> 6-1008
+$n2 = Md_acc_core::computeNextChildCode('6-0000', ['6-1001', '6-1007'], ['6-0000', '6-1001', '6-1007']);
+assert_coa($n2 === '6-1008', 'Next sibling under 6-0000 is 6-1008 (got ' . $n2 . ')');
+
+// 3. First child under header ending in 0 (1-1400 -> 1-1401)
+$n3 = Md_acc_core::computeNextChildCode('1-1400', [], ['1-1400']);
+assert_coa($n3 === '1-1401', 'First child under 1-1400 is 1-1401 (got ' . $n3 . ')');
+
+// 4. First child under non-zero ending account (1-1105 -> 1-1105.01)
+$n4 = Md_acc_core::computeNextChildCode('1-1105', [], ['1-1105']);
+assert_coa($n4 === '1-1105.01', 'Sub-child under 1-1105 is 1-1105.01 (got ' . $n4 . ')');
+
+// 5. Collision avoidance skips already-taken codes
+$n5 = Md_acc_core::computeNextChildCode('1-1100', ['1-1105'], ['1-1106', '1-1107']);
+assert_coa($n5 === '1-1108', 'Collision skips 1-1106 & 1-1107 to 1-1108 (got ' . $n5 . ')');
+
+// 6. Batch sequential simulation (3 blank rows under 1-1100 -> 1-1106, 1-1107, 1-1108)
+$used = ['1-1100', '1-1105'];
+$sibs = ['1-1105'];
+$gen  = [];
+for ($i = 0; $i < 3; $i++) {
+    $c = Md_acc_core::computeNextChildCode('1-1100', $sibs, $used);
+    $gen[] = $c;
+    $used[] = $c;
+    $sibs[] = $c;
+}
+assert_coa($gen === ['1-1106', '1-1107', '1-1108'], 'Batch generates 1-1106, 1-1107, 1-1108');
+
+echo "ALL COA AUTO-NUMBER TESTS PASSED!\n";

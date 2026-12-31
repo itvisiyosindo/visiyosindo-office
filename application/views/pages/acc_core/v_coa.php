@@ -133,8 +133,8 @@
                 <div class="modal-body">
                     <div class="row">
                         <div class="col-md-4 mb-3">
-                            <label class="acc-form-label">Kode Akun <span class="text-danger">*</span></label>
-                            <input type="text" class="form-control" name="kode_akun" id="coa_kode_akun" placeholder="Contoh: 1-1106" required>
+                            <label class="acc-form-label">Kode Akun <small class="text-muted">(otomatis jika kosong)</small></label>
+                            <input type="text" class="form-control" name="kode_akun" id="coa_kode_akun" placeholder="Otomatis berurut saat pilih induk">
                         </div>
                         <div class="col-md-8 mb-3">
                             <label class="acc-form-label">Nama Akun Perkiraan <span class="text-danger">*</span></label>
@@ -217,7 +217,7 @@
                         <strong>Panduan Import dari Accurate Desktop / Accurate Online:</strong>
                         <ul class="mb-0 pl-3 mt-1">
                             <li>Export <strong>Daftar Akun</strong> dari Accurate ke Excel (<code>.xlsx</code> / <code>.xls</code>) atau CSV (<code>.csv</code>), atau gunakan <a href="<?= base_url('acc_coa/download_template') ?>" class="font-weight-bold">Template Excel VYM</a>.</li>
-                            <li>Kolom yang dikenali otomatis: <code>No. Akun</code>, <code>Nama Akun</code>, <code>Tipe Akun</code> (Bahasa Indonesia/Inggris Accurate), <code>Sub Akun Dari</code>, <code>Header (Ya/Tidak)</code>, <code>Mata Uang</code>.</li>
+                            <li>Kolom yang dikenali otomatis: <code>No. Akun</code> <em>(boleh dikosongkan — sistem otomatis membuat nomor berurut)</em>, <code>Nama Akun</code>, <code>Tipe Akun</code> (Bahasa Indonesia/Inggris Accurate), <code>Sub Akun Dari</code> (bisa isi kode seperti <code>1-1100</code> atau nama induk seperti <code>Kas &amp; Bank</code>), <code>Header (Ya/Tidak)</code>, <code>Mata Uang</code>.</li>
                             <li>Jika Kode Akun sudah ada, sistem akan <strong>memperbarui</strong> nama/tipe/induk akun secara aman tanpa menghapus relasi jurnal.</li>
                         </ul>
                     </div>
@@ -357,8 +357,32 @@ document.addEventListener('DOMContentLoaded', function() {
         loadCoaList();
     });
 
+    var coaCodeManual = false;
+    function suggestNextCoaCode() {
+        if (parseInt($('#coa_id').val() || '0', 10) > 0 || coaCodeManual) return;
+        $.getJSON(baseUrl + 'acc_coa/ajax_next_kode', {
+            parent_id: $('#coa_parent_id').val() || 0,
+            tipe_akun: $('#coa_tipe_akun').val() || ''
+        }, function(res) {
+            if (res && res.status === 'success' && res.data && res.data.kode_akun) {
+                if (!coaCodeManual) $('#coa_kode_akun').val(res.data.kode_akun);
+                if (parseInt($('#coa_parent_id').val() || '0', 10) > 0 && res.data.tipe_akun) {
+                    $('#coa_tipe_akun').val(res.data.tipe_akun);
+                }
+            }
+        });
+    }
+    $('#coa_kode_akun').on('input', function() { coaCodeManual = ($(this).val().trim() !== ''); });
+    $('#coa_parent_id, #coa_tipe_akun').on('change', function() {
+        if (parseInt($('#coa_id').val() || '0', 10) === 0) {
+            coaCodeManual = false;
+            suggestNextCoaCode();
+        }
+    });
+
     $('#btnAddCoa').on('click', function() {
         $('#formCoa')[0].reset();
+        coaCodeManual = false;
         $('#coa_id').val('0');
         $('#coa_parent_id').val('0');
         $('#coa_currency_code').val('IDR');
@@ -366,6 +390,7 @@ document.addEventListener('DOMContentLoaded', function() {
         $('#coa_is_header').prop('checked', false);
         $('#modalCoaTitle').html('<i class="fas fa-plus-circle mr-2"></i>Tambah Akun Perkiraan');
         $('#modalCoa').modal('show');
+        suggestNextCoaCode();
     });
 
     $(document).on('click', '.btn-edit-coa', function() {
