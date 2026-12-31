@@ -73,10 +73,13 @@
 			} else if ($data_sijk[0]->ttd_1 == 2) {
 				echo '<span class="btn btn-danger">Ditolak GA</span>';
 			}
-			if (!empty($data_sijk[0]->id_backup)) {
-				echo !empty($data_sijk[0]->ttd_backup)
-					? ' <span class="btn btn-info btn-sm"><i class="fas fa-user-check"></i> Disetujui Backup</span>'
-					: ' <span class="btn btn-secondary btn-sm"><i class="fas fa-clock"></i> Menunggu Backup</span>';
+			$backupTercatat = array_filter($backup_cuti, function ($b) { return !empty($b->tercatat); });
+			$backupSetuju   = array_filter($backupTercatat, function ($b) { return !empty($b->disetujui); });
+			if (!empty($backupTercatat)) {
+				$hitungBackup = count($backupTercatat) > 1 ? ' (' . count($backupSetuju) . '/' . count($backupTercatat) . ')' : '';
+				echo count($backupSetuju) === count($backupTercatat)
+					? ' <span class="btn btn-info btn-sm"><i class="fas fa-user-check"></i> Disetujui Backup' . $hitungBackup . '</span>'
+					: ' <span class="btn btn-secondary btn-sm"><i class="fas fa-clock"></i> Menunggu Backup' . $hitungBackup . '</span>';
 			}
 			if (!empty($data_sijk[0]->id_atasan)) {
 				echo !empty($data_sijk[0]->ttd_atasan)
@@ -124,10 +127,10 @@
 					</tr>
 					<tr>
 						<td>Backup Pekerjaan </td>
-						<td>:&nbsp;&nbsp; <?php if (!empty($backup_cuti)): ?>
-							<b><?= htmlspecialchars($backup_cuti->nama) ?></b> (<?= htmlspecialchars($backup_cuti->jabatan ?? '-') ?>)
-							<span class="badge badge-<?= $backup_cuti->disetujui ? 'success' : 'warning' ?>"><?= $backup_cuti->disetujui ? 'Bersedia' : 'Menunggu persetujuan backup' ?></span>
-						<?php else: ?>-<?php endif; ?></td>
+						<td>:&nbsp;&nbsp; <?php foreach ($backup_cuti as $n => $b): ?><?= $n > 0 ? '<br>&nbsp;&nbsp;&nbsp;' : '' ?>
+							<b><?= htmlspecialchars($b->nama) ?></b> (<?= htmlspecialchars($b->jabatan ?? '-') ?>)
+							<span class="badge badge-<?= $b->disetujui ? 'success' : 'warning' ?>"><?= $b->disetujui ? 'Bersedia' : 'Menunggu persetujuan backup' ?></span>
+						<?php endforeach; ?><?= empty($backup_cuti) ? '-' : '' ?></td>
 					</tr>
 					</tr>
 
@@ -227,43 +230,40 @@
 						</tr>
 					</tbody>
 
-						<?php if (!empty($data_sijk[0]->id_backup) || !empty($data_sijk[0]->id_atasan)): ?>
-							<?php
-							$ci =& get_instance();
-							$backupUser = !empty($data_sijk[0]->id_backup) ? $ci->md_pengguna->getById($data_sijk[0]->id_backup) : [];
-							$atasanUser = !empty($data_sijk[0]->id_atasan) ? $ci->md_pengguna->getById($data_sijk[0]->id_atasan) : [];
-							$ttdBackupImg = (!empty($data_sijk[0]->ttd_backup) && !empty($data_sijk[0]->id_backup)) ? ($img_path . "ttd_" . $data_sijk[0]->id_backup . ".png") : ($img_path . "ttd_notyet2.png");
-							$ttdAtasanImg = (!empty($data_sijk[0]->ttd_atasan) && !empty($data_sijk[0]->id_atasan)) ? ($img_path . "ttd_" . $data_sijk[0]->id_atasan . ".png") : ($img_path . "ttd_notyet2.png");
-							?>
+						<?php
+						$ci =& get_instance();
+						$atasanUser = !empty($data_sijk[0]->id_atasan) ? ($ci->md_pengguna->getById($data_sijk[0]->id_atasan)[0] ?? null) : null;
+						?>
+						<?php foreach (Md_surat_part_two::susunTtdPendukung($backup_cuti, $atasanUser, !empty($data_sijk[0]->ttd_atasan)) as $baris): ?>
 							<tr><td colspan="5" style="height: 20px;"></td></tr>
 							<tr>
-								<td style="text-align:center;"><?= !empty($backupUser[0]) ? 'Penerima Backup Pekerjaan,' : '' ?></td>
-								<td></td><td></td><td></td>
-								<td style="text-align:center;"><?= !empty($atasanUser[0]) ? 'Mengetahui (Atasan),' : '' ?></td>
+								<?php foreach ($baris as $n => $t): ?><?= $n > 0 ? '<td></td>' : '' ?>
+								<td style="text-align:center;"><?= $t ? $t['label'] : '' ?></td>
+								<?php endforeach; ?>
 							</tr>
 							<tr style="height:60px;">
-								<td style="text-align:center;"><?= !empty($backupUser[0]) ? '<img src="' . $ttdBackupImg . '" height="70">' : '' ?></td>
-								<td></td><td></td><td></td>
-								<td style="text-align:center;"><?= !empty($atasanUser[0]) ? '<img src="' . $ttdAtasanImg . '" height="70">' : '' ?></td>
+								<?php foreach ($baris as $n => $t): ?><?= $n > 0 ? '<td></td>' : '' ?>
+								<td style="text-align:center;"><?= $t ? '<img src="' . $img_path . ($t['setuju'] ? 'ttd_' . $t['id'] : 'ttd_notyet2') . '.png" height="70">' : '' ?></td>
+								<?php endforeach; ?>
 							</tr>
 							<tr>
-								<td style="text-align:center;"><?= !empty($backupUser[0]) ? htmlspecialchars($backupUser[0]->nama) . '<hr>' : '' ?></td>
-								<td></td><td></td><td></td>
-								<td style="text-align:center;"><?= !empty($atasanUser[0]) ? htmlspecialchars($atasanUser[0]->nama) . '<hr>' : '' ?></td>
+								<?php foreach ($baris as $n => $t): ?><?= $n > 0 ? '<td></td>' : '' ?>
+								<td style="text-align:center; vertical-align:bottom;"><?= $t ? htmlspecialchars($t['nama']) . '<hr>' : '' ?></td>
+								<?php endforeach; ?>
 							</tr>
 							<tr>
-								<td style="text-align:center; vertical-align:top;"><i><?= !empty($backupUser[0]) ? htmlspecialchars($backupUser[0]->jabatan ?? '-') : '' ?></i></td>
-								<td></td><td></td><td></td>
-								<td style="text-align:center; vertical-align:top;"><i><?= !empty($atasanUser[0]) ? htmlspecialchars($atasanUser[0]->jabatan ?? '-') : '' ?></i></td>
+								<?php foreach ($baris as $n => $t): ?><?= $n > 0 ? '<td></td>' : '' ?>
+								<td style="text-align:center; vertical-align:top;"><i><?= $t ? htmlspecialchars($t['jabatan']) : '' ?></i></td>
+								<?php endforeach; ?>
 							</tr>
-						<?php endif; ?>
+						<?php endforeach; ?>
 
 				</table>
 		</div>
 		<?= form_close(); ?>
 		<br><br>
 		<div width="100%">
-			<?php if (!empty($data_sijk[0]->id_backup) && (int)sessPenggunaId() === (int)$data_sijk[0]->id_backup && empty($data_sijk[0]->ttd_backup)): ?>
+			<?php if (array_filter($backupTercatat, function ($b) { return (int)$b->id_pengguna === (int)sessPenggunaId() && empty($b->disetujui); })): ?>
 				<button type="button" class="btn btn-info float-right btn-approve-backup" style="margin-left:12px; margin-top:12px;" data-jenis="cuti" data-id="<?= $data_sijk[0]->id_Sijk ?>"> <i class="fas fa-user-check"></i> Setujui Backup </button>
 			<?php endif; ?>
 			<?php if (!empty($data_sijk[0]->id_atasan) && (int)sessPenggunaId() === (int)$data_sijk[0]->id_atasan && empty($data_sijk[0]->ttd_atasan)): ?>

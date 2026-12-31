@@ -1002,6 +1002,9 @@
 											</td>
 											<td colspan="7" class="align-middle">
 												<span class="font-weight-bold text-dark"><?= htmlspecialchars($row['jobdesk']) ?></span>
+												<?php if (preg_match('/^https?:\/\//i', (string)$row['link_dokumen'])): ?>
+													<a href="<?= htmlspecialchars($row['link_dokumen']) ?>" target="_blank" class="small ml-2 no-print"><i class="fas fa-folder-open mr-1"></i>Buka folder dokumen</a>
+												<?php endif; ?>
 											</td>
 											<td class="col-aksi-print"></td>
 											<td></td>

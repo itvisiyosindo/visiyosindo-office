@@ -1052,14 +1052,62 @@ class Md_audit_system extends CI_Model
         return $tree;
     }
 
-    private function isSasaranMutuEmptyContent($r)
+    private function isSasaranMutuFilled($r, $fields)
     {
-        foreach (['detail_proyek', 'implementasi', 'sasaran_mutu', 'metode_pengukuran', 'indikator_keberhasilan', 'keterangan'] as $f) {
+        foreach ($fields as $f) {
             if (trim((string)(isset($r[$f]) ? $r[$f] : '')) !== '') {
-                return false;
+                return true;
             }
         }
-        return true;
+        return false;
+    }
+
+    private function isTeksKapital($text)
+    {
+        return preg_match('/\p{L}/u', (string)$text) && mb_strtoupper((string)$text, 'UTF-8') === (string)$text;
+    }
+
+    /**
+     * Tentukan baris master yang merupakan judul besar (kelompok jobdesk), bukan item yang diaudit.
+     * Kolom yang terisi di baris judul (link folder, keterangan, hasil sinkron task/laporan) tidak menjadikannya item audit.
+     * @return array [item_id => true]
+     */
+    public function getJudulBesarIds($master, $overrides = [])
+    {
+        $kriteria = ['detail_proyek', 'sasaran_mutu', 'metode_pengukuran', 'indikator_keberhasilan'];
+        $master = array_values($master);
+        $judul = [];
+
+        foreach ($master as $i => $item) {
+            $next = isset($master[$i + 1]) && $master[$i + 1]['posisi'] === $item['posisi'] ? $master[$i + 1] : null;
+
+            // 1. Judul huruf kapital yang diikuti rincian jobdesk, walaupun kolomnya ikut terisi di Excel
+            if ($next && $this->isTeksKapital($item['jobdesk']) && !$this->isTeksKapital($next['jobdesk'])) {
+                $judul[$item['id']] = true;
+                continue;
+            }
+
+            // 2. Baris yang punya kriteria audit (dari Excel atau diisi di Office) adalah item
+            $ov = isset($overrides[$item['id']]) ? $overrides[$item['id']] : [];
+            if ($this->isSasaranMutuFilled($item, $kriteria) || $this->isSasaranMutuFilled($ov, $kriteria)) {
+                continue;
+            }
+
+            // 3. Tanpa kriteria tetapi baris berikutnya punya: judul, kecuali implementasi di Excel memang berisi teks
+            if ($next && $this->isSasaranMutuFilled($next, ['sasaran_mutu'])
+                && !preg_match('/[\p{L}\p{N}]/u', (string)(isset($item['implementasi']) ? $item['implementasi'] : ''))) {
+                $judul[$item['id']] = true;
+                continue;
+            }
+
+            // 4. Selain itu hanya baris yang benar-benar kosong yang dianggap judul
+            $isian = ['implementasi', 'keterangan'];
+            if (!$this->isSasaranMutuFilled($item, $isian) && !$this->isSasaranMutuFilled($ov, $isian)) {
+                $judul[$item['id']] = true;
+            }
+        }
+
+        return $judul;
     }
 
     /**
@@ -1111,6 +1159,7 @@ class Md_audit_system extends CI_Model
         $totalItems = 0;
         $filledCount = 0;
         $masterIds = [];
+        $judulIds = $this->getJudulBesarIds($master, $overrides);
 
         foreach ($master as $item) {
             $itemId = $item['id'];
@@ -1198,8 +1247,7 @@ class Md_audit_system extends CI_Model
                 $row['link_dokumen'] = $kinerjaRecords[$itemId]['link_dokumen'];
             }
 
-            // Judul besar tidak punya isian setelah kolom jobdesk; cek master juga agar item 2027+ tidak salah terdeteksi
-            $row['is_section_header'] = $this->isSasaranMutuEmptyContent($item) && $this->isSasaranMutuEmptyContent($row);
+            $row['is_section_header'] = isset($judulIds[$itemId]);
 
             // Filter search jika ada
             if ($search) {
@@ -1796,14 +1844,11 @@ class Md_audit_system extends CI_Model
         // Ambil mapping item sasaran mutu per posisi (abaikan baris judul besar)
         $master = $this->getMasterTemplate($year);
         $overrides = $this->loadSasaranMutuOverrides($year);
+        $judulIds = $this->getJudulBesarIds($master, $overrides);
         $posItems = [];
         foreach ($master as $m) {
             $p = $m['posisi'] ?? '';
-            if (!$p) {
-                continue;
-            }
-            $ov = isset($overrides[$m['id']]) ? $overrides[$m['id']] : [];
-            if ($this->isSasaranMutuEmptyContent($m) && $this->isSasaranMutuEmptyContent($ov)) {
+            if (!$p || isset($judulIds[$m['id']])) {
                 continue;
             }
             $posItems[$p][] = $m['id'];
@@ -1936,7 +1981,7 @@ class Md_audit_system extends CI_Model
                     'metode_pengukuran'      => '',
                     'indikator_keberhasilan' => '',
                     'keterangan'             => '',
-                    'link_dokumen'           => '',
+                    'link_dokumen'           => $item['link_dokumen'],
                     'status_audit'           => '',
                     'catatan_audit'          => '',
                     'audited_by_name'        => '',
@@ -3749,6 +3794,8 @@ class Md_audit_system extends CI_Model
             foreach ($q->result_array() as $row) {
                 $itemId = $row['item_id'];
                 $itemInfo = isset($kinerjaMap[$itemId]) ? $kinerjaMap[$itemId] : [];
+                // Judul besar bukan item audit; lembar CAPA lama yang terlanjur dibuat disembunyikan, datanya tetap ada
+                if (!empty($itemInfo['is_section_header'])) continue;
                 $row['jobdesk']                = isset($itemInfo['jobdesk']) ? $itemInfo['jobdesk'] : '-';
                 $row['detail_proyek']          = isset($itemInfo['detail_proyek']) ? $itemInfo['detail_proyek'] : '';
                 $row['sasaran_mutu']           = isset($itemInfo['sasaran_mutu']) ? $itemInfo['sasaran_mutu'] : '-';
