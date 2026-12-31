@@ -1023,3 +1023,6 @@ if (isset($data_absen[0]->waktu_absen)) {
     });
 })();
 </script>
+
+
+<?php include __DIR__ . '/v_pesan_akhir_tahun.php'; ?>
