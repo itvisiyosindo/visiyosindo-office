@@ -3298,6 +3298,16 @@ class Md_audit_system extends CI_Model
     }
 
     /**
+     * Pecah isi kolom link_validasi menjadi daftar link (satu link per baris).
+     * Data lama yang hanya berisi satu link tetap terbaca sebagai daftar berisi satu link.
+     */
+    public static function pecahLinkValidasi($teks)
+    {
+        $links = preg_split('/[\r\n]+|\s+(?=https?:\/\/)/i', (string)$teks);
+        return array_values(array_unique(array_filter(array_map('trim', $links), 'strlen')));
+    }
+
+    /**
      * Simpan respons validasi dari auditee.
      */
     public function saveValidasiAuditee($pengguna_id, $itemId, $year, $payload)
@@ -3306,12 +3316,17 @@ class Md_audit_system extends CI_Model
             $this->ensureAuditCapaColumns();
         }
 
+        $links = self::pecahLinkValidasi($payload['link_validasi'] ?? '');
+        if (empty($links)) {
+            return ['success' => false, 'message' => 'Link dokumen bukti wajib diisi.'];
+        }
+
         $now = date('Y-m-d H:i:s');
         $data = [
             'pengguna_id'          => (int)$pengguna_id,
             'item_id'              => $itemId,
             'year'                 => (int)$year,
-            'link_validasi'        => isset($payload['link_validasi'])        ? trim($payload['link_validasi'])        : '',
+            'link_validasi'        => implode("\n", $links),
             'catatan_auditee'      => isset($payload['catatan_auditee'])      ? trim($payload['catatan_auditee'])      : '',
             'akar_masalah'         => isset($payload['akar_masalah'])         ? trim($payload['akar_masalah'])         : '',
             'tindakan_koreksi'     => isset($payload['tindakan_koreksi'])     ? trim($payload['tindakan_koreksi'])     : '',
@@ -3334,10 +3349,15 @@ class Md_audit_system extends CI_Model
         ]);
 
         if ($existing && $existing->num_rows() > 0) {
-            @$this->db->where('item_id', $itemId)->where('year', (int)$year)->update('audit_temuan_validasi', $data);
+            // Link kiriman karyawan lain (posisi sama) tidak tampil di form pengirim, jadi digabung agar tidak tertimpa
+            $lama = $existing->row_array();
+            if ((int)$lama['pengguna_id'] !== (int)$pengguna_id) {
+                $data['link_validasi'] = implode("\n", array_unique(array_merge(self::pecahLinkValidasi($lama['link_validasi']), $links)));
+            }
+            $tersimpan = @$this->db->where('item_id', $itemId)->where('year', (int)$year)->update('audit_temuan_validasi', $data);
         } else {
             $data['created_at'] = $now;
-            @$this->db->insert('audit_temuan_validasi', $data);
+            $tersimpan = @$this->db->insert('audit_temuan_validasi', $data);
             $newId = $this->db->insert_id();
             if ($newId) {
                 $divCode = 'VYM';
@@ -3346,6 +3366,9 @@ class Md_audit_system extends CI_Model
         }
 
         $this->db->db_debug = $orig;
+        if (!$tersimpan) {
+            return ['success' => false, 'message' => 'Gagal menyimpan validasi. Silakan coba lagi.'];
+        }
         return ['success' => true, 'message' => 'Rencana CAPA & Bukti Validasi berhasil disimpan. Auditor akan memverifikasi perbaikan Anda.'];
     }
 

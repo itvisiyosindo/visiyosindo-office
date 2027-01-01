@@ -1407,11 +1407,7 @@
 							<span id="badgeStatusValidasi" class="badge badge-info px-2 py-1">Menunggu Verifikasi</span>
 						</div>
 						<div class="small text-muted mb-2" id="textSubmittedAt"></div>
-						<div class="mb-2" id="boxLinkValidasi">
-							<a href="#" id="linkValidasiAuditee" target="_blank" class="btn btn-xs btn-primary font-weight-bold">
-								<i class="fas fa-external-link-alt mr-1"></i> Buka Link Bukti dari Auditee
-							</a>
-						</div>
+						<div class="mb-2" id="boxLinkValidasi"></div>
 						<div class="small bg-light p-2 rounded border mb-2" id="textCatatanAuditee" style="display: none;">
 							<strong>Keterangan Auditee:</strong> <span id="contentCatatanAuditee"></span>
 						</div>
@@ -1643,13 +1639,16 @@
 						document.getElementById('badgeStatusValidasi').textContent = v.status_validasi || 'Menunggu Verifikasi';
 						document.getElementById('textSubmittedAt').textContent = v.submitted_at ? ('Dikirim pada: ' + v.submitted_at) : '';
 
-						const linkEl = document.getElementById('linkValidasiAuditee');
-						if (v.link_validasi) {
-							linkEl.href = v.link_validasi;
-							document.getElementById('boxLinkValidasi').style.display = 'block';
-						} else {
-							document.getElementById('boxLinkValidasi').style.display = 'none';
-						}
+						const links = v.links || [];
+						const boxLink = document.getElementById('boxLinkValidasi');
+						boxLink.style.display = links.length ? 'block' : 'none';
+						boxLink.innerHTML = links.map((link, n) => `
+							<div class="d-flex align-items-center mb-1" style="gap: 8px;">
+								<a href="${/^https?:/i.test(link) ? escapeHtml(link) : '#'}" target="_blank" rel="noopener" class="btn btn-xs btn-primary font-weight-bold text-nowrap">
+									<i class="fas fa-external-link-alt mr-1"></i> Buka Link Bukti${links.length > 1 ? ' ' + (n + 1) : ' dari Auditee'}
+								</a>
+								<span class="small text-muted text-truncate" title="${escapeHtml(link)}">${escapeHtml(link)}</span>
+							</div>`).join('');
 
 						const catBox = document.getElementById('textCatatanAuditee');
 						if (v.catatan_auditee) {

@@ -23,6 +23,7 @@
 	.info-box.green { border-left-color: #22c55e; background: #f0fdf4; }
 	.info-box.red   { border-left-color: #ef4444; background: #fef2f2; }
 	.info-box.amber { border-left-color: #f59e0b; background: #fffbeb; }
+	.link-row:only-child .btn-hapus-link { display: none; }
 	.validasi-form input, .validasi-form textarea { font-size: 13px; }
 	@media print { body { display: none; } }
 </style>
@@ -84,6 +85,7 @@
 			<?php
 				$statusAudit    = $row['status_audit'];
 				$statusValidasi = $row['status_validasi'];
+				$buktiLinks     = Md_audit_system::pecahLinkValidasi($row['link_validasi']);
 				$badgeAudit     = ($statusAudit === 'Temuan / Tidak Sesuai') ? '<span class="badge-temuan"><i class="fas fa-times-circle mr-1"></i>Temuan / Tidak Sesuai</span>' : '<span class="badge-perlu"><i class="fas fa-exclamation-circle mr-1"></i>Perlu Bukti Tambahan</span>';
 				$badgeValidasi  = '';
 				if ($statusValidasi === 'Menunggu Verifikasi')   $badgeValidasi = '<span class="badge-menunggu"><i class="fas fa-clock mr-1"></i>Menunggu Verifikasi Auditor</span>';
@@ -178,10 +180,22 @@
 
 									<div class="form-group mb-2">
 										<label class="small font-weight-bold text-dark">Link Dokumen Bukti Perbaikan <span class="text-danger">*</span></label>
-										<input type="url" class="form-control form-control-sm" id="link_validasi_<?= $i ?>"
-											placeholder="https://drive.google.com/..."
-											value="<?= htmlspecialchars($row['link_validasi']) ?>" required>
-										<small class="text-muted">Google Drive, Google Docs, SharePoint, atau link bukti hasil perbaikan.</small>
+										<div id="link_list_<?= $i ?>">
+											<?php foreach ($buktiLinks ?: [''] as $link): ?>
+											<div class="input-group input-group-sm mb-1 link-row">
+												<input type="url" class="form-control form-control-sm link-validasi"
+													placeholder="https://drive.google.com/..."
+													value="<?= htmlspecialchars($link) ?>" data-tersimpan="<?= $link !== '' ? '1' : '' ?>" required>
+												<div class="input-group-append">
+													<button type="button" class="btn btn-outline-danger btn-hapus-link" title="Hapus link ini" onclick="hapusLink(this)"><i class="fas fa-times"></i></button>
+												</div>
+											</div>
+											<?php endforeach; ?>
+										</div>
+										<button type="button" class="btn btn-outline-primary btn-xs font-weight-bold mb-1" onclick="tambahLink(<?= $i ?>)">
+											<i class="fas fa-plus mr-1"></i> Tambah Link
+										</button>
+										<small class="text-muted d-block">Google Drive, Google Docs, SharePoint, atau link bukti hasil perbaikan. Isi satu link per kolom.</small>
 									</div>
 									<input type="hidden" id="catatan_auditee_<?= $i ?>" value="<?= htmlspecialchars($row['catatan_auditee']) ?>">
 									<input type="hidden" id="item_idx_<?= $i ?>" value="<?= $i ?>">
@@ -199,11 +213,13 @@
 								<i class="fas fa-check-circle fa-3x text-success mb-2"></i>
 								<div class="font-weight-bold text-success">Validasi Diterima!</div>
 								<div class="small text-muted mt-1">Temuan ini telah diverifikasi dan diterima oleh auditor.</div>
-								<?php if (!empty($row['link_validasi'])): ?>
-								<div class="d-flex gap-2 mt-2">
-									<a href="<?= htmlspecialchars($row['link_validasi']) ?>" target="_blank" class="btn btn-sm btn-outline-success">
-										<i class="fas fa-external-link-alt mr-1"></i> Lihat Dokumen
+								<?php if (!empty($buktiLinks)): ?>
+								<div class="d-flex flex-wrap justify-content-center gap-2 mt-2">
+									<?php foreach ($buktiLinks as $n => $link): ?>
+									<a href="<?= preg_match('/^https?:/i', $link) ? htmlspecialchars($link) : '#' ?>" target="_blank" rel="noopener" title="<?= htmlspecialchars($link) ?>" class="btn btn-sm btn-outline-success">
+										<i class="fas fa-external-link-alt mr-1"></i> Lihat Dokumen<?= count($buktiLinks) > 1 ? ' ' . ($n + 1) : '' ?>
 									</a>
+									<?php endforeach; ?>
 									<a href="<?= base_url('audit/cetak_capa/' . $row['id'] . '?tahun=' . $current_year) ?>" target="_blank" class="btn btn-sm btn-outline-danger">
 										<i class="fas fa-print mr-1"></i> Cetak Lembar CAPA
 									</a>
@@ -225,14 +241,30 @@
 <script>
 const VALIDASI_SAVE_URL = '<?= base_url('audit/save_validasi_auditee') ?>';
 
+function tambahLink(idx) {
+	const list = document.getElementById('link_list_' + idx);
+	const row  = list.querySelector('.link-row').cloneNode(true);
+	const input = row.querySelector('.link-validasi');
+	input.value = '';
+	input.dataset.tersimpan = '';
+	list.appendChild(row);
+	input.focus();
+}
+
+function hapusLink(btn) {
+	const row = btn.closest('.link-row');
+	if (row.querySelector('.link-validasi').dataset.tersimpan && !confirm('Hapus link bukti yang sudah tersimpan ini? Link baru benar-benar terhapus setelah Anda klik kirim.')) return;
+	row.remove();
+}
+
 function submitValidasi(e, itemId, year) {
 	e.preventDefault();
 	const idx = document.getElementById('item_idx_' + getIdxByItemId(itemId)).value;
-	const linkEl    = document.getElementById('link_validasi_' + idx);
+	const links     = Array.from(document.querySelectorAll('#link_list_' + idx + ' .link-validasi')).map(el => el.value.trim()).filter(Boolean);
 	const catatanEl = document.getElementById('catatan_auditee_' + idx);
 	const btn       = document.getElementById('btn-submit-' + idx);
 
-	if (!linkEl || !linkEl.value.trim()) { alert('Link dokumen bukti wajib diisi.'); return; }
+	if (!links.length) { alert('Link dokumen bukti wajib diisi.'); return; }
 
 	btn.disabled = true;
 	btn.innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i> Mengirim...';
@@ -246,7 +278,7 @@ function submitValidasi(e, itemId, year) {
 	const fd = new FormData();
 	fd.append('item_id', itemId);
 	fd.append('year', year);
-	fd.append('link_validasi', linkEl.value.trim());
+	fd.append('link_validasi', links.join('\n'));
 	fd.append('catatan_auditee', elKoreksi ? elKoreksi.value.trim() : (catatanEl ? catatanEl.value.trim() : ''));
 	fd.append('akar_masalah', elAkar ? elAkar.value.trim() : '');
 	fd.append('tindakan_koreksi', elKoreksi ? elKoreksi.value.trim() : '');
