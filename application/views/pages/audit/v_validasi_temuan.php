@@ -37,6 +37,16 @@
 				Halaman ini menampilkan item audit kinerja yang memerlukan tindak lanjut dari Anda. Lampirkan link dokumen bukti (Google Drive, dll.) sebagai respons atas temuan auditor.
 			</div>
 
+			<!-- Pilihan Tahun Audit -->
+			<form method="GET" action="<?= base_url('audit/validasi_temuan') ?>" class="form-inline mb-3">
+				<label for="filterTahun" class="font-weight-bold small text-muted mr-2"><i class="far fa-calendar-alt mr-1"></i> Tahun Audit</label>
+				<select name="tahun" id="filterTahun" class="form-control form-control-sm font-weight-bold" onchange="this.form.submit()">
+					<?php for ($y = 2026; $y <= 2030; $y++): ?>
+						<option value="<?= $y ?>" <?= ($current_year == $y) ? 'selected' : '' ?>><?= $y ?></option>
+					<?php endfor; ?>
+				</select>
+			</form>
+
 			<!-- Header Info Pegawai -->
 			<?php if (!empty($pegawai)): ?>
 			<div class="card border-0 shadow-sm mb-4" style="border-radius:10px; border-left:4px solid #3b82f6 !important;">
@@ -66,7 +76,7 @@
 			<div class="card border-0 shadow-sm text-center py-5" style="border-radius:10px;">
 				<i class="fas fa-check-circle fa-3x text-success mb-3"></i>
 				<h5 class="text-success font-weight-bold">Tidak Ada Temuan!</h5>
-				<p class="text-muted">Semua item audit kinerja Anda sudah sesuai atau belum diaudit.</p>
+				<p class="text-muted">Semua item audit kinerja Anda tahun <?= $current_year ?> sudah sesuai atau belum diaudit.</p>
 			</div>
 			<?php else: ?>
 
