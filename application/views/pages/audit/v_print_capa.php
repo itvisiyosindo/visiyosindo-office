@@ -201,9 +201,17 @@
         <tr>
             <td style="min-height: 60px;">
                 <?= !empty($capa['tindakan_koreksi']) ? nl2br(htmlspecialchars($capa['tindakan_koreksi'])) : (!empty($capa['catatan_auditee']) ? nl2br(htmlspecialchars($capa['catatan_auditee'])) : '<span style="color:#94a3b8; font-style:italic;">(Belum diisi)</span>') ?>
-                <?php if (!empty($capa['link_validasi'])): ?>
+                <?php $buktiLinks = Md_audit_system::pecahLinkValidasi($capa['link_validasi'] ?? ''); ?>
+                <?php if (!empty($buktiLinks)): ?>
                     <div style="margin-top: 6px; font-size: 8pt; color: #1d4ed8; word-break: break-all;">
-                        <strong>Bukti Tautan:</strong> <?= htmlspecialchars($capa['link_validasi']) ?>
+                        <strong>Bukti Tautan:</strong>
+                        <?php if (count($buktiLinks) === 1): ?>
+                            <?= htmlspecialchars($buktiLinks[0]) ?>
+                        <?php else: ?>
+                            <?php foreach ($buktiLinks as $n => $link): ?>
+                                <div><?= $n + 1 ?>. <?= htmlspecialchars($link) ?></div>
+                            <?php endforeach; ?>
+                        <?php endif; ?>
                     </div>
                 <?php endif; ?>
             </td>

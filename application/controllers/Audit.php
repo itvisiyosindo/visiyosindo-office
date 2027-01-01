@@ -759,6 +759,7 @@ class Audit extends CI_Controller
         $item_id = $this->input->get('item_id');
         $year    = (int)$this->input->get('year');
         $data    = $this->md_audit_system->getValidasiByItemId($item_id, $year);
+        if ($data) $data['links'] = Md_audit_system::pecahLinkValidasi($data['link_validasi']);
         echo json_encode(['success' => true, 'validasi' => $data]);
     }
 
