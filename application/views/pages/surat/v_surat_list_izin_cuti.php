@@ -183,7 +183,8 @@
 				<div class="d-flex align-items-center">
 					<span class="badge badge-primary mr-2" style="font-size: 13px; padding: 6px 12px;"><i class="fas fa-list mr-1"></i> Daftar Persetujuan Cuti Tahunan</span>
 				</div>
-				<div class="d-flex align-items-center">
+				<div class="d-flex align-items-center flex-wrap" style="gap: 10px;">
+					<?php $this->load->view('pages/surat/_tombol_unduh_semua', ['jenis' => 'cuti', 'cakupan' => 'semua']); ?>
 					<button type="button" class="btn btn-sm btn-success font-weight-bold" data-toggle="modal" data-target="#modalRekapZip">
 						<i class="fas fa-file-archive mr-1"></i> Rekap Cetak (ZIP)
 					</button>

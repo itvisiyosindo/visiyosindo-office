@@ -13,6 +13,7 @@
 				<a href="surat_part_two/show/pengajuan/izin_meninggalkan" id="btn-a-gc" class="btn btn-sm btn-success">
 				    <i class="fas fa-plus"></i>&nbsp;&nbsp;Ajukan Izin Meninggalkan Pekerjaan
 				</a>
+				<?php $this->load->view('pages/surat/_tombol_unduh_semua', ['jenis' => 'simp', 'cakupan' => 'milik']); ?>
 		</div>
 		<br>
 		<div class="card-body">

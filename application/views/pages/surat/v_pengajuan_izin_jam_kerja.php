@@ -13,6 +13,7 @@
 				<a href="surat_part_two/show/pengajuan/izin_jam_kerja" id="btn-a-gc" class="btn btn-sm btn-success">
 				    <i class="fas fa-plus"></i>&nbsp;&nbsp;Ajukan Izin pada Jam Kerja
 				</a>
+				<?php $this->load->view('pages/surat/_tombol_unduh_semua', ['jenis' => 'sijk', 'cakupan' => 'milik']); ?>
 		</div>
 		<br>
 		<div class="card-body">

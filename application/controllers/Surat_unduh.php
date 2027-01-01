@@ -7,7 +7,10 @@ use Mpdf\Mpdf;
 defined('BASEPATH') or exit('No direct script access allowed');
 
 /**
- * Unduh semua surat satu jenis dalam satu ZIP, satu file PDF per surat (tombol "Download Semua" di daftar surat).
+ * Tombol "Download Semua" di daftar surat: satu ZIP berisi satu PDF per surat.
+ *
+ * ZIP-nya disusun di browser. Server hanya memberi daftar surat (daftar) lalu mencetaknya satu per satu (cetak),
+ * supaya ratusan surat pun tidak pernah kena batas waktu server.
  *
  * Cakupan mengikuti halaman daftarnya:
  * - semua : isi daftar persetujuan, hanya untuk yang punya akses ke daftar itu
@@ -28,141 +31,168 @@ class Surat_unduh extends CI_Controller
     $this->load->helper('encrypt_helper');
   }
 
-  public function zip($jenis = '', $cakupan = 'semua')
+  /** JSON: nama ZIP dan surat yang cocok dengan pilihan tahun/bulan */
+  public function daftar($jenis = '', $cakupan = 'semua')
+  {
+    $cfg = $this->_izin($jenis, $cakupan);
+    if (!$cfg) {
+      return;
+    }
+    $periode = $this->_periode();
+    $surat   = $this->_suratTerpilih($cfg, $cakupan, $periode);
+    if (!$surat) {
+      $this->_gagal(404, 'Belum ada surat yang bisa diunduh' . ($periode['label'] !== '' ? ' untuk ' . $periode['label'] : '') . '.');
+      return;
+    }
+
+    $no   = 0;
+    $isi  = [];
+    foreach ($surat as $id => $s) {
+      $isi[] = ['id' => $id, 'nama' => $this->_namaPdf(++$no, $cfg, $id, $s)];
+    }
+    $this->output->set_content_type('application/json', 'utf-8')->set_output(json_encode([
+      'zip'      => str_replace(' ', '_', $cfg['nama']) . '_' . ($cakupan === 'milik' ? 'Saya' : 'Semua')
+        . ($periode['label'] !== '' ? '_' . str_replace([' - ', ' '], ['-', '_'], $periode['label']) : '') . '_' . date('Y-m-d') . '.zip',
+      'surat'    => $isi,
+      'lampiran' => property_exists(reset($surat), 'lampiran'),
+    ]));
+  }
+
+  /** PDF satu surat, hanya kalau surat itu memang ada di daftar yang boleh dilihat */
+  public function cetak($jenis = '', $cakupan = 'semua', $id = 0)
+  {
+    $cfg = $this->_izin($jenis, $cakupan);
+    if (!$cfg) {
+      return;
+    }
+    $ada = in_array((string) (int) $id, array_map('strval', array_column($cfg[$cakupan]()['data'], $cfg['id'])), true);
+    $surat = $ada ? ($cfg['ambil']((int) $id)[0] ?? null) : null;
+    if (!$surat) {
+      $this->_gagal(404, 'Surat tidak ditemukan.');
+      return;
+    }
+    $this->_kirimPdf($jenis . '/' . (int) $id, function () use ($cfg, $id, $surat) {
+      return $this->_renderSurat($cfg, (int) $id, $surat);
+    });
+  }
+
+  /** Lampiran surat berupa tautan (bukan file di server), jadi disertakan sebagai PDF daftar tautan */
+  public function lampiran($jenis = '', $cakupan = 'semua')
+  {
+    $cfg = $this->_izin($jenis, $cakupan);
+    if (!$cfg) {
+      return;
+    }
+    $surat = $this->_suratTerpilih($cfg, $cakupan, $this->_periode());
+    $this->_kirimPdf($jenis . '/lampiran', function () use ($cfg, $surat) {
+      $mpdf = $this->_mpdf();
+      $mpdf->SetTitle('Daftar Lampiran ' . $cfg['nama']);
+      $mpdf->AddPage('P', '', '', '', '', '5', '5', '10', '10');
+      $mpdf->WriteHTML($this->load->view('pages/v_print/print_daftar_lampiran', [
+        'judul'     => $cfg['nama'],
+        'daftar'    => $surat,
+        'kolomKode' => $cfg['kode'],
+        'kolomTgl'  => $cfg['tgl'],
+      ], true));
+      return $mpdf->Output('', 'S');
+    });
+  }
+
+  /** Pengaturan jenis surat kalau pengguna boleh membukanya, selain itu NULL dan jawaban gagal sudah dikirim */
+  private function _izin($jenis, $cakupan)
   {
     grantAccessFor('all');
 
     $cfg = $this->_jenis()[$jenis] ?? null;
     if (!$cfg || !in_array($cakupan, ['semua', 'milik'], true) || ($cakupan === 'milik' && empty($cfg['milik']))) {
       $this->_gagal(404, 'Jenis surat tidak dikenal.');
-      return;
+      return null;
     }
     if ($cakupan === 'semua' && !$cfg['boleh']) {
       $this->_gagal(403, 'Anda tidak memiliki akses ke daftar surat ini.');
-      return;
+      return null;
     }
 
-    // Rentang bulan hanya berlaku di dalam satu tahun; tanpa tahun, semua surat ikut
+    // Lepas kunci sesi supaya beberapa surat bisa dicetak bersamaan dan halaman lain tetap bisa dibuka
+    session_write_close();
+    return $cfg;
+  }
+
+  /** Rentang bulan hanya berlaku di dalam satu tahun; tanpa tahun, semua surat ikut */
+  private function _periode()
+  {
     $tahun  = (int) $this->input->get('tahun');
     $dari   = min(12, max(1, (int) ($this->input->get('dari') ?: 1)));
     $sampai = min(12, max(1, (int) ($this->input->get('sampai') ?: 12)));
     if ($dari > $sampai) {
       list($dari, $sampai) = [$sampai, $dari];
     }
-    $periode = '';
+    $label = '';
     if ($tahun > 0) {
-      $bulan   = [1 => 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
-      $periode = ($dari === 1 && $sampai === 12 ? '' : $bulan[$dari] . ($dari === $sampai ? '' : ' - ' . $bulan[$sampai]) . ' ') . $tahun;
+      $bulan = [1 => 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+      $label = ($dari === 1 && $sampai === 12 ? '' : $bulan[$dari] . ($dari === $sampai ? '' : ' - ' . $bulan[$sampai]) . ' ') . $tahun;
     }
+    return ['tahun' => $tahun, 'dari' => $dari, 'sampai' => $sampai, 'label' => $label];
+  }
 
-    @ini_set('memory_limit', '1024M');
-    @set_time_limit(600);
-
-    // Pakai query daftar yang sama dengan halamannya, jadi suratnya pasti sama dengan yang terlihat di sana
-    $daftar   = $cfg[$cakupan]();
+  /** Surat di daftar yang cocok dengan periode, urut tanggal: [id => data surat] */
+  private function _suratTerpilih($cfg, $cakupan, $periode)
+  {
     $idKolom  = $cfg['id'];
     $tglKolom = $cfg['tgl'];
-
-    // Prosesnya bisa lama: lepas kunci sesi agar halaman lain tetap bisa dibuka
-    session_write_close();
-
-    $sesuaiPeriode = function ($tanggal) use ($tahun, $dari, $sampai) {
-      if ($tahun <= 0) {
+    $cocok    = function ($tanggal) use ($periode) {
+      if ($periode['tahun'] <= 0) {
         return true;
       }
       $waktu = strtotime((string) $tanggal);
       $bln   = (int) date('n', $waktu);
-      return (int) date('Y', $waktu) === $tahun && $bln >= $dari && $bln <= $sampai;
+      return (int) date('Y', $waktu) === $periode['tahun'] && $bln >= $periode['dari'] && $bln <= $periode['sampai'];
     };
 
-    $semuaSurat = [];
-    foreach ($daftar['data'] as $row) {
+    $terpilih = [];
+    // Pakai query daftar yang sama dengan halamannya, jadi suratnya pasti sama dengan yang terlihat di sana
+    foreach ($cfg[$cakupan]()['data'] as $row) {
       // Kalau tanggalnya sudah ada di daftar, lewati periode lain sebelum mengambil detailnya
-      if (isset($row->$tglKolom) && !$sesuaiPeriode($row->$tglKolom)) {
+      if (isset($row->$tglKolom) && !$cocok($row->$tglKolom)) {
         continue;
       }
       $surat = $cfg['ambil']($row->$idKolom)[0] ?? null;
-      if (!$surat || !$sesuaiPeriode($surat->$tglKolom)) {
-        continue;
+      if ($surat && $cocok($surat->$tglKolom)) {
+        $terpilih[(int) $row->$idKolom] = $surat;
       }
-      $semuaSurat[(int) $row->$idKolom] = $surat;
     }
-    if (!$semuaSurat) {
-      $this->_gagal(404, 'Belum ada surat yang bisa diunduh' . ($periode !== '' ? ' untuk ' . $periode : '') . '.');
-      return;
-    }
-    uksort($semuaSurat, function ($a, $b) use ($semuaSurat, $tglKolom) {
-      return [strtotime((string) $semuaSurat[$a]->$tglKolom), $a] <=> [strtotime((string) $semuaSurat[$b]->$tglKolom), $b];
+    uksort($terpilih, function ($a, $b) use ($terpilih, $tglKolom) {
+      return [strtotime((string) $terpilih[$a]->$tglKolom), $a] <=> [strtotime((string) $terpilih[$b]->$tglKolom), $b];
     });
+    return $terpilih;
+  }
 
-    $namaZip = str_replace(' ', '_', $cfg['nama']) . '_' . ($cakupan === 'milik' ? 'Saya' : 'Semua')
-      . ($periode !== '' ? '_' . str_replace([' - ', ' '], ['-', '_'], $periode) : '') . '_' . date('Y-m-d') . '.zip';
+  private function _kirimPdf($label, callable $buat)
+  {
+    @ini_set('memory_limit', '512M');
+    @set_time_limit(120);
 
     $obAwal = ob_get_level();
     try {
-      $berkas = $this->_buatZip($cfg, $semuaSurat);
+      $pdf = $buat();
     } catch (\Throwable $e) {
       // Buang sisa tampilan surat yang gagal di tengah jalan
       while (ob_get_level() > $obAwal) {
         @ob_end_clean();
       }
-      log_message('error', 'surat_unduh/' . $jenis . ': ' . $e->getMessage());
-      $this->_gagal(500, 'File ZIP gagal dibuat. Silakan coba lagi.');
+      log_message('error', 'surat_unduh/' . $label . ': ' . $e->getMessage());
+      $this->_gagal(500, 'PDF gagal dibuat.');
       return;
     }
 
     while (ob_get_level() > 0) {
       @ob_end_clean();
     }
-    header('Content-Type: application/zip');
-    header('Content-Disposition: attachment; filename="' . $namaZip . '"');
-    header('Content-Length: ' . filesize($berkas));
+    header('Content-Type: application/pdf');
+    header('Content-Length: ' . strlen($pdf));
     header('Cache-Control: private, no-store');
-    readfile($berkas);
+    echo $pdf;
     exit;
-  }
-
-  /** Buat ZIP berisi satu PDF per surat, kembalikan path file sementaranya */
-  private function _buatZip($cfg, $semuaSurat)
-  {
-    if (!class_exists('ZipArchive')) {
-      throw new RuntimeException('Ekstensi PHP ZipArchive tidak tersedia di server.');
-    }
-    $berkas = tempnam($this->_tempDir(), 'unduh_');
-    // Dihapus di akhir request, juga kalau gagal atau unduhannya dibatalkan
-    register_shutdown_function(function () use ($berkas) {
-      @unlink($berkas);
-    });
-
-    $zip = new ZipArchive();
-    if ($zip->open($berkas, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
-      throw new RuntimeException('Arsip ZIP tidak bisa dibuat.');
-    }
-
-    $no  = 0;
-    $pdf = $this->_pdfPerSurat($cfg, $semuaSurat);
-    foreach ($semuaSurat as $id => $surat) {
-      $zip->addFromString($this->_namaPdf(++$no, $cfg, $id, $surat), $pdf[$id]);
-    }
-
-    // Lampiran surat berupa tautan (bukan file di server), jadi disertakan sebagai daftar tautan
-    if (property_exists(reset($semuaSurat), 'lampiran')) {
-      $mpdf = $this->_mpdf();
-      $mpdf->SetTitle('Daftar Lampiran ' . $cfg['nama']);
-      $mpdf->AddPage('P', '', '1', '', '', '5', '5', '10', '10');
-      $mpdf->WriteHTML($this->load->view('pages/v_print/print_daftar_lampiran', [
-        'judul'     => $cfg['nama'],
-        'daftar'    => $semuaSurat,
-        'kolomKode' => $cfg['kode'],
-        'kolomTgl'  => $cfg['tgl'],
-      ], true));
-      $zip->addFromString('Daftar_Lampiran.pdf', $mpdf->Output('', 'S'));
-    }
-
-    if (!$zip->close()) {
-      throw new RuntimeException('Arsip ZIP gagal disimpan.');
-    }
-    return $berkas;
   }
 
   /** Contoh: 001_012-STA-HRGA-VYM-VII-2026_Nama_Penerima.pdf (nomor urut menjaga urutan dan mencegah nama kembar) */
@@ -184,69 +214,29 @@ class Surat_unduh extends CI_Controller
     return sprintf('%03d_%s%s.pdf', $no, $kode !== '' ? $kode : $id, $nama !== '' ? '_' . substr($nama, 0, 60) : '');
   }
 
-  /**
-   * PDF tiap surat: [id surat => isi PDF].
-   * Dirender sekaligus per tampilan cetak lalu dipecah, karena membaca CSS ulang di tiap surat membuatnya berkali lipat lebih lama.
-   */
-  private function _pdfPerSurat($cfg, $semuaSurat)
+  /** Render satu surat, sama dengan cetak satuannya */
+  private function _renderSurat($cfg, $id, $surat)
   {
-    $perView = [];
-    foreach ($semuaSurat as $id => $surat) {
-      $perView[is_callable($cfg['view']) ? $cfg['view']($id) : $cfg['view']][$id] = $surat;
-    }
-
-    $hasil = [];
-    foreach ($perView as $view => $suratView) {
-      $halaman = [];
-      $sumber  = $this->_renderView($cfg, $view, $suratView, $halaman)->Output('', 'S');
-      foreach ($halaman as $id => list($awal, $akhir)) {
-        $mpdf = $this->_mpdf(['margin_left' => 0, 'margin_right' => 0, 'margin_top' => 0, 'margin_bottom' => 0]);
-        $mpdf->SetTitle((string) ($suratView[$id]->{$cfg['kode']} ?? $cfg['nama']));
-        $mpdf->setSourceFile(\setasign\Fpdi\PdfParser\StreamReader::createByString($sumber));
-        for ($hal = $awal; $hal <= $akhir; $hal++) {
-          $mpdf->AddPage();
-          $mpdf->useTemplate($mpdf->importPage($hal), 0, 0, 210);
-        }
-        $hasil[$id] = $mpdf->Output('', 'S');
-      }
-    }
-    return $hasil;
-  }
-
-  /** Render surat dengan satu tampilan cetak. $halaman diisi [halaman awal, halaman akhir] per id surat. */
-  private function _renderView($cfg, $view, $suratView, array &$halaman)
-  {
+    $view   = is_callable($cfg['view']) ? $cfg['view']($id) : $cfg['view'];
     $khusus = $cfg['tampilan'][$view] ?? [];
-    $mpdf   = $this->_mpdf($khusus['mpdf'] ?? []);
-    $m      = $khusus['margin'] ?? $cfg['margin'];
-    $cssTerbaca = false;
+    $margin = $khusus['margin'] ?? $cfg['margin'];
+    $data   = [$cfg['var'] => [$surat]] + (isset($cfg['data']) ? $cfg['data']($id, $surat) : []);
+    $html   = $this->load->view('pages/v_print/' . $view, $data, true);
 
-    foreach ($suratView as $id => $surat) {
-      $data = [$cfg['var'] => [$surat]] + (isset($cfg['data']) ? $cfg['data']($id, $surat) : []);
-      $html = $this->load->view('pages/v_print/' . $view, $data, true);
-
-      // Margin sama dengan cetak satuan; nomor halaman mulai dari 1 lagi di tiap surat
-      $mpdf->AddPage('P', '', '1', '', '', $m[0], $m[1], $m[2], $m[3]);
-      if (isset($khusus['footer'])) {
-        $mpdf->SetHTMLFooter($khusus['footer']);
-      }
-      $awal = $mpdf->page;
-
-      // CSS di <head> cukup dibaca sekali, surat berikutnya hanya isinya
-      if ($cssTerbaca) {
-        $html = preg_replace('~<head>.*?</head>~s', '', $html, 1);
-      }
-      $cssTerbaca = true;
-      $mpdf->WriteHTML(ringankan_gambar_cetak($this->_gantiGambarHilang($html, $mpdf->noImageFile)));
-      $halaman[$id] = [$awal, $mpdf->page];
+    $mpdf = $this->_mpdf($khusus['mpdf'] ?? []);
+    $mpdf->SetTitle((string) ($surat->{$cfg['kode']} ?? $cfg['nama']));
+    if (isset($khusus['footer'])) {
+      $mpdf->SetHTMLFooter($khusus['footer']);
     }
-
-    return $mpdf;
+    $mpdf->AddPage('P', '', '', '', '', ...$margin);
+    $html = $this->_cssLokal($this->_gantiGambarHilang($html, $mpdf->noImageFile));
+    $mpdf->WriteHTML(ringankan_gambar_cetak($html));
+    return $mpdf->Output('', 'S');
   }
 
   /**
    * File tanda tangan/cap yang tidak ada langsung diganti ikon "gambar hilang" milik mPDF (hasilnya sama).
-   * Kalau dibiarkan, mPDF mencarinya lewat HTTP lagi di setiap surat dan ratusan surat jadi sangat lambat.
+   * Kalau dibiarkan, mPDF mencarinya lagi lewat HTTP dan suratnya jadi sangat lambat dicetak.
    */
   private function _gantiGambarHilang($html, $ikon)
   {
@@ -255,18 +245,34 @@ class Surat_unduh extends CI_Controller
     }, $html);
   }
 
-  private function _tempDir()
+  /**
+   * CSS di tampilan cetak dibaca langsung dari disk. Tanpa ini, mPDF mengunduh sekitar 30 file CSS
+   * dari server sendiri lewat HTTP untuk setiap surat, dan itu yang paling lama.
+   */
+  private function _cssLokal($html)
+  {
+    return preg_replace_callback('~<link\b[^>]*\bhref="([^"]*)"[^>]*>~i', function ($m) {
+      if (stripos($m[0], 'stylesheet') === false) {
+        return $m[0];
+      }
+      if (strpos($m[1], '//fonts.googleapis.com/') !== false) {
+        return ''; // hanya berisi @font-face, yang tidak dipakai mPDF
+      }
+      if (strpos($m[1], base_url()) !== 0) {
+        return $m[0];
+      }
+      $berkas = FCPATH . ltrim(strtok(substr($m[1], strlen(base_url())), '?'), '/');
+      return is_file($berkas) ? str_replace($m[1], $berkas, $m[0]) : '';
+    }, $html);
+  }
+
+  private function _mpdf(array $opsi = [])
   {
     $tempDir = APPPATH . 'cache/mpdf';
     if (!is_dir($tempDir)) {
       @mkdir($tempDir, 0755, true);
     }
-    return $tempDir;
-  }
-
-  private function _mpdf(array $opsi = [])
-  {
-    return new Mpdf($opsi + ['format' => 'A4', 'tempDir' => $this->_tempDir()]);
+    return new Mpdf($opsi + ['format' => 'A4', 'tempDir' => $tempDir]);
   }
 
   private function _gagal($status, $pesan)
@@ -339,7 +345,41 @@ class Surat_unduh extends CI_Controller
       ];
     };
 
+    $izin = function ($nama, $semua, $milik, $tgl, $kode, $batasLama, $view) use ($duaan, $uid, $sempit) {
+      return [
+        'nama'   => $nama,
+        'boleh'  => true, // menu daftarnya terbuka untuk semua karyawan
+        'semua'  => [$duaan, $semua],
+        'milik'  => function () use ($duaan, $uid, $milik) {
+          return $duaan->$milik($uid);
+        },
+        'ambil'  => [$duaan, 'getSijkById'],
+        'id'     => 'idGc', 'tgl' => $tgl, 'kode' => $kode,
+        'var'    => 'data_sijk', 'margin' => $sempit,
+        'view'   => function ($id) use ($batasLama, $view) {
+          return $id > $batasLama ? $view : $view . '_1';
+        },
+      ];
+    };
+
     return [
+      'sijk' => $izin('Izin Pada Jam Kerja', 'getAllSIJK', 'getAllSIJKbyID', 'tanggal', 'kode_ijk', 62, 'print_sijk'),
+      'simp' => $izin('Izin Meninggalkan Pekerjaan', 'getAllSIMP', 'getAllSIMPbyID', 'tgl_awal', 'kode_ijk', 61, 'print_simp'),
+      'cuti' => [
+        'ambil'    => [$duaan, 'getCutiById'],
+        'data'     => function ($id, $surat) use ($duaan) {
+          return [
+            'backup_cuti' => $duaan->getBackupCuti([$id])[$id] ?? [],
+            'atasan_cuti' => !empty($surat->id_atasan) ? ($this->md_pengguna->getById($surat->id_atasan)[0] ?? null) : null,
+          ];
+        },
+        'tampilan' => [
+          'print_cuti' => [
+            'margin' => ['5', '5', '4', '15', '0', '3'],
+            'footer' => '<img src="' . FCPATH . 'assets/img/kop_surat_bawah.jpg" style="width:100%;" />',
+          ],
+        ],
+      ] + $izin('Cuti Tahunan', 'getAllCUTI', 'getAllCUTIbyID', 'tgl_awal', 'kode_cuti', 1, 'print_cuti'),
       'sta'  => $serah('Serah Terima Aset', 'print_sta', 'getAllSta', 'getSta2ByID', 'getStaByID'),
       'stfp' => $serah('Serah Terima Fisik Perlengkapan', 'print_stfp', 'getAllStfp', 'getStfp2ByID', 'getStfpByID'),
       'stp'  => $serah('Serah Terima Pekerjaan', 'print_stp', 'getAllStp', 'getStp2ByID', 'getStpByID'),

@@ -30,6 +30,7 @@
 							?>
 						</select>
 					</div>
+					<?php $this->load->view('pages/surat/_tombol_unduh_semua', ['jenis' => 'simp', 'cakupan' => 'semua', 'pilihTahun' => false]); ?>
 					<button type="button" class="btn btn-sm btn-success font-weight-bold" data-toggle="modal" data-target="#modalRekapZip">
 						<i class="fas fa-file-archive mr-1"></i> Rekap Cetak (ZIP)
 					</button>
