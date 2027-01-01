@@ -175,6 +175,8 @@ class Cron_absensi extends CI_Controller
             'izin_cuti'      => $report['izin_cuti'],
             'terlambat'      => $report['terlambat'],
             'excluded_count' => $report['excluded_count'],
+            'eligible_count' => $report['eligible_count'],
+            'masuk_count'    => $report['masuk_count'],
         ]);
     }
 
@@ -271,6 +273,8 @@ class Cron_absensi extends CI_Controller
             'izin_cuti'      => $report['izin_cuti'],
             'terlambat'      => $report['terlambat'],
             'excluded_count' => $report['excluded_count'],
+            'eligible_count' => $report['eligible_count'],
+            'masuk_count'    => $report['masuk_count'],
             'message'        => $message,
         ]);
     }
@@ -433,6 +437,8 @@ class Cron_absensi extends CI_Controller
             'izin_cuti'      => $report['izin_cuti'],
             'terlambat'      => $report['terlambat'],
             'excluded_count' => $report['excluded_count'],
+            'eligible_count' => $report['eligible_count'],
+            'masuk_count'    => $report['masuk_count'],
         ]);
     }
 
@@ -611,6 +617,8 @@ class Cron_absensi extends CI_Controller
         $izinCutiList = [];
         $terlambatList = [];
         $excludedCount = 0;
+        $eligibleCount = 0;
+        $masukCount = 0;
 
         foreach ($karyawanAktif as $karyawan) {
             $uid = (int)$karyawan->pengguna_id;
@@ -691,25 +699,40 @@ class Cron_absensi extends CI_Controller
                 ];
             }
 
+            if ($userStatus['masuk']) {
+                $masukCount++;
+            }
+
             // Filter status belum absen per sesi
             if ($sesi === 'pagi') {
                 // Pagi (08:00 & 08:10): belum absen masuk dan tidak sedang dinas/izin/sakit/cuti
-                if (!$userStatus['masuk'] && !$userStatus['is_dinas'] && !$userStatus['izin_cuti']) {
-                    $belumAbsen[] = $nama;
+                if (!$userStatus['is_dinas'] && !$userStatus['izin_cuti']) {
+                    $eligibleCount++;
+                    if (!$userStatus['masuk']) {
+                        $belumAbsen[] = $nama;
+                    }
                 }
             } elseif ($sesi === 'siang') {
                 // Siang (13:10): sudah absen masuk tapi belum istirahat, kecuali yang sedang dinas
-                if ($userStatus['masuk'] && !$userStatus['istirahat'] && !$userStatus['is_dinas']) {
-                    $belumAbsen[] = $nama;
+                if ($userStatus['masuk'] && !$userStatus['is_dinas']) {
+                    $eligibleCount++;
+                    if (!$userStatus['istirahat']) {
+                        $belumAbsen[] = $nama;
+                    }
                 }
             } elseif ($sesi === 'sore') {
                 // Sore (17:15): sudah absen masuk tapi belum pulang, kecuali karyawan dikecualikan & yang sedang dinas
-                if ($userStatus['masuk'] && !$userStatus['keluar'] && !$userStatus['is_dinas']) {
+                if ($userStatus['masuk'] && !$userStatus['is_dinas']) {
                     if (isset($excludedLookup[strtolower($nama)])) {
-                        $excludedCount++;
+                        if (!$userStatus['keluar']) {
+                            $excludedCount++;
+                        }
                         continue;
                     }
-                    $belumAbsen[] = $nama;
+                    $eligibleCount++;
+                    if (!$userStatus['keluar']) {
+                        $belumAbsen[] = $nama;
+                    }
                 }
             }
         }
@@ -720,6 +743,8 @@ class Cron_absensi extends CI_Controller
             'izin_cuti'      => $izinCutiList,
             'terlambat'      => $terlambatList,
             'excluded_count' => $excludedCount,
+            'eligible_count' => $eligibleCount,
+            'masuk_count'    => $masukCount,
         ];
     }
 
@@ -738,6 +763,7 @@ class Cron_absensi extends CI_Controller
         $dinas = $report['dinas'] ?? [];
         $izinCuti = $report['izin_cuti'] ?? [];
         $terlambat = $report['terlambat'] ?? [];
+        $eligibleCount = array_key_exists('eligible_count', $report) ? (int)$report['eligible_count'] : null;
 
         $judul = $labels[$sesi] ?? 'ABSENSI';
         $tanggalIndo = $this->_formatTanggalIndonesia($today);
@@ -750,7 +776,11 @@ class Cron_absensi extends CI_Controller
         $lines[] = '';
 
         if (empty($belumAbsen)) {
-            $lines[] = 'Semua karyawan sudah melakukan absensi pada sesi ini.';
+            if (($sesi === 'siang' || $sesi === 'sore') && $eligibleCount === 0) {
+                $lines[] = 'Belum ada karyawan yang tercatat absen masuk hari ini.';
+            } else {
+                $lines[] = 'Semua karyawan sudah melakukan absensi pada sesi ini.';
+            }
         } else {
             $lines[] = 'Daftar karyawan yang belum absen (' . count($belumAbsen) . ' orang):';
             foreach ($belumAbsen as $idx => $nama) {
@@ -1081,7 +1111,18 @@ class Cron_absensi extends CI_Controller
             ->get('absensi_config_libur')
             ->row();
 
-        return !empty($liburRow);
+        if (!empty($liburRow)) {
+            return true;
+        }
+
+        if (function_exists('get_info_hari_libur')) {
+            $infoLibur = get_info_hari_libur($date);
+            if (!empty($infoLibur['is_libur'])) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private function _getLockFilePath($date, $sesi)
