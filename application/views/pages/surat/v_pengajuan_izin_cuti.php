@@ -13,6 +13,7 @@
 				<a href="surat_part_two/show/pengajuan/cuti" id="btn-a-gc" class="btn btn-sm btn-success">
 				    <i class="fas fa-plus"></i>&nbsp;&nbsp;Ajukan Cuti Tahunan
 				</a>
+				<?php $this->load->view('pages/surat/_tombol_unduh_semua', ['jenis' => 'cuti', 'cakupan' => 'milik']); ?>
 		</div>
 		<br>
 		<div class="card-body">
