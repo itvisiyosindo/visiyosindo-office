@@ -549,6 +549,12 @@
 
 		<!-- Employee Selector Box (Tampil jika belum pilih pegawai atau ingin ganti) -->
 		<?php if (!$has_employee_selected): ?>
+			<?php if (!empty($lha_saya_belum_ttd)): ?>
+			<div class="alert alert-warning d-flex align-items-center justify-content-between flex-wrap shadow-sm" style="border-radius: 10px; gap: 10px;">
+				<span><i class="fas fa-file-signature mr-1"></i> <strong>Audit kinerja Anda tahun <?= $selected_year ?> sudah selesai.</strong> Periksa hasilnya, lalu setujui dan tandatangani.</span>
+				<a href="<?= base_url('audit/kinerja?tahun=' . $selected_year . '&pegawai_id=' . $current_user_id) ?>" class="btn btn-sm btn-primary font-weight-bold">Buka Hasil Audit Saya</a>
+			</div>
+			<?php endif; ?>
 			<div class="employee-select-card">
 				<!-- Header Section & Search Bar -->
 				<div class="d-flex align-items-center justify-content-between flex-wrap pb-3 mb-3 border-bottom" style="gap: 16px;">
@@ -892,7 +898,50 @@
 			</table>
 		</div>
 
-		<?php if (!empty($selected_pegawai)): ?>
+		<?php if (!empty($selected_pegawai)):
+			$is_lha_saya   = ((string)$selected_pegawai['pengguna_id'] === (string)$current_user_id);
+			$audit_selesai = ($selected_pegawai['status_audit_code'] === 'terverifikasi');
+		?>
+		<!-- Banner Status Persetujuan & TTD Karyawan yang Diaudit -->
+		<div class="card mb-3 no-print" id="cardTtdAuditee" style="border-radius: 10px; border: 1px <?= $is_auditee_signed ? 'solid #86efac; background: #f0fdf4;' : 'dashed #cbd5e1; background: #f8fafc;' ?>">
+			<div class="card-body py-2 px-3 d-flex align-items-center justify-content-between flex-wrap" style="gap: 10px;">
+				<div class="d-flex align-items-center">
+					<div class="mr-3 <?= $is_auditee_signed ? 'text-success' : 'text-warning' ?>">
+						<i class="fas <?= $is_auditee_signed ? 'fa-check-circle' : 'fa-file-signature' ?> fa-2x"></i>
+					</div>
+					<div>
+						<div class="font-weight-bold <?= $is_auditee_signed ? 'text-success' : 'text-dark' ?>" style="font-size: 13px;">
+							<?= $is_auditee_signed ? 'Hasil Audit Telah Disetujui Karyawan' : 'Persetujuan & Tanda Tangan Karyawan (Auditee)' ?>
+						</div>
+						<div class="small text-muted">
+							<?php if ($is_auditee_signed): ?>
+								Ditandatangani secara digital oleh <strong class="text-dark"><?= htmlspecialchars($selected_pegawai['nama']) ?></strong> pada <span class="text-dark"><?= date('d / m / Y H:i', strtotime($auditee_signed_at)) ?></span>
+							<?php elseif (!$audit_selesai): ?>
+								Bisa ditandatangani setelah semua item audit berstatus Terverifikasi / Sesuai.
+							<?php elseif ($auditee_signed_at): ?>
+								<span class="badge badge-warning px-2 py-1">Perlu TTD Ulang</span> Hasil audit berubah setelah ditandatangani pada <?= date('d / m / Y H:i', strtotime($auditee_signed_at)) ?>.
+							<?php else: ?>
+								Status: <span class="badge badge-warning px-2 py-1">Menunggu Tanda Tangan Karyawan</span> &bull; Ditandatangani sendiri oleh <strong><?= htmlspecialchars($selected_pegawai['nama']) ?></strong> dari akun Office-nya.
+							<?php endif; ?>
+						</div>
+					</div>
+				</div>
+				<?php if ($is_lha_saya && $audit_selesai && !$is_auditee_signed): ?>
+				<div>
+					<?php if ($has_auditee_ttd): ?>
+					<button type="button" class="btn btn-sm btn-primary font-weight-bold shadow-sm" id="btnTtdAuditee" onclick="ttdAuditee(this)">
+						<i class="fas fa-signature mr-1"></i> Setujui &amp; Tanda Tangani Hasil Audit
+					</button>
+					<?php else: ?>
+					<a href="<?= base_url('pengguna/show/detail_pengguna/' . encrypt($current_user_id)) ?>" class="btn btn-sm btn-warning font-weight-bold">
+						<i class="fas fa-upload mr-1"></i> Upload Tanda Tangan Dulu (tab Tanda Tangan)
+					</a>
+					<?php endif; ?>
+				</div>
+				<?php endif; ?>
+			</div>
+		</div>
+
 		<!-- Banner Status Persetujuan & TTD Head Divisi -->
 		<div class="card mb-3 no-print" id="cardApprovalHeadStatus" style="border-radius: 10px; border: 1px <?= ($is_head_signed || $is_same_auditor_and_head) ? 'solid #86efac; background: #f0fdf4;' : 'dashed #cbd5e1; background: #f8fafc;' ?>;">
 			<div class="card-body py-2 px-3 d-flex align-items-center justify-content-between flex-wrap" style="gap: 10px;">
@@ -950,7 +999,7 @@
 				<div class="d-flex align-items-center" style="gap: 8px;">
 					<div class="custom-control custom-switch d-inline-block mr-1 no-print" style="vertical-align: middle;">
 						<input type="checkbox" class="custom-control-input" id="toggleTtdDigital" checked onchange="toggleDigitalSignature(this.checked)">
-						<label class="custom-control-label small font-weight-bold text-dark cursor-pointer" for="toggleTtdDigital" title="Centang untuk menyematkan tanda tangan digital otomatis pada lembar hasil audit, atau uncheck jika ingin mencetak lembar kosong untuk tanda tangan basah">
+						<label class="custom-control-label small font-weight-bold text-dark cursor-pointer" for="toggleTtdDigital" title="Centang untuk menampilkan tanda tangan digital pihak yang sudah menyetujui, atau uncheck jika ingin mencetak lembar kosong untuk tanda tangan basah">
 							<i class="fas fa-signature text-primary mr-1"></i> TTD Digital Tempel
 						</label>
 					</div>
@@ -1185,8 +1234,8 @@
 							<td style="height: 72px; width: <?= !empty($is_same_auditor_and_head) ? '50%' : '33.33%' ?>; border: 1px solid #000; vertical-align: bottom; padding: 4px 6px;">
 								<div style="font-size: 6.5pt; color: #555; margin-bottom: 2px;">Tanda Tangan:</div>
 								<div class="ttd-box-container" style="min-height: 44px; display: flex; align-items: center; justify-content: center;">
-									<?php if (!empty($selected_pegawai)): ?>
-										<img src="<?= base_url('uploads/file_karyawan/ttd/ttd_' . $selected_pegawai['pengguna_id'] . '.png') ?>" 
+									<?php if (!empty($is_auditee_signed) && $has_auditee_ttd): ?>
+										<img src="<?= base_url($auditee_ttd) ?>" 
 											 class="ttd-stamp-img" 
 											 alt="TTD Auditee" 
 											 style="max-height: 44px; max-width: 110px; object-fit: contain; margin: 0 auto; display: block;" 
@@ -1202,7 +1251,7 @@
 								<div style="font-size: 7pt; color: #333; margin-top: 1px;">
 									<?= !empty($selected_pegawai) ? htmlspecialchars($selected_pegawai['posisi']) : 'Karyawan / Auditee' ?>
 								</div>
-								<div style="font-size: 6.5pt; color: #555; margin-top: 2px;">Tgl: <?= date('d / m / Y') ?></div>
+								<div style="font-size: 6.5pt; color: #555; margin-top: 2px;">Tgl: <?= !empty($is_auditee_signed) ? date('d / m / Y', strtotime($auditee_signed_at)) : '.... / .... / ........' ?></div>
 							</td>
 
 							<?php if (!empty($is_same_auditor_and_head)): ?>
@@ -2148,6 +2197,9 @@
 				const btnBatal = document.getElementById('btnBatalSignHead');
 				if (btnBatal) btnBatal.style.display = 'inline-block';
 
+				// Kolom TTD di lembar cetak baru memuat gambar setelah halaman dimuat ulang
+				setTimeout(() => window.location.reload(), 2000);
+
 				// Update signature area at print-footer
 				const imgHead = document.getElementById('imgTtdHead');
 				if (imgHead) {
@@ -2191,6 +2243,26 @@
 			alert('Terjadi kesalahan jaringan.');
 		});
 	}
+
+	<?php if (!empty($selected_pegawai) && (string)$selected_pegawai['pengguna_id'] === (string)$current_user_id): ?>
+	function ttdAuditee(btn) {
+		if (!confirm('Saya sudah membaca hasil audit kinerja tahun <?= $selected_year ?> dan menyetujuinya. Tanda tangan saya akan dicantumkan di LHA.')) return;
+		btn.disabled = true;
+
+		const fd = new FormData();
+		fd.append('year', '<?= $selected_year ?>');
+		fd.append('hasil_hash', '<?= $selected_pegawai['hasil_hash'] ?>');
+
+		fetch('<?= base_url('audit/save_ttd_auditee') ?>', { method: 'POST', body: fd })
+			.then(res => res.json())
+			.then(res => {
+				alert(res.message);
+				if (res.success) window.location.reload();
+				else btn.disabled = false;
+			})
+			.catch(() => { btn.disabled = false; alert('Terjadi kesalahan jaringan.'); });
+	}
+	<?php endif; ?>
 
 	function batalSignHead(pegawaiId) {
 		if (!confirm('Apakah Anda yakin ingin membatalkan tanda tangan / persetujuan Head Divisi untuk karyawan ini?')) {
