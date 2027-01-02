@@ -194,12 +194,23 @@
 											</div>
 										</td>
 										<td>
-											<select class="form-control form-control-sm" id="status-<?= $rowKey ?>" <?= !empty($is_fitri_warehouse) ? 'disabled' : '' ?>>
+											<select class="d-none" id="status-<?= $rowKey ?>" <?= !empty($is_fitri_warehouse) ? 'disabled' : '' ?>>
 												<option value="Belum Diaudit" <?= $row['status_audit'] === 'Belum Diaudit' ? 'selected' : '' ?>>Belum Diaudit</option>
 												<option value="Terverifikasi / Sesuai" <?= $row['status_audit'] === 'Terverifikasi / Sesuai' ? 'selected' : '' ?>>Terverifikasi / Sesuai</option>
 												<option value="Observasi" <?= $row['status_audit'] === 'Observasi' ? 'selected' : '' ?>>Observasi</option>
 												<option value="Temuan / Selisih" <?= $row['status_audit'] === 'Temuan / Selisih' ? 'selected' : '' ?>>Temuan / Selisih</option>
 											</select>
+											<div class="wh-status" id="ikon-<?= $rowKey ?>" data-status="<?= htmlspecialchars($row['status_audit']) ?>">
+												<?php foreach ([
+													'Terverifikasi / Sesuai' => 'fa-check',
+													'Temuan / Selisih'       => 'fa-times',
+													'Observasi'              => 'fa-eye',
+													'Belum Diaudit'          => 'fa-minus',
+												] as $stNama => $stIkon): ?>
+													<button type="button" data-nilai="<?= $stNama ?>" title="<?= $stNama ?>" aria-label="<?= $stNama ?>" onclick="pilihStatus('<?= $rowKey ?>', this)" <?= !empty($is_fitri_warehouse) ? 'disabled' : '' ?>><i class="fas <?= $stIkon ?>"></i></button>
+												<?php endforeach; ?>
+												<div class="wh-status-teks"><?= htmlspecialchars($row['status_audit']) ?></div>
+											</div>
 										</td>
 										<td>
 											<input type="text" class="form-control form-control-sm" id="catatan-<?= $rowKey ?>" value="<?= htmlspecialchars($row['catatan_audit']) ?>" placeholder="Catatan auditor..." <?= !empty($is_fitri_warehouse) ? 'readonly' : '' ?>>
@@ -223,6 +234,17 @@
 <style>
 	#tableAuditWarehouse tr.wh-dirty > td { background-color: #fff8e1; }
 	#tableAuditWarehouse tr.wh-dirty > td:first-child { box-shadow: inset 4px 0 0 #f59e0b; }
+	.wh-status { text-align: center; white-space: nowrap; }
+	.wh-status button { width: 34px; height: 30px; padding: 0; border: 1px solid #cbd5e1; border-radius: 6px; background: #fff; color: #94a3b8; font-size: 15px; }
+	.wh-status button:disabled { cursor: not-allowed; }
+	.wh-status-teks { font-size: 11px; font-weight: 700; margin-top: 3px; color: #475569; }
+	.wh-status[data-status="Terverifikasi / Sesuai"] button[data-nilai="Terverifikasi / Sesuai"] { background: #16a34a; border-color: #16a34a; color: #fff; }
+	.wh-status[data-status="Temuan / Selisih"] button[data-nilai="Temuan / Selisih"] { background: #dc2626; border-color: #dc2626; color: #fff; }
+	.wh-status[data-status="Observasi"] button[data-nilai="Observasi"] { background: #d97706; border-color: #d97706; color: #fff; }
+	.wh-status[data-status="Belum Diaudit"] button[data-nilai="Belum Diaudit"] { background: #64748b; border-color: #64748b; color: #fff; }
+	.wh-status[data-status="Terverifikasi / Sesuai"] .wh-status-teks { color: #16a34a; }
+	.wh-status[data-status="Temuan / Selisih"] .wh-status-teks { color: #dc2626; }
+	.wh-status[data-status="Observasi"] .wh-status-teks { color: #b45309; }
 </style>
 
 <script>
@@ -247,6 +269,22 @@
 		} else {
 			selisihEl.innerHTML = '<span class="text-danger">' + (diff > 0 ? '+' + diff : diff) + '</span>';
 		}
+	}
+
+	function tampilkanStatus(rowKey) {
+		var nilai = document.getElementById('status-' + rowKey).value;
+		var box = document.getElementById('ikon-' + rowKey);
+		box.setAttribute('data-status', nilai);
+		box.querySelector('.wh-status-teks').textContent = nilai;
+		box.querySelectorAll('button').forEach(function(b) {
+			b.setAttribute('aria-pressed', b.getAttribute('data-nilai') === nilai ? 'true' : 'false');
+		});
+	}
+
+	function pilihStatus(rowKey, btn) {
+		document.getElementById('status-' + rowKey).value = btn.getAttribute('data-nilai');
+		tampilkanStatus(rowKey);
+		whRefreshDirty();
 	}
 
 	var WH_FIELDS = ['kartu', 'fisik', 'foto', 'status', 'catatan'];
@@ -291,6 +329,7 @@
 	// Nilai dari server (bukan isian yang dipulihkan browser) jadi acuan baris mana yang berubah
 	document.querySelectorAll('.wh-row').forEach(function(tr) {
 		var rowKey = tr.getAttribute('data-key');
+		tampilkanStatus(rowKey);
 		whSaved[rowKey] = {};
 		WH_FIELDS.forEach(function(f) {
 			var el = whField(f, rowKey);

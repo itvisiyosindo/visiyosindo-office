@@ -20,6 +20,7 @@
 		table.data tbody tr:nth-child(even) { background: #f8fafc; }
 		.text-center { text-align: center !important; }
 		.badge { display: inline-block; padding: 2px 7px; border-radius: 4px; font-size: 10px; font-weight: 700; }
+		.status-ikon { display: block; width: 22px; height: 22px; margin: 0 auto 3px; }
 		.badge-ok { background: #dcfce7; color: #166534; }
 		.badge-obs { background: #fef3c7; color: #92400e; }
 		.badge-err { background: #fee2e2; color: #991b1b; }
@@ -103,9 +104,11 @@
 					<?php
 						$st = $r['status_audit'] ?? 'Belum Diaudit';
 						$badgeCls = 'badge-def';
-						if ($st === 'Terverifikasi / Sesuai') $badgeCls = 'badge-ok';
-						elseif ($st === 'Observasi') $badgeCls = 'badge-obs';
-						elseif ($st === 'Temuan / Selisih') $badgeCls = 'badge-err';
+						$ikonWarna = '#64748b';
+						$ikonPath = 'M7 12h10';
+						if ($st === 'Terverifikasi / Sesuai') { $badgeCls = 'badge-ok'; $ikonWarna = '#16a34a'; $ikonPath = 'M6.5 12.5l3.7 3.7 7.3-8'; }
+						elseif ($st === 'Observasi') { $badgeCls = 'badge-obs'; $ikonWarna = '#d97706'; $ikonPath = 'M4.5 12q7.5-9 15 0q-7.5 9-15 0zM12 11.9v.2'; }
+						elseif ($st === 'Temuan / Selisih') { $badgeCls = 'badge-err'; $ikonWarna = '#dc2626'; $ikonPath = 'M8 8l8 8M16 8l-8 8'; }
 					?>
 					<tr>
 						<td class="text-center"><?= $no++ ?></td>
@@ -131,7 +134,10 @@
 								}
 							?>
 						</td>
-						<td class="text-center"><span class="badge <?= $badgeCls ?>"><?= htmlspecialchars($st) ?></span></td>
+						<td class="text-center">
+							<svg class="status-ikon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="<?= $ikonWarna ?>"/><path d="<?= $ikonPath ?>" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+							<span class="badge <?= $badgeCls ?>"><?= htmlspecialchars($st) ?></span>
+						</td>
 						<td><?= htmlspecialchars($r['catatan_audit']) ?></td>
 					</tr>
 				<?php endforeach; ?>
