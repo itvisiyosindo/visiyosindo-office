@@ -1012,6 +1012,51 @@ class Audit extends CI_Controller
     }
 
     /**
+     * AJAX: Ingatkan karyawan lewat notifikasi Office untuk mengisi CAPA,
+     * atau menandatangani hasil audit jika semuanya sudah selesai.
+     */
+    public function kirim_notif_capa()
+    {
+        header('Content-Type: application/json');
+        $user_id = (string)sessPenggunaId();
+        $isAllowed = (isAdmin() || isHrd() || isEksekutif() || isKepalaDivisi() || in_array($user_id, ['1', '106', '743', '744', '29', '69', '58', '33', '23', '54', '107', '771']));
+        if (!$isAllowed) { echo json_encode(['success' => false, 'message' => 'Akses ditolak.']); return; }
+
+        $pegawai_id = (string)$this->input->post('pegawai_id');
+        $year       = (int)$this->input->post('year');
+
+        $pegawai = null;
+        foreach ($year ? $this->md_audit_system->getAuditKinerjaPegawaiList($year) : [] as $peg) {
+            if ($peg['pengguna_id'] === $pegawai_id) { $pegawai = $peg; break; }
+        }
+        if (!$pegawai) { echo json_encode(['success' => false, 'message' => 'Data karyawan tidak ditemukan.']); return; }
+
+        $capa = $this->md_audit_system->getJumlahCapaKaryawan($year, $pegawai_id);
+        if ($capa['perlu_diisi'] > 0) {
+            $teks = 'Lembar CAPA ' . $year . ': ada ' . $capa['perlu_diisi'] . ' temuan yang perlu Anda isi atau lengkapi. Klik untuk mengisi perbaikannya.';
+            $link = 'audit/validasi_temuan?tahun=' . $year;
+            $isi  = $capa['perlu_diisi'] . ' lembar CAPA yang perlu diisi';
+        } elseif ($capa['menunggu_auditor'] > 0) {
+            echo json_encode(['success' => false, 'message' => $capa['menunggu_auditor'] . ' lembar CAPA ' . $pegawai['nama'] . ' sudah diisi dan menunggu verifikasi auditor.']); return;
+        } elseif ($pegawai['status_audit_code'] === 'terverifikasi') {
+            $ttd = $this->md_audit_system->getTtdAuditee($year, $pegawai_id);
+            if ($ttd && $ttd['hasil_hash'] === $pegawai['hasil_hash']) {
+                echo json_encode(['success' => false, 'message' => $pegawai['nama'] . ' sudah menandatangani hasil audit dan lembar CAPA.']); return;
+            }
+            $teks = 'Audit Kinerja ' . $year . ' Anda sudah selesai. Klik untuk memeriksa hasilnya, lalu setujui dan tandatangani.';
+            $link = 'audit/kinerja?tahun=' . $year . '&pegawai_id=' . $pegawai_id;
+            $isi  = 'permintaan tanda tangan';
+        } else {
+            echo json_encode(['success' => false, 'message' => 'Tidak ada CAPA yang perlu diisi, dan audit ' . $pegawai['nama'] . ' belum selesai diverifikasi.']); return;
+        }
+
+        if (!$this->md_notifikasi->pushInboxNotif((int)$pegawai_id, $teks, $link, (int)$user_id)) {
+            echo json_encode(['success' => false, 'message' => 'Notifikasi tidak terkirim. Jika baru saja dikirim, tunggu 1 menit lalu coba lagi.']); return;
+        }
+        echo json_encode(['success' => true, 'message' => 'Notifikasi ' . $isi . ' terkirim ke akun Office ' . $pegawai['nama'] . '.']);
+    }
+
+    /**
      * AJAX: Karyawan yang diaudit menyetujui & menandatangani LHA miliknya sendiri.
      */
     public function save_ttd_auditee()
