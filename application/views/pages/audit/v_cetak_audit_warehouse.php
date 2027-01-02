@@ -139,7 +139,7 @@
 						<td class="text-center">
 							<svg class="status-ikon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="<?= $ikonWarna ?>"/><path d="<?= $ikonPath ?>" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
 							<span class="badge <?= $badgeCls ?>"><?= htmlspecialchars($st) ?></span>
-							<?php if ($st !== 'Belum Diaudit' && !empty($r['audited_by_name'])): ?><div class="oleh">Oleh: <?= htmlspecialchars($r['audited_by_name']) ?></div><?php endif; ?>
+							<?php if ($st !== 'Belum Diaudit' && !empty($r['audited_by_name'])): ?><div class="oleh">Oleh: <?= preg_match('/general affair|novemby/i', $r['audited_by_name']) ? 'Auditor' : htmlspecialchars($r['audited_by_name']) ?></div><?php endif; ?>
 						</td>
 						<td><?= htmlspecialchars($r['catatan_audit']) ?></td>
 						<td>

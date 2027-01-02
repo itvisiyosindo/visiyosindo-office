@@ -353,6 +353,8 @@
 		var el = document.getElementById('oleh-' + rowKey);
 		if (nama) el.setAttribute('data-nama', nama);
 		nama = el.getAttribute('data-nama');
+		// Akun auditor (General Affair & Novemby) ditampilkan sebagai Auditor
+		if (/general affair|novemby/i.test(nama)) nama = 'Auditor';
 		el.textContent = nama && whSaved[rowKey].status !== 'Belum Diaudit' ? 'Oleh: ' + nama : '';
 	}
 
