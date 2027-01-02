@@ -1824,6 +1824,9 @@ class Md_audit_system extends CI_Model
         ];
     }
 
+    // Akun sistem / akun umum jabatan (mis. "Staff Accounting"), bukan karyawan yang diaudit
+    private $akunBukanKaryawan = [1, 727, 714, 84, 109, 110, 79, 54, 72, 81, 70, 58, 69, 57, 74, 56, 83, 55, 107, 86, 77];
+
     /**
      * Mengambil daftar pegawai aktif yang telah dipetakan posisinya untuk modul Audit Kinerja
      * Dilengkapi dengan status audit kinerja karyawan pada tahun bersangkutan
@@ -1861,7 +1864,7 @@ class Md_audit_system extends CI_Model
         $query = @$this->db->select('pg.pengguna_id, pg.nama, pg.jabatan, pg.email, d.nama as nama_divisi')
             ->from('pengguna pg')
             ->join('divisi d', 'd.id_divisi = pg.id_divisi', 'left')
-            ->where("pg.pengguna_id NOT IN (1, 727, 714, 84, 109, 110, 79, 54, 72, 81, 70, 58, 69, 57, 74, 56, 83, 55, 107, 86, 77)", NULL, FALSE)
+            ->where_not_in('pg.pengguna_id', $this->akunBukanKaryawan)
             ->where('pg.status', 1)
             ->where('pg.is_active', 1)
             ->order_by('pg.nama', 'ASC')
@@ -3820,10 +3823,24 @@ class Md_audit_system extends CI_Model
             }
         }
 
+        // Karyawan asli per posisi, sama dengan daftar di halaman Audit Kinerja
+        $karyawanPosisi = [];
+        foreach ($this->getAuditKinerjaPegawaiList($year) as $peg) {
+            $karyawanPosisi[strtolower(trim($peg['posisi']))][] = $peg;
+        }
+
         $syncedCount = 0;
         $now = date('Y-m-d H:i:s');
 
         foreach ($allKinerja['data'] as $item) {
+            $karyawan = $karyawanPosisi[strtolower(trim($item['posisi'] ?? ''))] ?? [];
+
+            // CAPA lama atas nama akun umum dipindahkan ke karyawan aslinya; isi dan statusnya tidak diubah
+            $capaLama = $existingMap[$item['id']] ?? null;
+            if ($capaLama && count($karyawan) === 1 && in_array((int)$capaLama['pengguna_id'], $this->akunBukanKaryawan)) {
+                $this->db->where('id', $capaLama['id'])->update('audit_temuan_validasi', ['pengguna_id' => (int)$karyawan[0]['pengguna_id']]);
+            }
+
             $status = $item['status_audit'] ?? '';
             if ($status !== 'Temuan / Tidak Sesuai' && $status !== 'Perlu Bukti Tambahan') {
                 continue;
@@ -3835,7 +3852,7 @@ class Md_audit_system extends CI_Model
             $catatan = $item['catatan_audit'] ?? '';
 
             // Cari user PIC
-            $userPic = $findUserForPosisi($posisi, $divisi);
+            $userPic = $karyawan[0] ?? $findUserForPosisi($posisi, $divisi);
             $penggunaId = $userPic ? (int)$userPic['pengguna_id'] : 58;
 
             $divCode = strtoupper(substr(preg_replace('/[^a-zA-Z]/', '', $divisi), 0, 4));
