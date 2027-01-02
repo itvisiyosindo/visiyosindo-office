@@ -21,6 +21,7 @@
 		.text-center { text-align: center !important; }
 		.badge { display: inline-block; padding: 2px 7px; border-radius: 4px; font-size: 10px; font-weight: 700; }
 		.status-ikon { display: block; width: 22px; height: 22px; margin: 0 auto 3px; }
+		.oleh { font-size: 9.5px; color: #475569; margin-top: 2px; }
 		.badge-ok { background: #dcfce7; color: #166534; }
 		.badge-obs { background: #fef3c7; color: #92400e; }
 		.badge-err { background: #fee2e2; color: #991b1b; }
@@ -94,11 +95,12 @@
 				<th style="width: 95px;">Bukti Foto</th>
 				<th style="width: 110px;">Status Temuan</th>
 				<th>Catatan Auditor</th>
+				<th>Tanggapan Gudang</th>
 			</tr>
 		</thead>
 		<tbody>
 			<?php if (empty($records)): ?>
-				<tr><td colspan="10" class="text-center" style="padding: 20px; color: #64748b;">Belum ada item yang disimpan pada hasil audit warehouse ini.</td></tr>
+				<tr><td colspan="11" class="text-center" style="padding: 20px; color: #64748b;">Belum ada item yang disimpan pada hasil audit warehouse ini.</td></tr>
 			<?php else: ?>
 				<?php $no = 1; foreach ($records as $r): ?>
 					<?php
@@ -137,8 +139,26 @@
 						<td class="text-center">
 							<svg class="status-ikon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="<?= $ikonWarna ?>"/><path d="<?= $ikonPath ?>" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
 							<span class="badge <?= $badgeCls ?>"><?= htmlspecialchars($st) ?></span>
+							<?php if ($st !== 'Belum Diaudit' && !empty($r['audited_by_name'])): ?><div class="oleh">Oleh: <?= htmlspecialchars($r['audited_by_name']) ?></div><?php endif; ?>
 						</td>
 						<td><?= htmlspecialchars($r['catatan_audit']) ?></td>
+						<td>
+							<?php $riwayat = $tanggapan[$r['id_barang'] . '_' . $r['id_gudang']] ?? []; $t = end($riwayat); ?>
+							<?php if (!$t): ?>
+								-
+							<?php else: ?>
+								<?= nl2br(htmlspecialchars((string)$t['keterangan'])) ?>
+								<?php if (!empty($t['link_bukti'])): ?><div><a href="<?= htmlspecialchars($t['link_bukti']) ?>" target="_blank">Foto/link perbaikan</a></div><?php endif; ?>
+								<div class="oleh">Oleh: <?= htmlspecialchars((string)$t['dibuat_nama']) ?>, <?= date('d/m/Y H:i', strtotime($t['dibuat_pada'])) ?></div>
+								<div class="oleh">
+									<?php if ($t['hasil'] === 'Menunggu'): ?>
+										<strong>Menunggu diperiksa auditor</strong>
+									<?php else: ?>
+										<strong><?= htmlspecialchars($t['hasil']) ?></strong> oleh <?= htmlspecialchars((string)$t['diperiksa_nama']) ?>, <?= date('d/m/Y H:i', strtotime($t['diperiksa_pada'])) ?><?= !empty($t['balasan_auditor']) ? ': ' . nl2br(htmlspecialchars($t['balasan_auditor'])) : '' ?>
+									<?php endif; ?>
+								</div>
+							<?php endif; ?>
+						</td>
 					</tr>
 				<?php endforeach; ?>
 			<?php endif; ?>

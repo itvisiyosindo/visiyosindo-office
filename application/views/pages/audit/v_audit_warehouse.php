@@ -117,7 +117,7 @@
 
 		<?php if (empty($bisa_audit)): ?>
 			<div class="alert alert-info py-2 small">
-				<i class="fas fa-lock mr-1"></i> Status, qty, dan catatan hanya bisa diubah oleh auditor (General Affair). <?= !empty($bisa_foto) ? 'Anda bisa menambahkan bukti foto.' : 'Anda hanya bisa melihat.' ?>
+				<i class="fas fa-lock mr-1"></i> Status, qty, dan catatan hanya bisa diubah oleh auditor (General Affair). <?= !empty($bisa_foto) ? 'Anda bisa menambahkan bukti foto dan menanggapi catatan auditor.' : 'Anda hanya bisa melihat.' ?>
 			</div>
 		<?php endif; ?>
 
@@ -137,6 +137,11 @@
 					</a>
 				</div>
 			</div>
+			<div class="px-3 pb-2 bg-white d-flex flex-wrap" style="gap: 6px;">
+				<button type="button" class="btn btn-sm btn-outline-secondary" data-filter-tanggapan="" onclick="whPilihFilter('')">Semua barang</button>
+				<button type="button" class="btn btn-sm btn-outline-danger" data-filter-tanggapan="perlu" onclick="whPilihFilter('perlu')">Perlu ditanggapi (<span>0</span>)</button>
+				<button type="button" class="btn btn-sm btn-outline-warning" data-filter-tanggapan="menunggu" onclick="whPilihFilter('menunggu')">Menunggu diperiksa (<span>0</span>)</button>
+			</div>
 			<div class="card-body p-0">
 				<div class="table-responsive" style="max-height: 70vh; overflow-y: auto;">
 					<table class="table table-bordered table-hover mb-0" id="tableAuditWarehouse" style="font-size: 12.5px;">
@@ -152,13 +157,14 @@
 								<th style="width: 210px;">Link Foto Fisik Barang</th>
 								<th style="width: 170px;">Status Temuan</th>
 								<th style="width: 200px;">Catatan Auditor</th>
+								<th style="width: 150px;">Tanggapan Gudang</th>
 								<th style="width: 85px;" class="text-center">Aksi</th>
 							</tr>
 						</thead>
 						<tbody>
 							<?php if (empty($items)): ?>
 								<tr>
-									<td colspan="11" class="text-center py-5 text-muted">Tidak ada data stok pada filter gudang ini.</td>
+									<td colspan="12" class="text-center py-5 text-muted">Tidak ada data stok pada filter gudang ini.</td>
 								</tr>
 							<?php else: ?>
 								<?php $no = 1; foreach ($items as $row): ?>
@@ -188,7 +194,7 @@
 										<td>
 											<div class="input-group input-group-sm">
 												<input type="url" class="form-control form-control-sm" id="foto-<?= $rowKey ?>" value="<?= htmlspecialchars($row['link_foto_fisik'] ?? '') ?>" placeholder="https://drive.google.com/..." <?= empty($bisa_foto) ? 'readonly' : '' ?>>
-												<input type="file" accept="image/*" class="d-none" id="file-<?= $rowKey ?>" onchange='uploadWarehousePhoto(<?= json_encode($row) ?>, "<?= $rowKey ?>", this)' <?= empty($bisa_foto) ? 'disabled' : '' ?>>
+												<input type="file" accept="image/*" class="d-none" id="file-<?= $rowKey ?>" onchange='uploadWarehousePhoto(<?= json_encode($row, JSON_HEX_APOS | JSON_HEX_AMP) ?>, "<?= $rowKey ?>", this)' <?= empty($bisa_foto) ? 'disabled' : '' ?>>
 												<div class="input-group-append">
 													<button type="button" class="btn btn-outline-success" id="btn-upload-<?= $rowKey ?>" title="Upload Foto Langsung (HP/PC)" onclick="document.getElementById('file-<?= $rowKey ?>').click()" <?= empty($bisa_foto) ? 'disabled' : '' ?>>
 														<i class="fas fa-camera"></i>
@@ -216,13 +222,15 @@
 													<button type="button" data-nilai="<?= $stNama ?>" title="<?= $stNama ?>" aria-label="<?= $stNama ?>" onclick="pilihStatus('<?= $rowKey ?>', this)" <?= empty($bisa_audit) ? 'disabled' : '' ?>><i class="fas <?= $stIkon ?>"></i></button>
 												<?php endforeach; ?>
 												<div class="wh-status-teks"><?= htmlspecialchars($row['status_audit']) ?></div>
+												<div class="wh-status-oleh" id="oleh-<?= $rowKey ?>" data-nama="<?= htmlspecialchars((string)$row['audited_by_name']) ?>"></div>
 											</div>
 										</td>
 										<td>
 											<input type="text" class="form-control form-control-sm" id="catatan-<?= $rowKey ?>" value="<?= htmlspecialchars($row['catatan_audit']) ?>" placeholder="Catatan auditor..." <?= empty($bisa_audit) ? 'readonly' : '' ?>>
 										</td>
+										<td class="text-center" id="tgp-<?= $rowKey ?>"></td>
 										<td class="text-center">
-											<button type="button" class="btn btn-xs btn-success font-weight-bold" onclick='saveWarehouseRow(<?= json_encode($row) ?>, "<?= $rowKey ?>", this)' <?= empty($bisa_foto) ? 'disabled' : '' ?>>
+											<button type="button" class="btn btn-xs btn-success font-weight-bold" onclick='saveWarehouseRow(<?= json_encode($row, JSON_HEX_APOS | JSON_HEX_AMP) ?>, "<?= $rowKey ?>", this)' <?= empty($bisa_foto) ? 'disabled' : '' ?>>
 												<i class="fas fa-save"></i> Simpan
 											</button>
 										</td>
@@ -231,6 +239,60 @@
 							<?php endif; ?>
 						</tbody>
 					</table>
+				</div>
+			</div>
+		</div>
+	</div>
+</div>
+
+<div class="modal fade" id="modalTanggapan" tabindex="-1" role="dialog" aria-labelledby="tgpJudul" aria-hidden="true">
+	<div class="modal-dialog modal-dialog-scrollable" role="document">
+		<div class="modal-content">
+			<div class="modal-header">
+				<div>
+					<h5 class="modal-title font-weight-bold" id="tgpJudul"></h5>
+					<div class="small text-muted" id="tgpGudang"></div>
+				</div>
+				<button type="button" class="close" data-dismiss="modal" aria-label="Tutup">&times;</button>
+			</div>
+			<div class="modal-body">
+				<div class="small font-weight-bold text-muted">Catatan auditor</div>
+				<div class="tgp-teks mb-3" id="tgpCatatan"></div>
+
+				<div id="tgpRiwayat"></div>
+
+				<div id="tgpFormGudang" class="d-none">
+					<div class="form-group mb-2">
+						<label class="small font-weight-bold mb-1" for="tgpKeterangan">Keterangan stok</label>
+						<textarea id="tgpKeterangan" class="form-control form-control-sm" rows="3" maxlength="2000" placeholder="Contoh: 2 unit sedang dipinjam demo, surat jalan terlampir"></textarea>
+					</div>
+					<div class="form-group mb-2">
+						<label class="small font-weight-bold mb-1" for="tgpFoto">Foto perbaikan</label>
+						<input type="file" accept="image/*" id="tgpFoto" class="form-control-file">
+					</div>
+					<div class="form-group mb-2">
+						<label class="small font-weight-bold mb-1" for="tgpLink">atau link foto</label>
+						<input type="url" id="tgpLink" class="form-control form-control-sm" placeholder="https://drive.google.com/...">
+					</div>
+					<div class="small text-muted mb-2">Isi salah satu atau semuanya. Kalau foto dipilih, foto itu yang dipakai, bukan link. Foto awal tidak diganti.</div>
+					<button type="button" class="btn btn-primary btn-sm font-weight-bold" id="tgpKirim" onclick="kirimTanggapan(this)"></button>
+				</div>
+
+				<div id="tgpFormAuditor" class="d-none">
+					<div class="form-group mb-2">
+						<label class="small font-weight-bold mb-1" for="tgpBalasan">Balasan auditor (wajib jika dikembalikan)</label>
+						<textarea id="tgpBalasan" class="form-control form-control-sm" rows="2" placeholder="Contoh: foto belum memperlihatkan nomor seri"></textarea>
+					</div>
+					<div class="form-group mb-3">
+						<label class="small font-weight-bold mb-1" for="tgpStatus">Status temuan jika diterima</label>
+						<select id="tgpStatus" class="form-control form-control-sm">
+							<option>Terverifikasi / Sesuai</option>
+							<option>Observasi</option>
+							<option>Temuan / Selisih</option>
+						</select>
+					</div>
+					<button type="button" class="btn btn-success btn-sm font-weight-bold" onclick="periksaTanggapan('Diterima', this)"><i class="fas fa-check mr-1"></i> Terima</button>
+					<button type="button" class="btn btn-outline-danger btn-sm font-weight-bold" onclick="periksaTanggapan('Dikembalikan', this)"><i class="fas fa-undo mr-1"></i> Kembalikan</button>
 				</div>
 			</div>
 		</div>
@@ -251,17 +313,16 @@
 	.wh-status[data-status="Terverifikasi / Sesuai"] .wh-status-teks { color: #16a34a; }
 	.wh-status[data-status="Temuan / Selisih"] .wh-status-teks { color: #dc2626; }
 	.wh-status[data-status="Observasi"] .wh-status-teks { color: #b45309; }
+	.wh-status-oleh { font-size: 10.5px; color: #64748b; white-space: normal; }
+	.tgp-label { display: block; font-size: 11px; font-weight: 700; margin-bottom: 3px; }
+	.tgp-oleh { font-size: 10.5px; color: #64748b; margin-bottom: 3px; }
+	.tgp-merah { color: #dc2626; } .tgp-oranye { color: #b45309; } .tgp-hijau { color: #16a34a; }
+	.tgp-teks { white-space: pre-wrap; overflow-wrap: anywhere; }
+	.tgp-item { border: 1px solid #e2e8f0; border-radius: 6px; padding: 8px 10px; margin-bottom: 10px; }
+	.tgp-balasan { border-top: 1px solid #e2e8f0; margin-top: 6px; padding-top: 6px; }
 </style>
 
 <script>
-	document.getElementById('searchWarehouseItem').addEventListener('input', function() {
-		var q = this.value.toLowerCase().trim();
-		document.querySelectorAll('.wh-row').forEach(function(tr) {
-			var txt = tr.getAttribute('data-search') || '';
-			tr.style.display = txt.indexOf(q) !== -1 ? '' : 'none';
-		});
-	});
-
 	function hitungSelisih(rowKey, qtySistem) {
 		var fisikVal = document.getElementById('fisik-' + rowKey).value;
 		var selisihEl = document.getElementById('selisih-' + rowKey);
@@ -285,6 +346,14 @@
 		box.querySelectorAll('button').forEach(function(b) {
 			b.setAttribute('aria-pressed', b.getAttribute('data-nilai') === nilai ? 'true' : 'false');
 		});
+	}
+
+	// Nama akun yang terakhir menetapkan status
+	function tampilkanAuditor(rowKey, nama) {
+		var el = document.getElementById('oleh-' + rowKey);
+		if (nama) el.setAttribute('data-nama', nama);
+		nama = el.getAttribute('data-nama');
+		el.textContent = nama && whSaved[rowKey].status !== 'Belum Diaudit' ? 'Oleh: ' + nama : '';
 	}
 
 	function pilihStatus(rowKey, btn) {
@@ -346,6 +415,7 @@
 				whSaved[rowKey][f] = el.defaultValue;
 			}
 		});
+		tampilkanAuditor(rowKey);
 	});
 	['input', 'change'].forEach(function(ev) {
 		document.getElementById('tableAuditWarehouse').addEventListener(ev, whRefreshDirty);
@@ -386,6 +456,8 @@
 			if (res.status === 'success') {
 				whSaved[rowKey] = v;
 				whRefreshDirty();
+				tampilkanAuditor(rowKey, res.audited_by_name);
+				tgpPerbaruiBaris(rowKey);
 			}
 			return res;
 		});
@@ -574,5 +646,219 @@
 			btn.innerHTML = orig;
 			alert('Terjadi kesalahan jaringan.');
 		});
+	}
+
+	// ===== Tanggapan gudang atas catatan auditor =====
+	var WH_TANGGAPAN = <?= json_encode((object)($tanggapan ?? []), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+	var WH_BISA_AUDIT = <?= !empty($bisa_audit) ? 'true' : 'false' ?>;
+	var WH_BISA_TANGGAPI = <?= !empty($bisa_foto) && empty($bisa_audit) ? 'true' : 'false' ?>;
+	var whFilter = '';
+	var tgpAktif = '';
+
+	function tgpTerakhir(rowKey) {
+		var daftar = WH_TANGGAPAN[rowKey] || [];
+		return daftar[daftar.length - 1] || null;
+	}
+
+	// '' = tidak ada yang perlu ditanggapi. Syaratnya sama dengan Audit::kirim_tanggapan_warehouse()
+	function tgpKeadaan(rowKey) {
+		var s = whSaved[rowKey];
+		var t = tgpTerakhir(rowKey);
+		var catatan = s.catatan.trim();
+		if (t && t.hasil === 'Menunggu') return 'menunggu';
+		if (s.status === 'Terverifikasi / Sesuai') return t && t.hasil === 'Diterima' ? 'diterima' : '';
+		if (catatan === '' && s.status !== 'Temuan / Selisih') return '';
+		// Catatan baru setelah tanggapan terakhir berarti perlu ditanggapi lagi
+		if (!t || (t.catatan_asal || '').trim() !== catatan) return 'perlu';
+		return t.hasil === 'Diterima' ? 'diterima' : 'dikembalikan';
+	}
+
+	var TGP_LABEL = {
+		perlu: ['Perlu ditanggapi', 'tgp-merah'],
+		dikembalikan: ['Dikembalikan auditor', 'tgp-merah'],
+		menunggu: ['Menunggu diperiksa', 'tgp-oranye'],
+		diterima: ['Diterima auditor', 'tgp-hijau']
+	};
+
+	function tgpBuat(tag, kelas, teks) {
+		var el = document.createElement(tag);
+		if (kelas) el.className = kelas;
+		if (teks) el.textContent = teks;
+		return el;
+	}
+
+	function tgpWaktu(w) {
+		var m = /^(\d{4})-(\d\d)-(\d\d) (\d\d:\d\d)/.exec(w || '');
+		return m ? m[3] + '/' + m[2] + '/' + m[1] + ' ' + m[4] : '';
+	}
+
+	function tampilkanTanggapan(rowKey) {
+		var sel = document.getElementById('tgp-' + rowKey);
+		var k = tgpKeadaan(rowKey);
+		var t = tgpTerakhir(rowKey);
+		sel.textContent = '';
+		sel.closest('tr').setAttribute('data-tanggapan', k === 'dikembalikan' ? 'perlu' : k);
+		if (!k && !t) {
+			sel.appendChild(tgpBuat('span', 'text-muted', '-'));
+			return;
+		}
+		if (k) sel.appendChild(tgpBuat('span', 'tgp-label ' + TGP_LABEL[k][1], TGP_LABEL[k][0]));
+		if (t && k !== 'perlu') {
+			sel.appendChild(tgpBuat('div', 'tgp-oleh', 'Ditanggapi: ' + t.dibuat_nama));
+			if (t.diperiksa_nama) sel.appendChild(tgpBuat('div', 'tgp-oleh', 'Diperiksa: ' + t.diperiksa_nama));
+		}
+		var teks = 'Lihat';
+		if (WH_BISA_TANGGAPI && (k === 'perlu' || k === 'dikembalikan')) teks = 'Tanggapi';
+		if (WH_BISA_AUDIT && k === 'menunggu') teks = 'Periksa';
+		var btn = tgpBuat('button', 'btn btn-xs font-weight-bold ' + (teks === 'Lihat' ? 'btn-outline-secondary' : 'btn-primary'), teks);
+		btn.type = 'button';
+		btn.onclick = function() { bukaTanggapan(rowKey); };
+		sel.appendChild(btn);
+	}
+
+	function whTerapkanFilter() {
+		var q = document.getElementById('searchWarehouseItem').value.toLowerCase().trim();
+		var jumlah = { perlu: 0, menunggu: 0 };
+		document.querySelectorAll('.wh-row').forEach(function(tr) {
+			var k = tr.getAttribute('data-tanggapan');
+			if (k in jumlah) jumlah[k]++;
+			var cocok = (tr.getAttribute('data-search') || '').indexOf(q) !== -1 && (!whFilter || k === whFilter);
+			tr.style.display = cocok ? '' : 'none';
+		});
+		document.querySelectorAll('[data-filter-tanggapan]').forEach(function(b) {
+			var f = b.getAttribute('data-filter-tanggapan');
+			b.classList.toggle('active', f === whFilter);
+			b.setAttribute('aria-pressed', f === whFilter ? 'true' : 'false');
+			if (f) b.querySelector('span').textContent = jumlah[f];
+		});
+	}
+
+	function whPilihFilter(f) {
+		whFilter = f;
+		whTerapkanFilter();
+	}
+
+	function tgpPerbaruiBaris(rowKey) {
+		tampilkanTanggapan(rowKey);
+		whTerapkanFilter();
+	}
+
+	document.getElementById('searchWarehouseItem').addEventListener('input', whTerapkanFilter);
+	document.querySelectorAll('.wh-row').forEach(function(tr) { tampilkanTanggapan(tr.getAttribute('data-key')); });
+	whTerapkanFilter();
+
+	function bukaTanggapan(rowKey) {
+		tgpAktif = rowKey;
+		var row = JSON.parse(document.querySelector('.wh-row[data-key="' + rowKey + '"]').getAttribute('data-row'));
+		var k = tgpKeadaan(rowKey);
+		var t = tgpTerakhir(rowKey);
+		document.getElementById('tgpJudul').textContent = row.nama_barang;
+		document.getElementById('tgpGudang').textContent = row.nama_gudang;
+		document.getElementById('tgpCatatan').textContent = whSaved[rowKey].catatan || '(Belum ada catatan, status: ' + whSaved[rowKey].status + ')';
+
+		var riwayat = document.getElementById('tgpRiwayat');
+		riwayat.textContent = '';
+		(WH_TANGGAPAN[rowKey] || []).forEach(function(r) {
+			var item = tgpBuat('div', 'tgp-item');
+			item.appendChild(tgpBuat('div', 'small font-weight-bold', r.dibuat_nama + ' (gudang), ' + tgpWaktu(r.dibuat_pada)));
+			if ((r.catatan_asal || '').trim() !== whSaved[rowKey].catatan.trim()) {
+				item.appendChild(tgpBuat('div', 'small text-muted tgp-teks', 'Menanggapi catatan sebelumnya: ' + (r.catatan_asal || '-')));
+			}
+			if (r.keterangan) item.appendChild(tgpBuat('div', 'tgp-teks', r.keterangan));
+			if (/^https?:\/\//i.test(r.link_bukti || '')) {
+				var a = tgpBuat('a', 'small', 'Buka foto/link perbaikan');
+				a.href = r.link_bukti;
+				a.target = '_blank';
+				a.rel = 'noopener';
+				item.appendChild(a);
+			}
+			if (r.hasil !== 'Menunggu') {
+				var b = tgpBuat('div', 'tgp-balasan');
+				b.appendChild(tgpBuat('div', 'small font-weight-bold ' + (r.hasil === 'Diterima' ? 'tgp-hijau' : 'tgp-merah'), r.hasil + ' oleh ' + r.diperiksa_nama + ' (auditor), ' + tgpWaktu(r.diperiksa_pada)));
+				if (r.balasan_auditor) b.appendChild(tgpBuat('div', 'tgp-teks', r.balasan_auditor));
+				item.appendChild(b);
+			}
+			riwayat.appendChild(item);
+		});
+
+		var gudang = WH_BISA_TANGGAPI && (k === 'perlu' || k === 'dikembalikan' || k === 'menunggu') && whSaved[rowKey].status !== 'Terverifikasi / Sesuai';
+		var ubah = k === 'menunggu';
+		document.getElementById('tgpFormGudang').classList.toggle('d-none', !gudang);
+		document.getElementById('tgpKeterangan').value = ubah ? (t.keterangan || '') : '';
+		document.getElementById('tgpLink').value = ubah ? (t.link_bukti || '') : '';
+		document.getElementById('tgpFoto').value = '';
+		document.getElementById('tgpKirim').textContent = ubah ? 'Perbarui tanggapan' : 'Kirim tanggapan';
+		document.getElementById('tgpFormAuditor').classList.toggle('d-none', !(WH_BISA_AUDIT && k === 'menunggu'));
+		document.getElementById('tgpBalasan').value = '';
+		document.getElementById('tgpStatus').selectedIndex = 0;
+		$('#modalTanggapan').modal('show');
+	}
+
+	function tgpPost(url, fd, btn, rowKey, pesan) {
+		var tombol = btn.closest('.modal-body').querySelectorAll('button');
+		tombol.forEach(function(b) { b.disabled = true; });
+		return fetch(url, { method: 'POST', body: fd })
+			.then(r => r.json())
+			.then(res => {
+				if (res.status !== 'success') {
+					alert(res.message || 'Gagal menyimpan');
+					return;
+				}
+				WH_TANGGAPAN[rowKey] = res.tanggapan;
+				if (res.status_audit) {
+					// Status sudah tersimpan di server, samakan baris supaya tidak dianggap perubahan baru
+					document.getElementById('status-' + rowKey).value = res.status_audit;
+					whSaved[rowKey].status = res.status_audit;
+					tampilkanStatus(rowKey);
+					tampilkanAuditor(rowKey, tgpTerakhir(rowKey).diperiksa_nama);
+					whRefreshDirty();
+				}
+				tgpPerbaruiBaris(rowKey);
+				$('#modalTanggapan').modal('hide');
+				if (typeof Swal !== 'undefined') {
+					Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: pesan, showConfirmButton: false, timer: 1800 });
+				}
+			})
+			.catch(() => alert('Terjadi kesalahan jaringan atau sesi login habis.'))
+			.finally(() => tombol.forEach(function(b) { b.disabled = false; }));
+	}
+
+	function kirimTanggapan(btn) {
+		var rowKey = tgpAktif;
+		var keterangan = document.getElementById('tgpKeterangan').value.trim();
+		var link = document.getElementById('tgpLink').value.trim();
+		var file = document.getElementById('tgpFoto').files[0];
+		if (!keterangan && !link && !file) {
+			alert('Isi keterangan, atau lampirkan foto/link perbaikan.');
+			return;
+		}
+		btn.disabled = true;
+		compressImageClient(file, 1280, 200 * 1024).then(function(blob) {
+			var id = rowKey.split('_');
+			var fd = new FormData();
+			fd.append('year', '<?= $selected_year ?>');
+			fd.append('id_barang', id[0]);
+			fd.append('id_gudang', id[1]);
+			fd.append('keterangan', keterangan);
+			fd.append('link_bukti', link);
+			if (file) fd.append('foto', blob, blob === file ? file.name : 'photo.jpg');
+			return tgpPost('<?= base_url('audit/kirim_tanggapan_warehouse') ?>', fd, btn, rowKey, 'Tanggapan terkirim');
+		});
+	}
+
+	function periksaTanggapan(hasil, btn) {
+		var t = tgpTerakhir(tgpAktif);
+		var balasan = document.getElementById('tgpBalasan').value.trim();
+		if (hasil === 'Dikembalikan' && !balasan) {
+			alert('Tulis alasannya supaya tim gudang tahu apa yang harus diperbaiki.');
+			return;
+		}
+		var fd = new FormData();
+		fd.append('id', t.id);
+		fd.append('dibuat_pada', t.dibuat_pada);
+		fd.append('hasil', hasil);
+		fd.append('balasan', balasan);
+		fd.append('status_audit', document.getElementById('tgpStatus').value);
+		tgpPost('<?= base_url('audit/periksa_tanggapan_warehouse') ?>', fd, btn, tgpAktif, hasil === 'Diterima' ? 'Tanggapan diterima' : 'Dikembalikan ke gudang');
 	}
 </script>
