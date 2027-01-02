@@ -312,6 +312,7 @@ class Audit extends CI_Controller
         $page_data['head_date']             = $head_date;
         $page_data['can_sign_head']         = $can_sign_head;
         $page_data['can_edit']              = $can_edit;
+        $page_data['posisi_terkunci']       = $this->_akunNovemby() ? $this->md_audit_system->getPosisiNovemby($year) : '';
         $page_data['is_auditor_or_head']    = $isAuditorOrHead;
         $page_data['kandidat_pimpinan']     = $kandidat_pimpinan;
         $page_data['allowed_head_ids']      = $allowed_head_ids;
@@ -362,6 +363,16 @@ class Audit extends CI_Controller
         $this->load->view('index', $page_data);
     }
 
+    private $pesanKunciNovemby = 'Audit dan CAPA Novemby hanya bisa diverifikasi oleh Auditor Silang (Dirangga Madali), bukan dari akun Novemby atau General Affair.';
+
+    /**
+     * Akun Novemby (771) dan General Affair (58) tidak boleh memverifikasi audit milik Novemby sendiri.
+     */
+    private function _akunNovemby()
+    {
+        return in_array((int)sessPenggunaId(), [58, 771]);
+    }
+
     /**
      * AJAX Simpan Audit Kinerja (link dokumen pekerjaan & status verifikasi)
      */
@@ -381,6 +392,10 @@ class Audit extends CI_Controller
 
         if (empty($itemId)) {
             echo json_encode(['status' => 'error', 'message' => 'ID item tidak valid']);
+            return;
+        }
+        if ($this->_akunNovemby() && $this->md_audit_system->isItemNovemby($year, $itemId)) {
+            echo json_encode(['status' => 'error', 'message' => $this->pesanKunciNovemby]);
             return;
         }
 
@@ -450,9 +465,13 @@ class Audit extends CI_Controller
         $auditData = $this->md_audit_system->getAuditKinerjaData($year, $divisi, $posisi);
         $items = $auditData['data'];
 
+        $posisi_terkunci = $this->_akunNovemby() ? $this->md_audit_system->getPosisiNovemby($year) : '';
         $syncedCount = 0;
         foreach ($items as $item) {
             if (!empty($item['is_section_header'])) {
+                continue;
+            }
+            if ($posisi_terkunci !== '' && strcasecmp(trim($item['posisi']), trim($posisi_terkunci)) === 0) {
                 continue;
             }
             $sync = $this->md_audit_system->getSyncDataForItem($year, $item['id'], null, $item['jobdesk'], $item['posisi']);
@@ -721,6 +740,9 @@ class Audit extends CI_Controller
         if (empty($item_id) || !$year) {
             echo json_encode(['success' => false, 'message' => 'Data tidak lengkap.']); return;
         }
+        if ($this->_akunNovemby() && $this->md_audit_system->isItemNovemby($year, $item_id)) {
+            echo json_encode(['success' => false, 'message' => $this->pesanKunciNovemby]); return;
+        }
 
         // Ambil nama auditor
         $auditor_name = '';
@@ -820,6 +842,7 @@ class Audit extends CI_Controller
             'search_query'       => $search,
             'capa_list'          => $capa_list,
             'is_auditor_or_head' => $is_auditor_or_head,
+            'posisi_terkunci'    => $this->_akunNovemby() ? $this->md_audit_system->getPosisiNovemby($year) : '',
             'total_items'        => count($capa_list),
             'open_count'         => count(array_filter($capa_list, function($x){ return $x['status_capa'] === 'OPEN' || empty($x['status_capa']); })),
             'closed_count'       => count(array_filter($capa_list, function($x){ return $x['status_capa'] === 'CLOSED'; })),
@@ -1034,6 +1057,9 @@ class Audit extends CI_Controller
 
         if (empty($item_id) || !$year) {
             echo json_encode(['success' => false, 'message' => 'Parameter tidak lengkap.']); return;
+        }
+        if ($this->_akunNovemby() && $this->md_audit_system->isItemNovemby($year, $item_id)) {
+            echo json_encode(['success' => false, 'message' => $this->pesanKunciNovemby]); return;
         }
 
         $auditor_name = sessNama();

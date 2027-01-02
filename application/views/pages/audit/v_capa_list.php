@@ -301,7 +301,9 @@
 										<a href="<?= base_url('audit/cetak_capa/' . $row['id'] . '?tahun=' . $current_year) ?>" target="_blank" class="btn btn-xs btn-outline-danger font-weight-bold mb-1 btn-block" title="Cetak Lembar CAPA Resmi ISO">
 											<i class="fas fa-print mr-1"></i> Cetak A4
 										</a>
-										<?php if ($is_auditor_or_head): ?>
+										<?php if ($is_auditor_or_head && $posisi_terkunci !== '' && strcasecmp(trim($row['posisi']), trim($posisi_terkunci)) === 0): ?>
+											<div class="small text-muted"><i class="fas fa-lock mr-1"></i> Diverifikasi Dirangga Madali</div>
+										<?php elseif ($is_auditor_or_head): ?>
 											<button type="button" class="btn btn-xs btn-outline-primary font-weight-bold btn-block" onclick='openModalReviewCapa(<?= json_encode($row) ?>)'>
 												<i class="fas fa-edit mr-1"></i> Verifikasi
 											</button>
