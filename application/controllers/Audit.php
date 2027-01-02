@@ -1188,6 +1188,8 @@ class Audit extends CI_Controller
         $hak = $this->_hakAuditWarehouse();
         $page_data['bisa_audit']          = $hak === 'auditor';
         $page_data['bisa_foto']           = $hak !== 'lihat';
+        $this->_ensureAuditWarehouseTanggapanTable();
+        $page_data['tanggapan']           = $this->_ambilTanggapanWarehouse(['year' => $year]);
 
         $this->load->view('index', $page_data);
     }
@@ -1195,7 +1197,7 @@ class Audit extends CI_Controller
     /**
      * Hak pengguna di Audit Warehouse:
      * 'auditor' = General Affair & Novemby Ardiansyah, ubah semua
-     * 'foto'    = tim gudang (Fitri Andriani ID 769, Sinta Kartika, Febrimon), hanya bukti foto
+     * 'foto'    = tim gudang (Fitri Andriani ID 769, Sinta Kartika, Febrimon), hanya bukti foto dan tanggapan atas catatan auditor
      * 'lihat'   = selain itu, hanya melihat
      */
     private function _hakAuditWarehouse()
@@ -1315,6 +1317,7 @@ class Audit extends CI_Controller
 
         $this->_ensureAuditWarehouseTable();
         $this->_ensureAuditWarehouseFolderTable();
+        $this->_ensureAuditWarehouseTanggapanTable();
         $year = (int)($this->input->get('tahun') ?: 2026);
         $selected_gudang = $this->input->get('gudang') ?: 'all';
 
@@ -1335,6 +1338,7 @@ class Audit extends CI_Controller
             'year'            => $year,
             'selected_gudang' => $selected_gudang,
             'records'         => $records,
+            'tanggapan'       => $this->_ambilTanggapanWarehouse(['year' => $year]),
             'folder_link'     => $folder_row ? $folder_row->link_folder : '',
             'auditor_name'    => sessNama() ?: 'Novemby Ardiansyah Putra Lingga',
         ];
@@ -1451,42 +1455,12 @@ class Audit extends CI_Controller
             return;
         }
 
-        $uploadDir = FCPATH . 'uploads/audit_warehouse/';
-        if (!is_dir($uploadDir)) {
-            @mkdir($uploadDir, 0775, true);
-        }
-
-        $ext = strtolower(pathinfo($_FILES['foto']['name'], PATHINFO_EXTENSION)) ?: 'jpg';
-        $allowedExt = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'jfif', 'heic', 'heif', 'tiff', 'tif', 'avif'];
-        $mime = $_FILES['foto']['type'] ?? '';
-        if (!in_array($ext, $allowedExt) && strpos($mime, 'image/') !== 0) {
-            echo json_encode(['status' => 'error', 'message' => 'File yang diupload harus berupa gambar/foto.']);
+        $foto = $this->_simpanFotoWarehouse($_FILES['foto'], 'wh_' . $year . '_' . $id_barang . '_' . $id_gudang . '_' . time());
+        if (isset($foto['error'])) {
+            echo json_encode(['status' => 'error', 'message' => $foto['error']]);
             return;
         }
-
-        $tmpPath  = $_FILES['foto']['tmp_name'];
-        $baseName = 'wh_' . $year . '_' . $id_barang . '_' . $id_gudang . '_' . time();
-        $filename = $baseName . '.jpg';
-        $destPath = $uploadDir . $filename;
-
-        $maxBytes = 200 * 1024;
-        $imgInfo  = @getimagesize($tmpPath);
-        if (in_array($ext, ['jpg', 'jpeg']) && $imgInfo && $imgInfo[2] === IMAGETYPE_JPEG && filesize($tmpPath) <= $maxBytes) {
-            $compressed = move_uploaded_file($tmpPath, $destPath);
-        } else {
-            $compressed = $this->_compressImageToMaxKb($tmpPath, $destPath, $ext, 200);
-        }
-        if (!$compressed) {
-            // Fallback jika GD tidak aktif di server
-            $filename = $baseName . '.' . $ext;
-            $destPath = $uploadDir . $filename;
-            if (!move_uploaded_file($tmpPath, $destPath)) {
-                echo json_encode(['status' => 'error', 'message' => 'Gagal menyimpan file foto ke server.']);
-                return;
-            }
-        }
-
-        $fileUrl = base_url('uploads/audit_warehouse/' . $filename);
+        $fileUrl = $foto['url'];
 
         $exists = $this->db->get_where('audit_warehouse_records', [
             'year'      => $year,
@@ -1513,6 +1487,242 @@ class Audit extends CI_Controller
         }
 
         echo json_encode(['status' => 'success', 'url' => $fileUrl]);
+    }
+
+    private function _ensureAuditWarehouseTanggapanTable()
+    {
+        $this->db->query("
+            CREATE TABLE IF NOT EXISTS `audit_warehouse_tanggapan` (
+                `id` INT AUTO_INCREMENT PRIMARY KEY,
+                `year` INT NOT NULL DEFAULT 2026,
+                `id_barang` INT NOT NULL,
+                `id_gudang` INT NOT NULL,
+                `catatan_asal` TEXT NULL,
+                `keterangan` TEXT NULL,
+                `link_bukti` TEXT NULL,
+                `dibuat_oleh` INT NULL,
+                `dibuat_nama` VARCHAR(150) NULL,
+                `dibuat_pada` DATETIME NULL,
+                `hasil` VARCHAR(20) NOT NULL DEFAULT 'Menunggu',
+                `balasan_auditor` TEXT NULL,
+                `diperiksa_oleh` INT NULL,
+                `diperiksa_nama` VARCHAR(150) NULL,
+                `diperiksa_pada` DATETIME NULL,
+                KEY `idx_wh_tanggapan` (`year`, `id_barang`, `id_gudang`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        ");
+    }
+
+    /**
+     * Riwayat tanggapan gudang, dikelompokkan per "id_barang_id_gudang", urut dari yang terlama.
+     */
+    private function _ambilTanggapanWarehouse($where)
+    {
+        $rows = $this->db
+            ->select('id, id_barang, id_gudang, catatan_asal, keterangan, link_bukti, dibuat_nama, dibuat_pada, hasil, balasan_auditor, diperiksa_nama, diperiksa_pada')
+            ->order_by('id', 'ASC')
+            ->get_where('audit_warehouse_tanggapan', $where)
+            ->result_array();
+        $map = [];
+        foreach ($rows as $r) {
+            $map[$r['id_barang'] . '_' . $r['id_gudang']][] = $r;
+        }
+        return $map;
+    }
+
+    /**
+     * Tim gudang menanggapi catatan auditor: foto/link perbaikan dan/atau keterangan stok.
+     * Selama belum diperiksa auditor, kiriman berikutnya memperbarui tanggapan yang sama.
+     */
+    public function kirim_tanggapan_warehouse()
+    {
+        grantAccessFor('all');
+        $user_id = (int)sessPenggunaId();
+        if (!$user_id) {
+            echo json_encode(['status' => 'error', 'message' => 'Sesi habis, silakan login ulang.']);
+            return;
+        }
+        if ($this->_hakAuditWarehouse() !== 'foto') {
+            echo json_encode(['status' => 'error', 'message' => 'Tanggapan hanya bisa dikirim oleh tim gudang.']);
+            return;
+        }
+        $nama = (string)(sessNama() ?: 'Tim Gudang');
+        session_write_close();
+
+        $this->_ensureAuditWarehouseTable();
+        $this->_ensureAuditWarehouseTanggapanTable();
+
+        $kunci = [
+            'year'      => (int)($this->input->post('year') ?: 2026),
+            'id_barang' => (int)$this->input->post('id_barang'),
+            'id_gudang' => (int)$this->input->post('id_gudang'),
+        ];
+        $keterangan = trim((string)$this->input->post('keterangan'));
+        $link       = trim((string)$this->input->post('link_bukti'));
+
+        $record = $this->db->get_where('audit_warehouse_records', $kunci)->row();
+        $catatan = $record ? trim((string)$record->catatan_audit) : '';
+        if (!$record || $record->status_audit === 'Terverifikasi / Sesuai' || ($catatan === '' && $record->status_audit !== 'Temuan / Selisih')) {
+            echo json_encode(['status' => 'error', 'message' => 'Barang ini tidak memiliki catatan auditor yang perlu ditanggapi. Muat ulang halaman.']);
+            return;
+        }
+        if (mb_strlen($keterangan) > 2000) {
+            echo json_encode(['status' => 'error', 'message' => 'Keterangan maksimal 2000 karakter.']);
+            return;
+        }
+        if ($link !== '' && !preg_match('#^https?://[^\s]+$#i', $link)) {
+            echo json_encode(['status' => 'error', 'message' => 'Link harus diawali http:// atau https://']);
+            return;
+        }
+        if (!empty($_FILES['foto']['name'])) {
+            $foto = $this->_simpanFotoWarehouse($_FILES['foto'], 'tgp_' . implode('_', $kunci) . '_' . time());
+            if (isset($foto['error'])) {
+                echo json_encode(['status' => 'error', 'message' => $foto['error']]);
+                return;
+            }
+            $link = $foto['url'];
+        }
+        if ($keterangan === '' && $link === '') {
+            echo json_encode(['status' => 'error', 'message' => 'Isi keterangan, atau lampirkan foto/link perbaikan.']);
+            return;
+        }
+
+        $payload = [
+            'catatan_asal' => $catatan,
+            'keterangan'   => $keterangan,
+            'link_bukti'   => $link,
+            'dibuat_oleh'  => $user_id,
+            'dibuat_nama'  => $nama,
+            'dibuat_pada'  => date('Y-m-d H:i:s'),
+        ];
+        $menunggu = $this->db->order_by('id', 'DESC')->get_where('audit_warehouse_tanggapan', $kunci + ['hasil' => 'Menunggu'], 1)->row();
+        if ($menunggu) {
+            $ok = $this->db->where(['id' => $menunggu->id, 'hasil' => 'Menunggu'])->update('audit_warehouse_tanggapan', $payload);
+        } else {
+            $ok = $this->db->insert('audit_warehouse_tanggapan', $kunci + $payload);
+        }
+        if (!$ok) {
+            echo json_encode(['status' => 'error', 'message' => 'Tanggapan gagal disimpan.']);
+            return;
+        }
+
+        $map = $this->_ambilTanggapanWarehouse($kunci);
+        echo json_encode(['status' => 'success', 'tanggapan' => reset($map) ?: []]);
+    }
+
+    /**
+     * Auditor memeriksa tanggapan gudang: diterima (status temuan ikut diperbarui) atau dikembalikan dengan alasan.
+     */
+    public function periksa_tanggapan_warehouse()
+    {
+        grantAccessFor('all');
+        $user_id = (int)sessPenggunaId();
+        if (!$user_id) {
+            echo json_encode(['status' => 'error', 'message' => 'Sesi habis, silakan login ulang.']);
+            return;
+        }
+        if ($this->_hakAuditWarehouse() !== 'auditor') {
+            echo json_encode(['status' => 'error', 'message' => 'Tanggapan hanya bisa diperiksa oleh auditor (General Affair).']);
+            return;
+        }
+
+        $this->_ensureAuditWarehouseTable();
+        $this->_ensureAuditWarehouseTanggapanTable();
+
+        $hasil   = (string)$this->input->post('hasil');
+        $balasan = trim((string)$this->input->post('balasan'));
+        $status  = (string)$this->input->post('status_audit');
+        if (!in_array($hasil, ['Diterima', 'Dikembalikan'], true)
+            || ($hasil === 'Diterima' && !in_array($status, ['Terverifikasi / Sesuai', 'Observasi', 'Temuan / Selisih'], true))) {
+            echo json_encode(['status' => 'error', 'message' => 'Hasil pemeriksaan tidak valid.']);
+            return;
+        }
+        if ($hasil === 'Dikembalikan' && $balasan === '') {
+            echo json_encode(['status' => 'error', 'message' => 'Tulis alasannya supaya tim gudang tahu apa yang harus diperbaiki.']);
+            return;
+        }
+
+        $t = $this->db->get_where('audit_warehouse_tanggapan', ['id' => (int)$this->input->post('id')])->row();
+        // dibuat_pada ikut dicocokkan supaya auditor tidak memutuskan isi yang sudah diperbarui gudang
+        if (!$t || $t->hasil !== 'Menunggu' || $t->dibuat_pada !== (string)$this->input->post('dibuat_pada')) {
+            echo json_encode(['status' => 'error', 'message' => 'Tanggapan ini sudah berubah atau sudah diperiksa. Muat ulang halaman.']);
+            return;
+        }
+
+        $nama  = (string)(sessNama() ?: 'Auditor');
+        $waktu = date('Y-m-d H:i:s');
+        $kunci = ['year' => (int)$t->year, 'id_barang' => (int)$t->id_barang, 'id_gudang' => (int)$t->id_gudang];
+
+        $this->db->trans_start();
+        $this->db->where(['id' => $t->id, 'hasil' => 'Menunggu'])->update('audit_warehouse_tanggapan', [
+            'hasil'           => $hasil,
+            'balasan_auditor' => $balasan,
+            'diperiksa_oleh'  => $user_id,
+            'diperiksa_nama'  => $nama,
+            'diperiksa_pada'  => $waktu,
+        ]);
+        if ($hasil === 'Diterima') {
+            $this->db->where($kunci)->update('audit_warehouse_records', [
+                'status_audit'    => $status,
+                'audited_by'      => $user_id,
+                'audited_by_name' => $nama,
+                'updated_at'      => $waktu,
+            ]);
+        }
+        $this->db->trans_complete();
+        if (!$this->db->trans_status()) {
+            echo json_encode(['status' => 'error', 'message' => 'Hasil pemeriksaan gagal disimpan.']);
+            return;
+        }
+
+        $map = $this->_ambilTanggapanWarehouse($kunci);
+        echo json_encode([
+            'status'       => 'success',
+            'tanggapan'    => reset($map) ?: [],
+            'status_audit' => $hasil === 'Diterima' ? $status : null,
+        ]);
+    }
+
+    /**
+     * Simpan foto ke uploads/audit_warehouse (maks. 200 KB). Mengembalikan ['url' => ...] atau ['error' => ...].
+     */
+    private function _simpanFotoWarehouse($file, $baseName)
+    {
+        $uploadDir = FCPATH . 'uploads/audit_warehouse/';
+        if (!is_dir($uploadDir)) {
+            @mkdir($uploadDir, 0775, true);
+        }
+
+        $ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION)) ?: 'jpg';
+        $allowedExt = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'jfif', 'heic', 'heif', 'tiff', 'tif', 'avif'];
+        if (!in_array($ext, $allowedExt)) {
+            if (strpos($file['type'] ?? '', 'image/') !== 0) {
+                return ['error' => 'File yang diupload harus berupa gambar/foto.'];
+            }
+            // Tipe file dikirim browser dan bisa dipalsukan, jadi ekstensi asing (mis. .php) tidak pernah dipakai
+            $ext = 'jpg';
+        }
+
+        $tmpPath  = $file['tmp_name'];
+        $filename = $baseName . '.jpg';
+        $destPath = $uploadDir . $filename;
+
+        $maxBytes = 200 * 1024;
+        $imgInfo  = @getimagesize($tmpPath);
+        if (in_array($ext, ['jpg', 'jpeg']) && $imgInfo && $imgInfo[2] === IMAGETYPE_JPEG && filesize($tmpPath) <= $maxBytes) {
+            $compressed = move_uploaded_file($tmpPath, $destPath);
+        } else {
+            $compressed = $this->_compressImageToMaxKb($tmpPath, $destPath, $ext, 200);
+        }
+        if (!$compressed) {
+            // Fallback jika GD tidak aktif di server
+            $filename = $baseName . '.' . $ext;
+            if (!move_uploaded_file($tmpPath, $uploadDir . $filename)) {
+                return ['error' => 'Gagal menyimpan file foto ke server.'];
+            }
+        }
+
+        return ['url' => base_url('uploads/audit_warehouse/' . $filename)];
     }
 
     private function _compressImageToMaxKb($srcPath, $destPath, $ext, $maxKb = 200)
