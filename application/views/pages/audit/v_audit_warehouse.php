@@ -121,7 +121,10 @@
 				<h6 class="m-0 font-weight-bold text-dark">
 					<i class="fas fa-clipboard-list text-primary mr-1"></i> Lembar Uji Petik Stock Gudang (Fisik vs Office/Kartu Stok)
 				</h6>
-				<div class="d-flex align-items-center" style="gap: 8px;">
+				<div class="d-flex align-items-center flex-wrap" style="gap: 8px;">
+					<button type="button" class="btn btn-sm btn-success font-weight-bold" id="btnSimpanSemua" onclick="saveAllWarehouseRows()" disabled>
+						<i class="fas fa-save mr-1"></i> Simpan Semua Perubahan (0)
+					</button>
 					<span class="badge badge-info px-2 py-1">Acuan: Sasaran Mutu Warehouse 2026</span>
 					<a href="<?= base_url('audit/cetak_warehouse?tahun=' . $selected_year . '&gudang=' . urlencode($selected_gudang)) ?>" target="_blank" class="btn btn-xs btn-outline-danger font-weight-bold">
 						<i class="fas fa-print mr-1"></i> Cetak Lembar Hasil Audit
@@ -154,7 +157,7 @@
 							<?php else: ?>
 								<?php $no = 1; foreach ($items as $row): ?>
 									<?php $rowKey = $row['id_barang'] . '_' . $row['id_gudang']; ?>
-									<tr class="wh-row" data-search="<?= strtolower(htmlspecialchars($row['nama_barang'] . ' ' . $row['kode_barang'] . ' ' . $row['nama_gudang'])) ?>">
+									<tr class="wh-row" data-key="<?= $rowKey ?>" data-row="<?= htmlspecialchars(json_encode($row), ENT_QUOTES, 'UTF-8') ?>" data-search="<?= strtolower(htmlspecialchars($row['nama_barang'] . ' ' . $row['kode_barang'] . ' ' . $row['nama_gudang'])) ?>">
 										<td class="text-center text-muted font-weight-bold"><?= $no++ ?></td>
 										<td>
 											<div class="font-weight-bold text-dark"><?= htmlspecialchars($row['nama_barang']) ?></div>
@@ -217,6 +220,11 @@
 	</div>
 </div>
 
+<style>
+	#tableAuditWarehouse tr.wh-dirty > td { background-color: #fff8e1; }
+	#tableAuditWarehouse tr.wh-dirty > td:first-child { box-shadow: inset 4px 0 0 #f59e0b; }
+</style>
+
 <script>
 	document.getElementById('searchWarehouseItem').addEventListener('input', function() {
 		var q = this.value.toLowerCase().trim();
@@ -241,11 +249,73 @@
 		}
 	}
 
-	function saveWarehouseRow(row, rowKey, btn) {
-		var orig = btn.innerHTML;
-		btn.disabled = true;
-		btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
+	var WH_FIELDS = ['kartu', 'fisik', 'foto', 'status', 'catatan'];
+	var whSaved = {};
+	var whSavingAll = false;
 
+	function whField(name, rowKey) {
+		return document.getElementById(name + '-' + rowKey);
+	}
+
+	function whValues(rowKey) {
+		var v = {};
+		WH_FIELDS.forEach(function(f) { v[f] = whField(f, rowKey).value; });
+		return v;
+	}
+
+	function whIsDirty(rowKey) {
+		var now = whValues(rowKey);
+		return WH_FIELDS.some(function(f) { return now[f] !== whSaved[rowKey][f]; });
+	}
+
+	function whDirtyRows() {
+		return Array.prototype.filter.call(document.querySelectorAll('.wh-row'), function(tr) {
+			return whIsDirty(tr.getAttribute('data-key'));
+		});
+	}
+
+	function whRefreshDirty() {
+		var jumlah = 0;
+		document.querySelectorAll('.wh-row').forEach(function(tr) {
+			var dirty = whIsDirty(tr.getAttribute('data-key'));
+			tr.classList.toggle('wh-dirty', dirty);
+			if (dirty) jumlah++;
+		});
+		if (!whSavingAll) {
+			var btn = document.getElementById('btnSimpanSemua');
+			btn.disabled = jumlah === 0;
+			btn.innerHTML = '<i class="fas fa-save mr-1"></i> Simpan Semua Perubahan (' + jumlah + ')';
+		}
+	}
+
+	// Nilai dari server (bukan isian yang dipulihkan browser) jadi acuan baris mana yang berubah
+	document.querySelectorAll('.wh-row').forEach(function(tr) {
+		var rowKey = tr.getAttribute('data-key');
+		whSaved[rowKey] = {};
+		WH_FIELDS.forEach(function(f) {
+			var el = whField(f, rowKey);
+			if (el.tagName === 'SELECT') {
+				var opt = Array.prototype.filter.call(el.options, function(o) { return o.defaultSelected; })[0] || el.options[0];
+				whSaved[rowKey][f] = opt.value;
+			} else {
+				whSaved[rowKey][f] = el.defaultValue;
+			}
+		});
+	});
+	['input', 'change'].forEach(function(ev) {
+		document.getElementById('tableAuditWarehouse').addEventListener(ev, whRefreshDirty);
+	});
+	whRefreshDirty();
+
+	window.addEventListener('beforeunload', function(e) {
+		if (whSavingAll || whDirtyRows().length) {
+			e.preventDefault();
+			e.returnValue = '';
+		}
+	});
+
+	function postWarehouseRow(row, rowKey) {
+		var v = whValues(rowKey);
 		var fd = new FormData();
 		fd.append('year', '<?= $selected_year ?>');
 		fd.append('id_barang', row.id_barang);
@@ -253,17 +323,35 @@
 		fd.append('nama_barang', row.nama_barang);
 		fd.append('nama_gudang', row.nama_gudang);
 		fd.append('qty_sistem', row.qty_sistem);
-		fd.append('qty_kartu_stok', document.getElementById('kartu-' + rowKey).value);
-		fd.append('qty_fisik', document.getElementById('fisik-' + rowKey).value);
-		fd.append('link_foto_fisik', document.getElementById('foto-' + rowKey).value);
-		fd.append('status_audit', document.getElementById('status-' + rowKey).value);
-		fd.append('catatan_audit', document.getElementById('catatan-' + rowKey).value);
+		fd.append('qty_kartu_stok', v.kartu);
+		fd.append('qty_fisik', v.fisik);
+		// Link foto hanya dikirim jika diubah, supaya foto yang baru diupload orang lain tidak tertimpa
+		if (v.foto !== whSaved[rowKey].foto) {
+			fd.append('link_foto_fisik', v.foto);
+		}
+		fd.append('status_audit', v.status);
+		fd.append('catatan_audit', v.catatan);
 
-		fetch('<?= base_url('audit/save_warehouse_item') ?>', {
+		return fetch('<?= base_url('audit/save_warehouse_item') ?>', {
 			method: 'POST',
 			body: fd
 		})
 		.then(r => r.json())
+		.then(res => {
+			if (res.status === 'success') {
+				whSaved[rowKey] = v;
+				whRefreshDirty();
+			}
+			return res;
+		});
+	}
+
+	function saveWarehouseRow(row, rowKey, btn) {
+		var orig = btn.innerHTML;
+		btn.disabled = true;
+		btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
+
+		postWarehouseRow(row, rowKey)
 		.then(res => {
 			btn.disabled = false;
 			btn.innerHTML = orig;
@@ -280,6 +368,43 @@
 			btn.innerHTML = orig;
 			alert('Terjadi kesalahan jaringan.');
 		});
+	}
+
+	async function saveAllWarehouseRows() {
+		if (whSavingAll) return;
+		var rows = whDirtyRows();
+		if (!rows.length) return;
+
+		var btn = document.getElementById('btnSimpanSemua');
+		whSavingAll = true;
+		btn.disabled = true;
+
+		var berhasil = 0;
+		var pesanGagal = '';
+		// Satu per satu; berhenti di kegagalan pertama (mis. sesi habis). Sisanya tetap ditandai belum tersimpan.
+		for (var i = 0; i < rows.length; i++) {
+			btn.innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i> Menyimpan ' + (i + 1) + ' / ' + rows.length;
+			var row = JSON.parse(rows[i].getAttribute('data-row'));
+			try {
+				var res = await postWarehouseRow(row, rows[i].getAttribute('data-key'));
+				if (res.status !== 'success') {
+					pesanGagal = row.nama_barang + ': ' + (res.message || 'Gagal menyimpan');
+					break;
+				}
+				berhasil++;
+			} catch (e) {
+				pesanGagal = row.nama_barang + ': Terjadi kesalahan jaringan atau sesi login habis.';
+				break;
+			}
+		}
+
+		whSavingAll = false;
+		whRefreshDirty();
+		if (pesanGagal) {
+			alert(berhasil + ' dari ' + rows.length + ' baris tersimpan. Berhenti di ' + pesanGagal + '\nBaris yang masih kuning belum tersimpan.');
+		} else if (typeof Swal !== 'undefined') {
+			Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: berhasil + ' baris tersimpan', showConfirmButton: false, timer: 2000 });
+		}
 	}
 
 	function compressImageClient(file, maxDim, maxBytes) {
@@ -354,6 +479,8 @@
 		.then(res => {
 			if (res.status === 'success' && res.url) {
 				document.getElementById('foto-' + rowKey).value = res.url;
+				whSaved[rowKey].foto = res.url; // sudah tersimpan oleh proses upload
+				whRefreshDirty();
 				if (typeof Swal !== 'undefined') {
 					Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: 'Foto berhasil diupload', showConfirmButton: false, timer: 1300 });
 				}

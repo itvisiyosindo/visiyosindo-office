@@ -1226,6 +1226,11 @@ class Audit extends CI_Controller
             'id_gudang' => $id_gudang,
         ])->row();
 
+        // Link foto tidak dikirim = tidak diubah di halaman, pertahankan yang tersimpan
+        if ($this->input->post('link_foto_fisik') === null && $exists) {
+            $link_foto_fisik = (string)$exists->link_foto_fisik;
+        }
+
         $is_wh_photo_only = ((int)$user_id === 769 || stripos((string)sessNama(), 'sinta kartika') !== false || stripos((string)sessNama(), 'febrimon') !== false);
         if ($is_wh_photo_only) {
             // Fitri Andriani (ID 769), Sinta Kartika, & Febrimon hanya boleh menambahkan/update link bukti foto fisik barang
