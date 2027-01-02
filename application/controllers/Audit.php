@@ -1185,9 +1185,29 @@ class Audit extends CI_Controller
 
         $page_data['items']               = $items;
         $page_data['folder_link']         = $folder_row ? $folder_row->link_folder : '';
-        $page_data['is_fitri_warehouse']  = ((int)$user_id === 769 || stripos((string)sessNama(), 'sinta kartika') !== false || stripos((string)sessNama(), 'febrimon') !== false);
+        $hak = $this->_hakAuditWarehouse();
+        $page_data['bisa_audit']          = $hak === 'auditor';
+        $page_data['bisa_foto']           = $hak !== 'lihat';
 
         $this->load->view('index', $page_data);
+    }
+
+    /**
+     * Hak pengguna di Audit Warehouse:
+     * 'auditor' = General Affair & Novemby Ardiansyah, ubah semua
+     * 'foto'    = tim gudang (Fitri Andriani ID 769, Sinta Kartika, Febrimon), hanya bukti foto
+     * 'lihat'   = selain itu, hanya melihat
+     */
+    private function _hakAuditWarehouse()
+    {
+        if (isGa()) {
+            return 'auditor';
+        }
+        $nama = (string)sessNama();
+        if ((int)sessPenggunaId() === 769 || stripos($nama, 'sinta kartika') !== false || stripos($nama, 'febrimon') !== false) {
+            return 'foto';
+        }
+        return 'lihat';
     }
 
     public function save_warehouse_item()
@@ -1196,6 +1216,10 @@ class Audit extends CI_Controller
         $user_id = (int)sessPenggunaId();
         if (!$user_id) {
             echo json_encode(['status' => 'error', 'message' => 'Sesi habis, silakan login ulang.']);
+            return;
+        }
+        if ($this->_hakAuditWarehouse() === 'lihat') {
+            echo json_encode(['status' => 'error', 'message' => 'Anda hanya bisa melihat Audit Warehouse, tidak bisa mengubahnya.']);
             return;
         }
 
@@ -1231,8 +1255,7 @@ class Audit extends CI_Controller
             $link_foto_fisik = (string)$exists->link_foto_fisik;
         }
 
-        $is_wh_photo_only = ((int)$user_id === 769 || stripos((string)sessNama(), 'sinta kartika') !== false || stripos((string)sessNama(), 'febrimon') !== false);
-        if ($is_wh_photo_only) {
+        if ($this->_hakAuditWarehouse() === 'foto') {
             // Fitri Andriani (ID 769), Sinta Kartika, & Febrimon hanya boleh menambahkan/update link bukti foto fisik barang
             $payload = [
                 'nama_barang'     => $nama_barang,
@@ -1369,6 +1392,10 @@ class Audit extends CI_Controller
             echo json_encode(['status' => 'error', 'message' => 'Sesi habis, silakan login ulang.']);
             return;
         }
+        if ($this->_hakAuditWarehouse() === 'lihat') {
+            echo json_encode(['status' => 'error', 'message' => 'Anda hanya bisa melihat Audit Warehouse, tidak bisa mengubahnya.']);
+            return;
+        }
 
         $this->_ensureAuditWarehouseFolderTable();
         $year        = (int)($this->input->post('year') ?: 2026);
@@ -1403,6 +1430,10 @@ class Audit extends CI_Controller
         $user_id = (int)sessPenggunaId();
         if (!$user_id) {
             echo json_encode(['status' => 'error', 'message' => 'Sesi habis, silakan login ulang.']);
+            return;
+        }
+        if ($this->_hakAuditWarehouse() === 'lihat') {
+            echo json_encode(['status' => 'error', 'message' => 'Anda hanya bisa melihat Audit Warehouse, tidak bisa mengubahnya.']);
             return;
         }
         // Release PHP session lock so concurrent photo uploads don't queue behind each other

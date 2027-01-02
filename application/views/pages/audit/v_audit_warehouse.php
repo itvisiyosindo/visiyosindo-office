@@ -99,10 +99,10 @@
 						<div class="text-muted" style="font-size: 11px;">Cukup tempel 1 link folder Drive jika foto barang jumlahnya banyak.</div>
 					</div>
 					<div class="col-md-6 mb-2 mb-md-0">
-						<input type="url" id="whFolderLinkInput" class="form-control form-control-sm" value="<?= htmlspecialchars($folder_link ?? '') ?>" placeholder="https://drive.google.com/drive/folders/...">
+						<input type="url" id="whFolderLinkInput" class="form-control form-control-sm" value="<?= htmlspecialchars($folder_link ?? '') ?>" placeholder="https://drive.google.com/drive/folders/..." <?= empty($bisa_foto) ? 'readonly' : '' ?>>
 					</div>
 					<div class="col-md-2 d-flex" style="gap: 6px;">
-						<button type="button" class="btn btn-success btn-sm font-weight-bold flex-fill" onclick="saveWarehouseFolder(this)">
+						<button type="button" class="btn btn-success btn-sm font-weight-bold flex-fill" onclick="saveWarehouseFolder(this)" <?= empty($bisa_foto) ? 'disabled' : '' ?>>
 							<i class="fas fa-save mr-1"></i> Simpan
 						</button>
 						<?php if (!empty($folder_link)): ?>
@@ -115,6 +115,12 @@
 			</div>
 		</div>
 
+		<?php if (empty($bisa_audit)): ?>
+			<div class="alert alert-info py-2 small">
+				<i class="fas fa-lock mr-1"></i> Status, qty, dan catatan hanya bisa diubah oleh auditor (General Affair). <?= !empty($bisa_foto) ? 'Anda bisa menambahkan bukti foto.' : 'Anda hanya bisa melihat.' ?>
+			</div>
+		<?php endif; ?>
+
 		<!-- Tabel Audit Warehouse -->
 		<div class="card shadow-sm" style="border-radius: 10px;">
 			<div class="card-header bg-white py-3 d-flex justify-content-between align-items-center flex-wrap" style="gap: 8px;">
@@ -122,7 +128,7 @@
 					<i class="fas fa-clipboard-list text-primary mr-1"></i> Lembar Uji Petik Stock Gudang (Fisik vs Office/Kartu Stok)
 				</h6>
 				<div class="d-flex align-items-center flex-wrap" style="gap: 8px;">
-					<button type="button" class="btn btn-sm btn-success font-weight-bold" id="btnSimpanSemua" onclick="saveAllWarehouseRows()" disabled>
+					<button type="button" class="btn btn-sm btn-success font-weight-bold <?= empty($bisa_foto) ? 'd-none' : '' ?>" id="btnSimpanSemua" onclick="saveAllWarehouseRows()" disabled>
 						<i class="fas fa-save mr-1"></i> Simpan Semua Perubahan (0)
 					</button>
 					<span class="badge badge-info px-2 py-1">Acuan: Sasaran Mutu Warehouse 2026</span>
@@ -168,10 +174,10 @@
 										<td><span class="badge badge-light border"><?= htmlspecialchars($row['nama_gudang']) ?></span></td>
 										<td class="text-center font-weight-bold text-primary"><?= (int)$row['qty_sistem'] ?></td>
 										<td>
-											<input type="number" class="form-control form-control-sm text-center" id="kartu-<?= $rowKey ?>" value="<?= htmlspecialchars($row['qty_kartu_stok']) ?>" placeholder="-" <?= !empty($is_fitri_warehouse) ? 'readonly' : '' ?>>
+											<input type="number" class="form-control form-control-sm text-center" id="kartu-<?= $rowKey ?>" value="<?= htmlspecialchars($row['qty_kartu_stok']) ?>" placeholder="-" <?= empty($bisa_audit) ? 'readonly' : '' ?>>
 										</td>
 										<td>
-											<input type="number" class="form-control form-control-sm text-center" id="fisik-<?= $rowKey ?>" value="<?= htmlspecialchars($row['qty_fisik']) ?>" placeholder="-" <?= !empty($is_fitri_warehouse) ? 'readonly' : 'oninput="hitungSelisih(\'' . $rowKey . '\', ' . (int)$row['qty_sistem'] . ')"' ?>>
+											<input type="number" class="form-control form-control-sm text-center" id="fisik-<?= $rowKey ?>" value="<?= htmlspecialchars($row['qty_fisik']) ?>" placeholder="-" <?= empty($bisa_audit) ? 'readonly' : 'oninput="hitungSelisih(\'' . $rowKey . '\', ' . (int)$row['qty_sistem'] . ')"' ?>>
 										</td>
 										<td class="text-center font-weight-bold" id="selisih-<?= $rowKey ?>">
 											<?php
@@ -181,10 +187,10 @@
 										</td>
 										<td>
 											<div class="input-group input-group-sm">
-												<input type="url" class="form-control form-control-sm" id="foto-<?= $rowKey ?>" value="<?= htmlspecialchars($row['link_foto_fisik'] ?? '') ?>" placeholder="https://drive.google.com/...">
-												<input type="file" accept="image/*" class="d-none" id="file-<?= $rowKey ?>" onchange='uploadWarehousePhoto(<?= json_encode($row) ?>, "<?= $rowKey ?>", this)'>
+												<input type="url" class="form-control form-control-sm" id="foto-<?= $rowKey ?>" value="<?= htmlspecialchars($row['link_foto_fisik'] ?? '') ?>" placeholder="https://drive.google.com/..." <?= empty($bisa_foto) ? 'readonly' : '' ?>>
+												<input type="file" accept="image/*" class="d-none" id="file-<?= $rowKey ?>" onchange='uploadWarehousePhoto(<?= json_encode($row) ?>, "<?= $rowKey ?>", this)' <?= empty($bisa_foto) ? 'disabled' : '' ?>>
 												<div class="input-group-append">
-													<button type="button" class="btn btn-outline-success" id="btn-upload-<?= $rowKey ?>" title="Upload Foto Langsung (HP/PC)" onclick="document.getElementById('file-<?= $rowKey ?>').click()">
+													<button type="button" class="btn btn-outline-success" id="btn-upload-<?= $rowKey ?>" title="Upload Foto Langsung (HP/PC)" onclick="document.getElementById('file-<?= $rowKey ?>').click()" <?= empty($bisa_foto) ? 'disabled' : '' ?>>
 														<i class="fas fa-camera"></i>
 													</button>
 													<?php if (!empty($row['link_foto_fisik'])): ?>
@@ -194,7 +200,7 @@
 											</div>
 										</td>
 										<td>
-											<select class="d-none" id="status-<?= $rowKey ?>" <?= !empty($is_fitri_warehouse) ? 'disabled' : '' ?>>
+											<select class="d-none" id="status-<?= $rowKey ?>" <?= empty($bisa_audit) ? 'disabled' : '' ?>>
 												<option value="Belum Diaudit" <?= $row['status_audit'] === 'Belum Diaudit' ? 'selected' : '' ?>>Belum Diaudit</option>
 												<option value="Terverifikasi / Sesuai" <?= $row['status_audit'] === 'Terverifikasi / Sesuai' ? 'selected' : '' ?>>Terverifikasi / Sesuai</option>
 												<option value="Observasi" <?= $row['status_audit'] === 'Observasi' ? 'selected' : '' ?>>Observasi</option>
@@ -207,16 +213,16 @@
 													'Observasi'              => 'fa-eye',
 													'Belum Diaudit'          => 'fa-minus',
 												] as $stNama => $stIkon): ?>
-													<button type="button" data-nilai="<?= $stNama ?>" title="<?= $stNama ?>" aria-label="<?= $stNama ?>" onclick="pilihStatus('<?= $rowKey ?>', this)" <?= !empty($is_fitri_warehouse) ? 'disabled' : '' ?>><i class="fas <?= $stIkon ?>"></i></button>
+													<button type="button" data-nilai="<?= $stNama ?>" title="<?= $stNama ?>" aria-label="<?= $stNama ?>" onclick="pilihStatus('<?= $rowKey ?>', this)" <?= empty($bisa_audit) ? 'disabled' : '' ?>><i class="fas <?= $stIkon ?>"></i></button>
 												<?php endforeach; ?>
 												<div class="wh-status-teks"><?= htmlspecialchars($row['status_audit']) ?></div>
 											</div>
 										</td>
 										<td>
-											<input type="text" class="form-control form-control-sm" id="catatan-<?= $rowKey ?>" value="<?= htmlspecialchars($row['catatan_audit']) ?>" placeholder="Catatan auditor..." <?= !empty($is_fitri_warehouse) ? 'readonly' : '' ?>>
+											<input type="text" class="form-control form-control-sm" id="catatan-<?= $rowKey ?>" value="<?= htmlspecialchars($row['catatan_audit']) ?>" placeholder="Catatan auditor..." <?= empty($bisa_audit) ? 'readonly' : '' ?>>
 										</td>
 										<td class="text-center">
-											<button type="button" class="btn btn-xs btn-success font-weight-bold" onclick='saveWarehouseRow(<?= json_encode($row) ?>, "<?= $rowKey ?>", this)'>
+											<button type="button" class="btn btn-xs btn-success font-weight-bold" onclick='saveWarehouseRow(<?= json_encode($row) ?>, "<?= $rowKey ?>", this)' <?= empty($bisa_foto) ? 'disabled' : '' ?>>
 												<i class="fas fa-save"></i> Simpan
 											</button>
 										</td>
