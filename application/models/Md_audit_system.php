@@ -3269,6 +3269,36 @@ class Md_audit_system extends CI_Model
     }
 
     /**
+     * Rencana CAPA sudah direspons: diterima auditor, atau sudah dikirim dengan semua kolom form terisi.
+     */
+    private function capaSudahDirespons($v)
+    {
+        if ($v['status_validasi'] === 'Diterima Auditor') return true;
+        if ($v['status_validasi'] !== 'Menunggu Verifikasi') return false;
+
+        // Data lama menyimpan tindakan koreksi di catatan_auditee
+        $v['tindakan_koreksi'] = trim((string)($v['tindakan_koreksi'] ?? '')) ?: ($v['catatan_auditee'] ?? '');
+        foreach (['akar_masalah', 'tindakan_koreksi', 'tindakan_preventif', 'target_selesai', 'pic_penanggung_jawab', 'link_validasi'] as $kolom) {
+            if (trim((string)($v[$kolom] ?? '')) === '') return false;
+        }
+        return true;
+    }
+
+    /**
+     * Jumlah lembar CAPA milik satu karyawan: perlu ia isi, dan menunggu verifikasi auditor.
+     */
+    public function getJumlahCapaKaryawan($year, $penggunaId)
+    {
+        $jumlah = ['perlu_diisi' => 0, 'menunggu_auditor' => 0];
+        foreach ($this->getAllCapaList($year) as $c) {
+            if ((int)$c['pengguna_id'] !== (int)$penggunaId || !in_array($c['status_audit'], $this->statusTemuanList)) continue;
+            if (!$this->capaSudahDirespons($c)) $jumlah['perlu_diisi']++;
+            elseif ($c['status_validasi'] === 'Menunggu Verifikasi') $jumlah['menunggu_auditor']++;
+        }
+        return $jumlah;
+    }
+
+    /**
      * Jumlah temuan yang masih perlu divalidasi karyawan, per posisi (key huruf kecil).
      * Dianggap sudah validasi hanya jika diterima auditor, atau sudah dikirim dengan semua kolom form terisi.
      */
@@ -3278,13 +3308,7 @@ class Md_audit_system extends CI_Model
         if ($this->hasTable('audit_temuan_validasi')) {
             $rows = $this->db->get_where('audit_temuan_validasi', ['year' => (int)$year])->result_array();
             foreach ($rows as $v) {
-                // Data lama menyimpan tindakan koreksi di catatan_auditee
-                $v['tindakan_koreksi'] = trim((string)($v['tindakan_koreksi'] ?? '')) ?: ($v['catatan_auditee'] ?? '');
-                $lengkap = true;
-                foreach (['akar_masalah', 'tindakan_koreksi', 'tindakan_preventif', 'target_selesai', 'pic_penanggung_jawab', 'link_validasi'] as $kolom) {
-                    if (trim((string)($v[$kolom] ?? '')) === '') $lengkap = false;
-                }
-                if ($v['status_validasi'] === 'Diterima Auditor' || ($v['status_validasi'] === 'Menunggu Verifikasi' && $lengkap)) {
+                if ($this->capaSudahDirespons($v)) {
                     $sudahRespons[$v['item_id']] = true;
                 }
             }

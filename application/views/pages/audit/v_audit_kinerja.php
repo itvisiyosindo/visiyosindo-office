@@ -1212,7 +1212,7 @@
 				</div>
 			</div>
 			<!-- Print Footer Resmi Standar ISO -->
-			<div class="print-footer">
+			<?php ob_start(); // Blok tanda tangan: dicetak di lampiran CAPA, atau di LHA jika tidak ada karyawan yang dipilih ?>
 				<table style="width: 100%; border: 1.5px solid #000; border-collapse: collapse; text-align: center; font-size: 7.5pt;">
 					<thead>
 						<?php if (!empty($is_same_auditor_and_head)): ?>
@@ -1324,6 +1324,13 @@
 						</tr>
 					</tbody>
 				</table>
+			<?php $blok_ttd = ob_get_clean(); ?>
+			<div class="print-footer">
+				<?php if (empty($selected_pegawai)): ?>
+					<?= $blok_ttd ?>
+				<?php else: ?>
+					<div style="border: 1px solid #000; padding: 5px; text-align: center; font-size: 7.5pt;">Persetujuan dan tanda tangan hasil audit ini ada di Lembar CAPA (Lampiran LHA).</div>
+				<?php endif; ?>
 				<div style="display: flex; justify-content: space-between; font-size: 6.5pt; color: #666; margin-top: 3px; padding: 0 2px;">
 					<span><em>Lembar Hasil Audit (LHA) No. <?= htmlspecialchars($no_surat_audit ?? 'FM-VYM-AUD-01') ?> — Dokumen ini merupakan rekaman mutu resmi Audit Internal PT Visi Yosindo Medikal dan bersifat Rahasia.</em></span>
 					<span><em>Formulir FM-VYM-AUD-01 — Sistem Informasi Office (office.visiyosindo.id)</em></span>
@@ -1368,13 +1375,11 @@
 						</tbody>
 					</table>
 				<?php endif; ?>
-				<table class="tabel-lampiran" style="margin-top: 10px; text-align: center; page-break-inside: avoid;">
-					<tr>
-						<td style="width: 33.33%;"><strong>Auditee</strong><div style="height: 48px;"></div><?= htmlspecialchars($selected_pegawai['nama']) ?></td>
-						<td style="width: 33.33%;"><strong>Lead Auditor Internal</strong><div style="height: 48px;"></div><?= htmlspecialchars($lead_auditor_name ?? '-') ?></td>
-						<td style="width: 33.34%;"><strong>Atasan / Head Divisi</strong><div style="height: 48px;"></div><?= htmlspecialchars($head_name ?? '-') ?></td>
-					</tr>
-				</table>
+				<!-- Satu pengesahan untuk hasil audit dan lembar CAPA -->
+				<div style="margin-top: 10px; page-break-inside: avoid; break-inside: avoid;">
+					<div style="margin-bottom: 4px;">Tanda tangan di bawah ini berlaku untuk hasil audit (LHA) dan lembar CAPA.</div>
+					<?= $blok_ttd ?>
+				</div>
 			</div>
 			<script>window.addEventListener('load', function() { window.print(); });</script>
 			<?php endif; ?>
@@ -2246,7 +2251,7 @@
 
 	<?php if (!empty($selected_pegawai) && (string)$selected_pegawai['pengguna_id'] === (string)$current_user_id): ?>
 	function ttdAuditee(btn) {
-		if (!confirm('Saya sudah membaca hasil audit kinerja tahun <?= $selected_year ?> dan menyetujuinya. Tanda tangan saya akan dicantumkan di LHA.')) return;
+		if (!confirm('Saya sudah membaca hasil audit kinerja tahun <?= $selected_year ?> dan menyetujuinya. Tanda tangan saya akan dicantumkan di Lembar CAPA (Lampiran LHA).')) return;
 		btn.disabled = true;
 
 		const fd = new FormData();

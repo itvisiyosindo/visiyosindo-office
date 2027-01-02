@@ -829,6 +829,63 @@ class Audit extends CI_Controller
     }
 
     /**
+     * Status persetujuan karyawan dan atasan untuk cetakan CAPA A4.
+     * Aturannya sama dengan lampiran LHA di kinerja().
+     */
+    private function _ttdCapaDisetujui($year, $pengguna_id, $nama_divisi)
+    {
+        $pegawai = null;
+        foreach ($this->md_audit_system->getAuditKinerjaPegawaiList($year) as $peg) {
+            if ($peg['pengguna_id'] === (string)$pengguna_id) { $pegawai = $peg; break; }
+        }
+
+        // Karyawan: sudah menyetujui, dan hasil auditnya belum berubah sejak itu
+        $ttd_auditee    = $this->md_audit_system->getTtdAuditee($year, $pengguna_id);
+        $auditee_setuju = ($pegawai && $ttd_auditee && $ttd_auditee['hasil_hash'] === $pegawai['hasil_hash']);
+
+        // Unit HRGA diaudit Auditor Silang, jadi atasannya tetap harus menyetujui sendiri
+        $divisi  = strtolower($pegawai['divisi'] ?? $nama_divisi);
+        $posisi  = strtolower($pegawai['posisi'] ?? '');
+        $is_hrga = in_array((int)$pengguna_id, [58, 771, 29, 69, 744])
+            || strpos($divisi, 'hrga') !== false
+            || strpos($divisi, 'general affair') !== false
+            || strpos($posisi, 'general affair') !== false
+            || (strpos($divisi, 'hr') !== false && strpos($divisi, 'legal') !== false);
+
+        $head_info    = $this->md_audit_system->getHeadDivisiInfo($nama_divisi, $pengguna_id);
+        $head_id      = (int)($head_info['pengguna_id'] ?? 0);
+        $head_name    = !empty($head_info['nama']) ? $head_info['nama'] : 'Yolanda Pratiwi';
+        $head_jabatan = !empty($head_info['nama']) ? $head_info['jabatan'] : 'General Manager';
+
+        $approval    = $this->md_audit_system->getAuditKinerjaApproval($year, $pengguna_id);
+        $head_setuju = ($approval && $approval['status_head'] === 'Disetujui');
+        if ($head_setuju) {
+            $head_id   = (int)$approval['head_user_id'];
+            $head_name = $approval['head_user_name'];
+            $headRow   = $this->db->select('jabatan')->where('pengguna_id', $head_id)->get('pengguna')->row();
+            if ($headRow && !empty($headRow->jabatan)) $head_jabatan = $headRow->jabatan;
+        }
+
+        $gm_ttd = 'uploads/file_karyawan/ttd/ttd_' . $head_id . '.png';
+        // Lead Auditor yang sekaligus atasan tidak perlu menyetujui dua kali
+        if (!$is_hrga && in_array($head_id, [58, 771])) {
+            $head_setuju = true;
+            foreach ([58, 771] as $aid) {
+                $gm_ttd = 'uploads/file_karyawan/ttd/ttd_' . $aid . '.png';
+                if (file_exists(FCPATH . $gm_ttd)) break;
+            }
+        }
+
+        return [
+            'auditee_setuju' => $auditee_setuju,
+            'head_name'      => $head_name,
+            'head_jabatan'   => $head_jabatan,
+            'gm_ttd'         => $gm_ttd,
+            'has_gm_ttd'     => $head_setuju && file_exists(FCPATH . $gm_ttd),
+        ];
+    }
+
+    /**
      * Tampilan Cetak Lembar CAPA Resmi ISO 9001:2015 (A4 Standar Dokumen Mutu)
      */
     public function cetak_capa($id = null)
@@ -874,23 +931,13 @@ class Audit extends CI_Controller
         $auditor_ttd = 'uploads/file_karyawan/ttd/ttd_' . $auditor_id . '.png';
         $has_auditor_ttd = file_exists(FCPATH . $auditor_ttd);
 
-        // Atasan Langsung / Head Divisi TTD
-        $head_info     = $this->md_audit_system->getHeadDivisiInfo($capa['nama_divisi'] ?? '', $capa['pengguna_id']);
-        $approval_head = $this->md_audit_system->getAuditKinerjaApproval($year, $capa['pengguna_id']);
-
-        $head_name    = !empty($head_info['nama']) ? $head_info['nama'] : 'Yolanda Pratiwi';
-        $head_jabatan = !empty($head_info['jabatan']) ? $head_info['jabatan'] : 'General Manager';
-        $gm_ttd       = !empty($head_info['ttd_file']) ? $head_info['ttd_file'] : 'uploads/file_karyawan/ttd/ttd_33.png';
-        $has_gm_ttd   = !empty($head_info['has_ttd']) ? $head_info['has_ttd'] : file_exists(FCPATH . $gm_ttd);
-
-        if ($approval_head && !empty($approval_head['head_name'])) {
-            $head_name    = $approval_head['head_name'];
-            $head_jabatan = $approval_head['head_jabatan'] ?? $head_jabatan;
-            if (!empty($approval_head['head_user_id'])) {
-                $gm_ttd     = 'uploads/file_karyawan/ttd/ttd_' . $approval_head['head_user_id'] . '.png';
-                $has_gm_ttd = file_exists(FCPATH . $gm_ttd);
-            }
-        }
+        // TTD karyawan dan atasan hanya tercetak setelah disetujui, sama dengan lampiran LHA
+        $ttd = $this->_ttdCapaDisetujui($year, $capa['pengguna_id'], $capa['nama_divisi'] ?? '');
+        $has_auditee_ttd = $has_auditee_ttd && $ttd['auditee_setuju'];
+        $head_name       = $ttd['head_name'];
+        $head_jabatan    = $ttd['head_jabatan'];
+        $gm_ttd          = $ttd['gm_ttd'];
+        $has_gm_ttd      = $ttd['has_gm_ttd'];
 
         $data = [
             'capa'            => $capa,
@@ -945,21 +992,13 @@ class Audit extends CI_Controller
         $auditor_ttd  = 'uploads/file_karyawan/ttd/ttd_' . $auditor_id . '.png';
         $has_auditor_ttd = file_exists(FCPATH . $auditor_ttd);
 
-        $head_info     = $this->md_audit_system->getHeadDivisiInfo($first['nama_divisi'] ?? '', $pengguna_id);
-        $approval_head = $this->md_audit_system->getAuditKinerjaApproval($year, $pengguna_id);
-        $head_name     = !empty($head_info['nama']) ? $head_info['nama'] : 'Yolanda Pratiwi';
-        $head_jabatan  = !empty($head_info['jabatan']) ? $head_info['jabatan'] : 'General Manager';
-        $gm_ttd        = !empty($head_info['ttd_file']) ? $head_info['ttd_file'] : 'uploads/file_karyawan/ttd/ttd_33.png';
-        $has_gm_ttd    = !empty($head_info['has_ttd']) ? $head_info['has_ttd'] : file_exists(FCPATH . $gm_ttd);
-
-        if ($approval_head && !empty($approval_head['head_name'])) {
-            $head_name    = $approval_head['head_name'];
-            $head_jabatan = $approval_head['head_jabatan'] ?? $head_jabatan;
-            if (!empty($approval_head['head_user_id'])) {
-                $gm_ttd     = 'uploads/file_karyawan/ttd/ttd_' . $approval_head['head_user_id'] . '.png';
-                $has_gm_ttd = file_exists(FCPATH . $gm_ttd);
-            }
-        }
+        // TTD karyawan dan atasan hanya tercetak setelah disetujui, sama dengan lampiran LHA
+        $ttd = $this->_ttdCapaDisetujui($year, $pengguna_id, $first['nama_divisi'] ?? '');
+        $has_auditee_ttd = $has_auditee_ttd && $ttd['auditee_setuju'];
+        $head_name       = $ttd['head_name'];
+        $head_jabatan    = $ttd['head_jabatan'];
+        $gm_ttd          = $ttd['gm_ttd'];
+        $has_gm_ttd      = $ttd['has_gm_ttd'];
 
         $data = [
             'capa_items'      => $capa_items,
@@ -1009,6 +1048,51 @@ class Audit extends CI_Controller
 
         $result = $this->md_audit_system->saveReverifikasiAuditor($item_id, $year, $user_id, $auditor_name, $payload);
         echo json_encode($result);
+    }
+
+    /**
+     * AJAX: Ingatkan karyawan lewat notifikasi Office untuk mengisi CAPA,
+     * atau menandatangani hasil audit jika semuanya sudah selesai.
+     */
+    public function kirim_notif_capa()
+    {
+        header('Content-Type: application/json');
+        $user_id = (string)sessPenggunaId();
+        $isAllowed = (isAdmin() || isHrd() || isEksekutif() || isKepalaDivisi() || in_array($user_id, ['1', '106', '743', '744', '29', '69', '58', '33', '23', '54', '107', '771']));
+        if (!$isAllowed) { echo json_encode(['success' => false, 'message' => 'Akses ditolak.']); return; }
+
+        $pegawai_id = (string)$this->input->post('pegawai_id');
+        $year       = (int)$this->input->post('year');
+
+        $pegawai = null;
+        foreach ($year ? $this->md_audit_system->getAuditKinerjaPegawaiList($year) : [] as $peg) {
+            if ($peg['pengguna_id'] === $pegawai_id) { $pegawai = $peg; break; }
+        }
+        if (!$pegawai) { echo json_encode(['success' => false, 'message' => 'Data karyawan tidak ditemukan.']); return; }
+
+        $capa = $this->md_audit_system->getJumlahCapaKaryawan($year, $pegawai_id);
+        if ($capa['perlu_diisi'] > 0) {
+            $teks = 'Lembar CAPA ' . $year . ': ada ' . $capa['perlu_diisi'] . ' temuan yang perlu Anda isi atau lengkapi. Klik untuk mengisi perbaikannya.';
+            $link = 'audit/validasi_temuan?tahun=' . $year;
+            $isi  = $capa['perlu_diisi'] . ' lembar CAPA yang perlu diisi';
+        } elseif ($capa['menunggu_auditor'] > 0) {
+            echo json_encode(['success' => false, 'message' => $capa['menunggu_auditor'] . ' lembar CAPA ' . $pegawai['nama'] . ' sudah diisi dan menunggu verifikasi auditor.']); return;
+        } elseif ($pegawai['status_audit_code'] === 'terverifikasi') {
+            $ttd = $this->md_audit_system->getTtdAuditee($year, $pegawai_id);
+            if ($ttd && $ttd['hasil_hash'] === $pegawai['hasil_hash']) {
+                echo json_encode(['success' => false, 'message' => $pegawai['nama'] . ' sudah menandatangani hasil audit dan lembar CAPA.']); return;
+            }
+            $teks = 'Audit Kinerja ' . $year . ' Anda sudah selesai. Klik untuk memeriksa hasilnya, lalu setujui dan tandatangani.';
+            $link = 'audit/kinerja?tahun=' . $year . '&pegawai_id=' . $pegawai_id;
+            $isi  = 'permintaan tanda tangan';
+        } else {
+            echo json_encode(['success' => false, 'message' => 'Tidak ada CAPA yang perlu diisi, dan audit ' . $pegawai['nama'] . ' belum selesai diverifikasi.']); return;
+        }
+
+        if (!$this->md_notifikasi->pushInboxNotif((int)$pegawai_id, $teks, $link, (int)$user_id)) {
+            echo json_encode(['success' => false, 'message' => 'Notifikasi tidak terkirim. Jika baru saja dikirim, tunggu 1 menit lalu coba lagi.']); return;
+        }
+        echo json_encode(['success' => true, 'message' => 'Notifikasi ' . $isi . ' terkirim ke akun Office ' . $pegawai['nama'] . '.']);
     }
 
     /**

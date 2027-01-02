@@ -198,6 +198,11 @@
 										<a href="<?= base_url('audit/cetak_capa_karyawan/' . $rkUid . '?tahun=' . $current_year) ?>" target="_blank" class="btn btn-xs btn-primary font-weight-bold ml-1">
 											<i class="fas fa-print"></i> Cetak A4
 										</a>
+										<?php if ($is_auditor_or_head): ?>
+										<button type="button" class="btn btn-xs btn-warning font-weight-bold ml-1" data-pegawai-id="<?= (int)$rkUid ?>" data-nama="<?= htmlspecialchars($rk['nama']) ?>" onclick="kirimNotifCapa(this)" title="Kirim notifikasi ke akun Office karyawan untuk mengisi CAPA atau menandatangani hasil audit">
+											<i class="fas fa-bell"></i> Ingatkan
+										</button>
+										<?php endif; ?>
 									</td>
 								</tr>
 							<?php endforeach; ?>
@@ -376,6 +381,27 @@
 </div>
 
 <script>
+function kirimNotifCapa(btn) {
+	if (!confirm('Kirim notifikasi lembar CAPA ke akun Office ' + btn.dataset.nama + '?')) return;
+
+	const fd = new FormData();
+	fd.append('pegawai_id', btn.dataset.pegawaiId);
+	fd.append('year', '<?= (int)$current_year ?>');
+	btn.disabled = true;
+
+	fetch('<?= base_url('audit/kirim_notif_capa') ?>', { method: 'POST', body: fd })
+		.then(r => r.json())
+		.then(res => {
+			if (typeof Swal !== 'undefined') {
+				Swal.fire({ icon: res.success ? 'success' : 'info', title: res.success ? 'Terkirim!' : 'Belum Terkirim', text: res.message });
+			} else {
+				alert(res.message);
+			}
+		})
+		.catch(() => alert('Terjadi kesalahan koneksi.'))
+		.finally(() => { btn.disabled = false; });
+}
+
 function openModalReviewCapa(row) {
 	document.getElementById('revItemId').value = row.item_id;
 	document.getElementById('revNomorCapa').textContent = row.nomor_capa;
