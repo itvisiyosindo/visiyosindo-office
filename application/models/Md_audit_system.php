@@ -2162,6 +2162,15 @@ class Md_audit_system extends CI_Model
             'updated_at'      => $now
         ];
 
+        // Tanpa status berarti hanya link/realisasi yang disimpan: hasil verifikasi auditor harus tetap ada
+        if (!isset($payload['status_audit'])) {
+            $lama = $this->loadAuditKinerjaRecords($year)[$itemId] ?? [];
+            unset(self::$kinerjaCache[$year]);
+            foreach (['status_audit', 'catatan_audit', 'audited_by', 'audited_by_name'] as $kolom) {
+                if (!empty($lama[$kolom])) $record[$kolom] = $lama[$kolom];
+            }
+        }
+
         // 1. Simpan DB jika tabel tersedia
         if ($this->hasTable('audit_kinerja_records')) {
             $orig = $this->db->db_debug;
@@ -3269,6 +3278,28 @@ class Md_audit_system extends CI_Model
     }
 
     /**
+     * Posisi audit milik Novemby (ID 771). Item pada posisi ini diperiksa Auditor Silang (Dirangga Madali).
+     */
+    public function getPosisiNovemby($year)
+    {
+        foreach ($this->getAuditKinerjaPegawaiList($year) as $peg) {
+            if ($peg['pengguna_id'] === '771') return $peg['posisi'];
+        }
+        return 'General Affair';
+    }
+
+    public function isItemNovemby($year, $itemId)
+    {
+        $posisi = $this->getPosisiNovemby($year);
+        foreach ($this->getAuditKinerjaData($year)['data'] as $item) {
+            if ((string)$item['id'] === (string)$itemId) {
+                return strcasecmp(trim($item['posisi']), trim($posisi)) === 0;
+            }
+        }
+        return false;
+    }
+
+    /**
      * Rencana CAPA sudah direspons: diterima auditor, atau sudah dikirim dengan semua kolom form terisi.
      */
     private function capaSudahDirespons($v)
@@ -3887,6 +3918,7 @@ class Md_audit_system extends CI_Model
                 $itemInfo = isset($kinerjaMap[$itemId]) ? $kinerjaMap[$itemId] : [];
                 // Judul besar bukan item audit; lembar CAPA lama yang terlanjur dibuat disembunyikan, datanya tetap ada
                 if (!empty($itemInfo['is_section_header'])) continue;
+                $row['posisi']                 = isset($itemInfo['posisi']) ? $itemInfo['posisi'] : '';
                 $row['jobdesk']                = isset($itemInfo['jobdesk']) ? $itemInfo['jobdesk'] : '-';
                 $row['detail_proyek']          = isset($itemInfo['detail_proyek']) ? $itemInfo['detail_proyek'] : '';
                 $row['sasaran_mutu']           = isset($itemInfo['sasaran_mutu']) ? $itemInfo['sasaran_mutu'] : '-';

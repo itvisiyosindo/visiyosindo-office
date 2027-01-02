@@ -1175,7 +1175,7 @@
 											<?php endif; ?>
 										</td>
 										<td class="text-center col-aksi-print">
-											<?php if ($can_edit): ?>
+											<?php if ($can_edit && ($posisi_terkunci === '' || strcasecmp(trim($row['posisi']), trim($posisi_terkunci)) !== 0)): ?>
 											<button type="button" class="btn btn-xs btn-outline-primary" title="Input Dokumen / Verifikasi Audit" onclick='openModalKinerja(<?= json_encode($row) ?>)'>
 												<i class="fas fa-clipboard-check"></i> Audit
 											</button>
@@ -1405,6 +1405,9 @@
 				<input type="hidden" name="year" id="kinerjaYear" value="<?= $selected_year ?>">
 
 				<div class="modal-body p-4" style="background-color: #f8fafc;">
+					<div class="alert alert-warning small" id="kinerjaInfoTerkunci" style="display: none;">
+						<i class="fas fa-lock mr-1"></i> Audit Novemby hanya bisa diverifikasi oleh Auditor Silang (Dirangga Madali) dari akunnya sendiri.
+					</div>
 					<!-- Rincian Jobdesk -->
 					<div class="card p-3 mb-3 border bg-white">
 						<div class="d-flex justify-content-between align-items-center mb-1">
@@ -1643,8 +1646,14 @@
 
 	const canEditKinerja = <?= $can_edit ? 'true' : 'false' ?>;
 
+	const posisiTerkunci = <?= json_encode(strtolower(trim($posisi_terkunci))) ?>;
+
 	function openModalKinerja(row) {
 		currentKinerjaRow = row;
+		// Akun Novemby / General Affair hanya bisa melihat audit milik Novemby
+		const terkunci = posisiTerkunci !== '' && (row.posisi || '').trim().toLowerCase() === posisiTerkunci;
+		document.getElementById('kinerjaInfoTerkunci').style.display = terkunci ? 'block' : 'none';
+		document.querySelectorAll('#formSaveKinerja input, #formSaveKinerja select, #formSaveKinerja textarea, #formSaveKinerja button:not([data-dismiss])').forEach(el => { el.disabled = terkunci; });
 		document.getElementById('kinerjaItemId').value = row.id;
 		document.getElementById('kinerjaYear').value = row.year || '<?= $selected_year ?>';
 
