@@ -1684,6 +1684,89 @@ class Audit extends CI_Controller
     }
 
     /**
+     * Barang yang catatannya belum ditanggapi gudang, atau tanggapannya dikembalikan auditor.
+     * Aturannya sama dengan tgpKeadaan() di v_audit_warehouse.php, hanya barang yang masih ada stoknya.
+     */
+    private function _perluDitanggapiWarehouse($year)
+    {
+        $rows = $this->db->query("
+            SELECT r.id_barang, r.id_gudang, r.nama_barang, r.nama_gudang, r.status_audit, r.catatan_audit
+            FROM audit_warehouse_records r
+            JOIN gudang g ON g.id_gudang = r.id_gudang AND g.status = 1
+            WHERE r.year = ? AND r.status_audit <> 'Terverifikasi / Sesuai'
+              AND EXISTS (
+                  SELECT 1 FROM detail_barang db
+                  JOIN penerimaan_barang pb ON pb.id_penerimaan_barang = db.id_penerimaan_barang
+                  WHERE db.id_barang = r.id_barang AND pb.id_gudang = r.id_gudang
+                    AND db.status = 1 AND db.current_stock > 0
+              )
+            ORDER BY r.nama_gudang, r.nama_barang
+        ", [(int)$year])->result_array();
+        $tanggapan = $this->_ambilTanggapanWarehouse(['year' => (int)$year]);
+
+        return array_values(array_filter($rows, function ($r) use ($tanggapan) {
+            $catatan = trim((string)$r['catatan_audit']);
+            if ($catatan === '' && $r['status_audit'] !== 'Temuan / Selisih') {
+                return false;
+            }
+            $riwayat = $tanggapan[$r['id_barang'] . '_' . $r['id_gudang']] ?? [];
+            $t = end($riwayat);
+            if (!$t || $t['hasil'] === 'Dikembalikan') {
+                return true;
+            }
+            return $t['hasil'] === 'Diterima' && trim((string)$t['catatan_asal']) !== $catatan;
+        }));
+    }
+
+    /**
+     * Auditor mengingatkan tim gudang lewat notifikasi akun Office: satu ringkasan per orang.
+     */
+    public function kirim_notif_gudang()
+    {
+        grantAccessFor('all');
+        $user_id = (int)sessPenggunaId();
+        if (!$user_id) {
+            echo json_encode(['status' => 'error', 'message' => 'Sesi habis, silakan login ulang.']);
+            return;
+        }
+        if ($this->_hakAuditWarehouse() !== 'auditor') {
+            echo json_encode(['status' => 'error', 'message' => 'Notifikasi hanya bisa dikirim oleh auditor (General Affair).']);
+            return;
+        }
+
+        $this->_ensureAuditWarehouseTable();
+        $this->_ensureAuditWarehouseTanggapanTable();
+
+        $year   = (int)($this->input->post('year') ?: 2026);
+        $barang = $this->_perluDitanggapiWarehouse($year);
+        $jumlah = count($barang);
+        if ($jumlah === 0) {
+            echo json_encode(['status' => 'error', 'message' => 'Tidak ada catatan yang perlu ditanggapi, jadi notifikasi tidak dikirim.']);
+            return;
+        }
+
+        // Fitri Andriani, Sinta Kartika, Febrimon (lihat Pengajuan_demo::$warehouse_ids)
+        $penerima = array_filter(array_map('_getPenggunaContactById', [769, 743, 7]));
+        if (!$penerima) {
+            echo json_encode(['status' => 'error', 'message' => 'Akun tim gudang tidak ditemukan atau tidak aktif.']);
+            return;
+        }
+
+        $hasil = [];
+        foreach ($penerima as $p) {
+            $terkirim = (bool)$this->md_notifikasi->pushInboxNotif(
+                (int)$p['id'],
+                'Audit Warehouse ' . $year . ': ada ' . $jumlah . ' catatan auditor yang perlu segera ditanggapi. Klik untuk mengirim keterangan atau foto perbaikan.',
+                'audit/warehouse?tahun=' . $year . '&tanggapan=perlu',
+                $user_id
+            );
+            $hasil[] = ['nama' => $p['nama'], 'terkirim' => $terkirim];
+        }
+
+        echo json_encode(['status' => 'success', 'jumlah' => $jumlah, 'hasil' => $hasil]);
+    }
+
+    /**
      * Simpan foto ke uploads/audit_warehouse (maks. 200 KB). Mengembalikan ['url' => ...] atau ['error' => ...].
      */
     private function _simpanFotoWarehouse($file, $baseName)

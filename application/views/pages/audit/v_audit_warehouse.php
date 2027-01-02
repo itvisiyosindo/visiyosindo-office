@@ -141,6 +141,9 @@
 				<button type="button" class="btn btn-sm btn-outline-secondary" data-filter-tanggapan="" onclick="whPilihFilter('')">Semua barang</button>
 				<button type="button" class="btn btn-sm btn-outline-danger" data-filter-tanggapan="perlu" onclick="whPilihFilter('perlu')">Perlu ditanggapi (<span>0</span>)</button>
 				<button type="button" class="btn btn-sm btn-outline-warning" data-filter-tanggapan="menunggu" onclick="whPilihFilter('menunggu')">Menunggu diperiksa (<span>0</span>)</button>
+				<?php if (!empty($bisa_audit)): ?>
+					<button type="button" class="btn btn-sm btn-primary ml-auto" onclick="kirimNotifGudang(this)"><i class="fas fa-bell mr-1"></i> Ingatkan Tim Gudang</button>
+				<?php endif; ?>
 			</div>
 			<div class="card-body p-0">
 				<div class="table-responsive" style="max-height: 70vh; overflow-y: auto;">
@@ -654,7 +657,8 @@
 	var WH_TANGGAPAN = <?= json_encode((object)($tanggapan ?? []), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
 	var WH_BISA_AUDIT = <?= !empty($bisa_audit) ? 'true' : 'false' ?>;
 	var WH_BISA_TANGGAPI = <?= !empty($bisa_foto) && empty($bisa_audit) ? 'true' : 'false' ?>;
-	var whFilter = '';
+	// Link notifikasi membuka halaman dengan saringan ini
+	var whFilter = /[?&]tanggapan=perlu(&|$)/.test(location.search) ? 'perlu' : '';
 	var tgpAktif = '';
 
 	function tgpTerakhir(rowKey) {
@@ -862,5 +866,38 @@
 		fd.append('balasan', balasan);
 		fd.append('status_audit', document.getElementById('tgpStatus').value);
 		tgpPost('<?= base_url('audit/periksa_tanggapan_warehouse') ?>', fd, btn, tgpAktif, hasil === 'Diterima' ? 'Tanggapan diterima' : 'Dikembalikan ke gudang');
+	}
+
+	function kirimNotifGudang(btn) {
+		if (whDirtyRows().length) {
+			alert('Masih ada perubahan yang belum disimpan. Simpan dulu supaya catatan terbaru ikut terkirim.');
+			return;
+		}
+		if (!confirm('Kirim notifikasi Office ke Fitri, Sinta, dan Febrimon untuk semua catatan yang perlu ditanggapi di semua gudang?')) return;
+		var orig = btn.innerHTML;
+		btn.disabled = true;
+		btn.innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i> Mengirim...';
+		var fd = new FormData();
+		fd.append('year', '<?= $selected_year ?>');
+		fetch('<?= base_url('audit/kirim_notif_gudang') ?>', { method: 'POST', body: fd })
+			.then(r => r.json())
+			.then(res => {
+				if (res.status !== 'success') {
+					alert(res.message || 'Gagal mengirim notifikasi');
+					return;
+				}
+				var teks = 'Pengingat ' + res.jumlah + ' catatan:\n' + res.hasil.map(function(h) {
+					return h.nama + ': ' + (h.terkirim ? 'terkirim' : 'tidak terkirim');
+				}).join('\n');
+				if (res.hasil.some(function(h) { return !h.terkirim; })) {
+					teks += '\n\nJika baru saja dikirim, tunggu 1 menit lalu coba lagi.';
+				}
+				alert(teks);
+			})
+			.catch(() => alert('Terjadi kesalahan jaringan atau sesi login habis.'))
+			.finally(() => {
+				btn.disabled = false;
+				btn.innerHTML = orig;
+			});
 	}
 </script>
