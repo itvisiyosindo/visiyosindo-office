@@ -1884,11 +1884,13 @@ class Md_audit_system extends CI_Model
                 $needEvidenceCount = 0;
                 $temuanCount = 0;
                 $pendingCount = 0;
+                $hasilAudit = [];
 
                 if ($totalItems > 0) {
                     foreach ($itemIds as $itemId) {
                         $rec = isset($auditRecords[$itemId]) ? $auditRecords[$itemId] : [];
                         $st = isset($rec['status_audit']) && !empty($rec['status_audit']) ? $rec['status_audit'] : 'Belum Diaudit';
+                        $hasilAudit[$itemId] = [$st, trim((string)($rec['catatan_audit'] ?? ''))];
                         if ($st === 'Terverifikasi / Sesuai') {
                             $verifiedCount++;
                         } else if ($st === 'Perlu Bukti Tambahan') {
@@ -1919,6 +1921,7 @@ class Md_audit_system extends CI_Model
                     $statusAuditCode  = 'none';
                 }
 
+                ksort($hasilAudit);
                 $list[] = [
                     'pengguna_id'         => (string)$row['pengguna_id'],
                     'nama'                => $row['nama'],
@@ -1933,7 +1936,8 @@ class Md_audit_system extends CI_Model
                     'pending_audit'       => $pendingCount,
                     'status_audit_label'  => $statusAuditLabel,
                     'status_audit_badge'  => $statusAuditBadge,
-                    'status_audit_code'   => $statusAuditCode
+                    'status_audit_code'   => $statusAuditCode,
+                    'hasil_hash'          => sha1(json_encode($hasilAudit))
                 ];
             }
         }
@@ -3536,6 +3540,46 @@ class Md_audit_system extends CI_Model
         $ok = @$this->db->where('year', (int)$year)->where('pengguna_id', (int)$penggunaId)->delete('audit_kinerja_approval');
         $this->db->db_debug = $orig;
         return $ok ? true : false;
+    }
+
+    /**
+     * TTD persetujuan LHA oleh karyawan yang diaudit.
+     * Tabel sendiri, karena baris audit_kinerja_approval dihapus saat TTD Head dibatalkan.
+     */
+    public function getTtdAuditee($year, $penggunaId)
+    {
+        if (empty($penggunaId) || !$this->hasTable('audit_kinerja_ttd_auditee')) {
+            return null;
+        }
+        return $this->db->get_where('audit_kinerja_ttd_auditee', [
+            'year'        => (int)$year,
+            'pengguna_id' => (int)$penggunaId
+        ])->row_array();
+    }
+
+    /**
+     * $hasilHash = sidik hasil audit saat ditandatangani. Jika hasilnya berubah, TTD tidak berlaku lagi.
+     */
+    public function saveTtdAuditee($year, $penggunaId, $hasilHash)
+    {
+        $orig = $this->db->db_debug;
+        $this->db->db_debug = FALSE;
+        $this->db->query("CREATE TABLE IF NOT EXISTS audit_kinerja_ttd_auditee (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            year INT NOT NULL,
+            pengguna_id INT NOT NULL,
+            hasil_hash CHAR(40) NOT NULL,
+            signed_at DATETIME NOT NULL,
+            UNIQUE KEY uq_year_user (year, pengguna_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8;");
+        $ok = $this->db->replace('audit_kinerja_ttd_auditee', [
+            'year'        => (int)$year,
+            'pengguna_id' => (int)$penggunaId,
+            'hasil_hash'  => $hasilHash,
+            'signed_at'   => date('Y-m-d H:i:s')
+        ]);
+        $this->db->db_debug = $orig;
+        return (bool)$ok;
     }
 
     /**

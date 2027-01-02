@@ -109,17 +109,36 @@ class Audit extends CI_Controller
         // 1. Yang Diaudit (Auditee)
         $auditee_ttd = null;
         $has_auditee_ttd = false;
+        $auditee_signed_at = null;
+        $is_auditee_signed = false; // TTD hanya berlaku jika karyawan sudah menyetujui dan hasil auditnya belum berubah
         if (!empty($selectedPegawai)) {
             $auditee_ttd = 'uploads/file_karyawan/ttd/ttd_' . $selectedPegawai['pengguna_id'] . '.png';
             $has_auditee_ttd = file_exists(FCPATH . $auditee_ttd);
+            $ttdAuditee = $this->md_audit_system->getTtdAuditee($year, $selectedPegawai['pengguna_id']);
+            if ($ttdAuditee) {
+                $auditee_signed_at = $ttdAuditee['signed_at'];
+                $is_auditee_signed = ($ttdAuditee['hasil_hash'] === $selectedPegawai['hasil_hash']);
+            }
         }
 
-        // 2. Lead Auditor Internal (Novemby Ardiansyah Putra Lingga - ID 58/771/current)
+        // Ingatkan karyawan yang login jika hasil auditnya sudah selesai tetapi belum ia setujui
+        $lha_saya_belum_ttd = false;
+        if (!$hasEmployeeSelected) {
+            foreach ($pegawaiList as $peg) {
+                if ($peg['pengguna_id'] === (string)$user_id && $peg['status_audit_code'] === 'terverifikasi') {
+                    $ttdSaya = $this->md_audit_system->getTtdAuditee($year, $user_id);
+                    $lha_saya_belum_ttd = (!$ttdSaya || $ttdSaya['hasil_hash'] !== $peg['hasil_hash']);
+                    break;
+                }
+            }
+        }
+
+        // 2. Lead Auditor Internal (Novemby Ardiansyah Putra Lingga - ID 58/771)
         $lead_auditor_name = 'Novemby Ardiansyah Putra Lingga';
         $lead_auditor_pos  = 'Lead Auditor & General Affair';
         $auditor_ttd = null;
         $has_auditor_ttd = false;
-        $auditor_candidates = array_unique([58, 771, (int)$user_id]);
+        $auditor_candidates = [58, 771];
         foreach ($auditor_candidates as $aid) {
             $check_path = 'uploads/file_karyawan/ttd/ttd_' . $aid . '.png';
             if (file_exists(FCPATH . $check_path)) {
@@ -142,7 +161,7 @@ class Audit extends CI_Controller
         $has_head_ttd = false;
         $head_name = '( ..................................................... )';
         $head_jabatan = 'Kepala Divisi ' . ($selectedPegawai['divisi'] ?? ($divisi !== 'all' ? $divisi : ''));
-        $head_date = date('d / m / Y');
+        $head_date = '.... / .... / ........';
 
         if (!empty($selectedPegawai)) {
             $head_info = $this->md_audit_system->getHeadDivisiInfo($selectedPegawai['divisi'], $selectedPegawai['pengguna_id']);
@@ -163,8 +182,6 @@ class Audit extends CI_Controller
             } else if (!empty($head_info['nama'])) {
                 $head_name = $head_info['nama'];
                 $head_jabatan = $head_info['jabatan'];
-                $head_ttd = $head_info['ttd_file'];
-                $has_head_ttd = $head_info['has_ttd'];
             }
         }
 
@@ -203,6 +220,7 @@ class Audit extends CI_Controller
             }
             if (in_array($target_head_id, [58, 771]) || (!empty($head_name) && stripos($head_name, 'Novemby') !== false)) {
                 $is_same_auditor_and_head = true;
+                if (!$is_head_signed) $head_date = date('d / m / Y');
             }
         }
 
@@ -277,6 +295,9 @@ class Audit extends CI_Controller
         // Data TTD Tempel Digital
         $page_data['auditee_ttd']           = $auditee_ttd;
         $page_data['has_auditee_ttd']       = $has_auditee_ttd;
+        $page_data['is_auditee_signed']     = $is_auditee_signed;
+        $page_data['auditee_signed_at']     = $auditee_signed_at;
+        $page_data['lha_saya_belum_ttd']    = $lha_saya_belum_ttd;
         $page_data['lead_auditor_name']     = $lead_auditor_name;
         $page_data['lead_auditor_pos']      = $lead_auditor_pos;
         $page_data['auditor_ttd']           = $auditor_ttd;
@@ -988,6 +1009,38 @@ class Audit extends CI_Controller
 
         $result = $this->md_audit_system->saveReverifikasiAuditor($item_id, $year, $user_id, $auditor_name, $payload);
         echo json_encode($result);
+    }
+
+    /**
+     * AJAX: Karyawan yang diaudit menyetujui & menandatangani LHA miliknya sendiri.
+     */
+    public function save_ttd_auditee()
+    {
+        header('Content-Type: application/json');
+        $user_id = (string)sessPenggunaId();
+        if (!$user_id) { echo json_encode(['success' => false, 'message' => 'Tidak terautentikasi.']); return; }
+
+        $year = (int)$this->input->post('year');
+        $pegawai = null;
+        foreach ($year ? $this->md_audit_system->getAuditKinerjaPegawaiList($year) : [] as $peg) {
+            if ($peg['pengguna_id'] === $user_id) { $pegawai = $peg; break; }
+        }
+        if (!$pegawai) { echo json_encode(['success' => false, 'message' => 'Data audit Anda tidak ditemukan.']); return; }
+        if ($pegawai['status_audit_code'] !== 'terverifikasi') {
+            echo json_encode(['success' => false, 'message' => 'Audit Anda belum selesai, jadi LHA belum bisa ditandatangani.']); return;
+        }
+        // Yang disetujui harus sama dengan hasil yang sedang dibaca karyawan
+        if ($this->input->post('hasil_hash') !== $pegawai['hasil_hash']) {
+            echo json_encode(['success' => false, 'message' => 'Hasil audit baru saja berubah. Muat ulang halaman dan periksa kembali.']); return;
+        }
+        if (!file_exists(FCPATH . 'uploads/file_karyawan/ttd/ttd_' . $user_id . '.png')) {
+            echo json_encode(['success' => false, 'message' => 'Tanda tangan Anda belum ada di Office. Upload dulu di profil Anda, tab Tanda Tangan.']); return;
+        }
+        if (!$this->md_audit_system->saveTtdAuditee($year, $user_id, $pegawai['hasil_hash'])) {
+            echo json_encode(['success' => false, 'message' => 'Gagal menyimpan tanda tangan. Silakan coba lagi.']); return;
+        }
+        addLog('TTD LHA', 'Menyetujui dan menandatangani hasil audit kinerja ' . $year);
+        echo json_encode(['success' => true, 'message' => 'Hasil audit sudah Anda setujui dan tandatangani.']);
     }
 
     public function save_approval_head()
